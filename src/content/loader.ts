@@ -55,7 +55,11 @@ function parseFile<T>(path: string, text: string, schema: z.ZodType<T>, errors: 
   return result.data;
 }
 
-const rel = (path: string) => path.slice(path.indexOf("content/"));
+const rel = (path: string) => {
+  const normalized = path.replaceAll("\\", "/");
+  const idx = normalized.indexOf("content/");
+  return idx >= 0 ? normalized.slice(idx) : normalized;
+};
 
 export function loadCatalogue(files: ContentFiles): LoadResult {
   const errors: string[] = [];

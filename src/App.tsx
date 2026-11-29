@@ -103,11 +103,12 @@ function SaveStatus({
   fileSave?: { file: string; at: string; downloaded: boolean };
 }) {
   const protection = useSyncExternalStore(subscribeProtection, protectionSnapshot);
+  const writeFailed = useSyncExternalStore(subscribeProtection, storageWriteFailed);
   const updatedAt = useStore((s) => s.assessment.updatedAt);
   const now = useNow(fileSave ? 5_000 : 30_000);
   // A failed autosave comes first: a file saved a minute ago doesn't hold the edits made since. The desktop store reports
   // its own error; the browser's quota failure is only known to persistence.
-  const autosaveError = platform.autosaveError() ?? (storageWriteFailed() ? "Browser storage is full or unavailable." : undefined);
+  const autosaveError = platform.autosaveError() ?? (writeFailed ? "Browser storage is full or unavailable." : undefined);
   if (protection === "pending") return <span role="status">Updating protection…</span>;
   if (protection === "error") return <span role="status">Local protection incomplete. Check passphrase settings; keep your passphrases.</span>;
   if (autosaveError)
@@ -285,6 +286,7 @@ function FileUnlockForm({
       className="mx-auto flex max-w-6xl flex-wrap items-end gap-3"
       onSubmit={(e) => {
         e.preventDefault();
+        if (busy) return;
         setBusy(true);
         setError(null);
         void onUnlock(pass).then((err) => {
@@ -370,9 +372,19 @@ export function App() {
   const [screen, setScreen] = useState<"start" | "resume" | "wizard">("start");
   const [fileSave, setFileSave] = useState<{ file: string; at: string; downloaded: boolean }>();
   const [saver] = useState(() => platform.createFileSaver());
-  const fileSavedThisSession = useRef(false);
+  /** Assessment object at the last successful file save; undefined when unsaved or edited since. */
+  const lastSavedAssessment = useRef<Assessment | undefined>(undefined);
+  /** Bumps on every file open so stale async platform loads or decryptions cannot land over a newer open. */
+  const openSeq = useRef(0);
   /** The encrypted file waiting for its passphrase, so a later save can go back to it. */
   const pendingFile = useRef<OpenedFile | undefined>(undefined);
+  /** File handed by the OS while progress is locked behind a passphrase; held in a ref so unlock reads the latest value. */
+  const deferredSystemFileRef = useRef<OpenedFile | undefined>(undefined);
+  const [deferredSystemFile, setDeferredSystemFile] = useState<OpenedFile | undefined>(undefined);
+  const queueDeferredSystemFile = (file: OpenedFile | undefined) => {
+    deferredSystemFileRef.current = file;
+    setDeferredSystemFile(file);
+  };
   const readOnly = useStore((s) => s.readOnly);
   const View = views[stepsOf(mode)[step]];
   useEnsurePlatforms(assessment.platforms);
@@ -389,7 +401,7 @@ export function App() {
     const observer = new ResizeObserver(set);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [hydrated, locked]);
 
   // Deep link: start the standalone register only when hydration finds no progress (ResumeCard asks otherwise).
   const linked = useRef(false);
@@ -437,7 +449,7 @@ export function App() {
       setNotice({ kind: "error", text: `Couldn't save ${result.file}: ${result.error}. Choose Save file to pick another location.` });
       return;
     }
-    fileSavedThisSession.current = true;
+    lastSavedAssessment.current = a;
     setFileSave({ file: result.file, at: new Date().toISOString(), downloaded: result.kind === "downloaded" });
   }, [saver]);
 
@@ -455,12 +467,13 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [saveFile, canSave]);
 
-  // Warn before unload only when in-memory work would be lost (ephemeral mode, unsaved).
+  // Warn before unload only when in-memory work would be lost (ephemeral mode, unsaved or edited since last save).
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!isEphemeralMode()) return;
-      if (!hasProgress(useStore.getState().assessment)) return;
-      if (fileSavedThisSession.current) return;
+      const current = useStore.getState().assessment;
+      if (!hasProgress(current)) return;
+      if (lastSavedAssessment.current === current) return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -477,24 +490,49 @@ export function App() {
 
   /** Show a file this build only partly understands, without any risk of writing it back over the user's work. */
   function openReadOnly(a: Assessment) {
-    void ensurePlatforms(a.platforms).then(() => {
-      useStore.getState().setReadOnly(true);
-      load(a);
-      saver.reset();
-      setFileSave(undefined);
-      setScreen("wizard");
-      setNotice({
-        kind: "warn",
-        text: `Opened ${a.org.name || "assessment"} read-only. Nothing will be saved from here — reload the page to update crownguard before you work on this file.`,
-      });
-    });
+    const seq = ++openSeq.current;
+    void ensurePlatforms(a.platforms).then(
+      () => {
+        if (seq !== openSeq.current) return;
+        useStore.getState().setReadOnly(true);
+        load(a);
+        saver.reset();
+        lastSavedAssessment.current = undefined;
+        setFileSave(undefined);
+        setScreen("wizard");
+        setNotice({
+          kind: "warn",
+          text: `Opened ${a.org.name || "assessment"} read-only. Nothing will be saved from here — reload the page to update crownguard before you work on this file.`,
+        });
+      },
+      (e: unknown) => {
+        if (seq !== openSeq.current) return;
+        setNotice({ kind: "error", text: `Couldn't load platform content for that file: ${e instanceof Error ? e.message : String(e)}` });
+      },
+    );
   }
 
-  async function acceptParsed(parsed: Extract<ReturnType<typeof parseAssessment>, { kind: "ok" }>, file?: OpenedFile) {
-    await ensurePlatforms(parsed.assessment.platforms);
-    load(parsed.assessment);
+  async function acceptParsed(
+    parsed: Extract<ReturnType<typeof parseAssessment>, { kind: "ok" }>,
+    file?: OpenedFile,
+    passphrase?: string,
+  ) {
+    const seq = ++openSeq.current;
+    try {
+      await ensurePlatforms(parsed.assessment.platforms);
+    } catch (e: unknown) {
+      if (seq !== openSeq.current) return;
+      setNotice({ kind: "error", text: `Couldn't load platform content for that file: ${e instanceof Error ? e.message : String(e)}` });
+      return;
+    }
+    if (seq !== openSeq.current) return;
+    // Clear read-only before load() so the newly opened assessment actually persists to autosave.
     if (useStore.getState().readOnly) useStore.getState().setReadOnly(false);
+    // Only update the session passphrase once the decrypted assessment has been validated and accepted.
+    if (passphrase !== undefined) setSessionPassphrase(passphrase);
+    load(parsed.assessment);
     saver.reset();
+    lastSavedAssessment.current = undefined;
     // On desktop, Save (Ctrl/⌘ S) now goes back to the file that was opened.
     if (file) saver.adopt(file);
     setFileSave(undefined);
@@ -509,7 +547,7 @@ export function App() {
     });
   }
 
-  function openAssessmentJson(raw: unknown, opened?: OpenedFile) {
+  function openAssessmentJson(raw: unknown, opened?: OpenedFile, passphrase?: string) {
     const parsed = parseAssessment(raw, { questionIds: allQuestionIds });
     if (parsed.kind === "error") {
       setNotice({ kind: "error", text: `Couldn't open that file: ${parsed.message}`, details: parsed.issues });
@@ -530,7 +568,7 @@ export function App() {
       return;
     }
 
-    void acceptParsed(parsed, opened);
+    void acceptParsed(parsed, opened, passphrase);
   }
 
   function onOpen(file: File) {
@@ -541,6 +579,7 @@ export function App() {
   }
 
   function onOpened(file: OpenedFile) {
+    openSeq.current++;
     setNotice(undefined);
     setPendingEncrypted(null);
     pendingFile.current = undefined;
@@ -567,13 +606,15 @@ export function App() {
 
   async function unlockPendingFile(passphrase: string): Promise<string | null> {
     if (!pendingEncrypted) return "No encrypted file waiting.";
+    const envelope = pendingEncrypted;
+    const file = pendingFile.current;
+    const seq = openSeq.current;
     try {
-      const raw = await decryptJson(pendingEncrypted, passphrase);
-      // Keep the passphrase for this visit so a re-save stays protected if the user wants.
-      setSessionPassphrase(passphrase);
+      const raw = await decryptJson(envelope, passphrase);
+      if (seq !== openSeq.current) return null;
       setPendingEncrypted(null);
-      openAssessmentJson(raw, pendingFile.current);
       pendingFile.current = undefined;
+      openAssessmentJson(raw, file, passphrase);
       return null;
     } catch (e) {
       return (e as Error).message;
@@ -582,10 +623,13 @@ export function App() {
 
   /** Forget the assessment, its passphrase and the file it came from, then show `next`. */
   function closeAssessment(next: "start" | "wizard") {
+    openSeq.current++;
     forgetProgress();
     saver.reset();
+    lastSavedAssessment.current = undefined;
     setFileSave(undefined);
     setLocked(false);
+    queueDeferredSystemFile(undefined);
     setScreen(next);
     setNotice(undefined);
   }
@@ -627,7 +671,14 @@ export function App() {
   }, []);
 
   // Files the operating system hands the desktop app (double-click, Open With). The web platform never calls this.
-  const openFromSystem = useEffectEvent((file: OpenedFile) => onOpened(file));
+  // Never overwrite a locked encrypted assessment while the Unlock screen is showing; defer until unlocked.
+  const openFromSystem = useEffectEvent((file: OpenedFile) => {
+    if (locked || hasLockedEnvelope()) {
+      queueDeferredSystemFile(file);
+      return;
+    }
+    onOpened(file);
+  });
   useEffect(() => platform.onOpenRequest((file) => openFromSystem(file)), []);
 
   if (!hydrated) {
@@ -640,14 +691,26 @@ export function App() {
         <LegacyOriginBanner />
         <RecoveryDownload />
         <div className="px-4 py-10 sm:px-6">
+          {deferredSystemFile && (
+            <p role="status" className="mx-auto mb-4 max-w-xl rounded-[var(--radius-control)] border border-warn/40 bg-warn-tint px-4 py-3 text-sm text-ink-2">
+              <strong className="font-medium text-ink">{deferredSystemFile.name}</strong> is waiting to open. Unlock or remove the encrypted progress {HERE} first so it isn&apos;t overwritten.
+            </p>
+          )}
           <UnlockCard
             onUnlocked={() => {
+              const queued = deferredSystemFileRef.current;
+              queueDeferredSystemFile(undefined);
               setLocked(false);
               setEphemeral(isEphemeralMode());
               setScreen("resume");
               setNotice(undefined);
+              if (queued) onOpened(queued);
             }}
-            onForget={() => closeAssessment("start")}
+            onForget={() => {
+              const queued = deferredSystemFileRef.current;
+              closeAssessment("start");
+              if (queued) onOpened(queued);
+            }}
           />
         </div>
       </div>

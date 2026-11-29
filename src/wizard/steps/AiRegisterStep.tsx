@@ -21,6 +21,7 @@ import {
 import {
   aiFieldLabels,
   aiFieldSources,
+  aiNeedsReason,
   aiRegisterSummary,
   composeKillSwitchNote,
   groupWarning,
@@ -32,8 +33,8 @@ import {
   type KillSwitchNote,
 } from "../../engine/aiRegister";
 import { aboutRows, basisLabel, registerTable, toCsv } from "../../engine/aiExport";
-import { assessAll, needsReason, riskScore } from "../../engine/risk";
-import type { AiUseCase } from "../../format/schema";
+import { assessAll, riskScore } from "../../engine/risk";
+import { NOTE_MAX, type AiUseCase } from "../../format/schema";
 import { AnswerButtons, AnswerState, linkClass, NaReason, References, ReportNote } from "../AnswerFields";
 import { platform } from "../../platform";
 import { fileNames } from "../files";
@@ -787,7 +788,7 @@ function ReadinessCard({ q, entry }: { q: AiQuestion; entry: AiUseCase }) {
   const setAiAnswer = useStore((s) => s.setAiAnswer);
   const setAiNote = useStore((s) => s.setAiNote);
   const answer = entry.answers[q.id];
-  const missingReason = needsReason(entry, q.id);
+  const missingReason = aiNeedsReason(entry, q.id);
   // The switch-off question carries the kill-switch worksheet in its note, instead of the free-text note below.
   const isKillSwitch = q.id === KILL_SWITCH_QUESTION;
   return (
@@ -829,10 +830,18 @@ function ReadinessCard({ q, entry }: { q: AiQuestion; entry: AiUseCase }) {
  * it travels with the answer and prints with it in the report; nothing about it needs a field of its own.
  */
 function KillSwitchWorksheet({ entry, showReason, missingReason }: { entry: AiUseCase; showReason: boolean; missingReason: boolean }) {
-  const updateAiUseCase = useStore((s) => s.updateAiUseCase);
+  const setAiNote = useStore((s) => s.setAiNote);
+  const [tooLong, setTooLong] = useState(false);
   const n = parseKillSwitchNote(entry.notes?.[KILL_SWITCH_QUESTION]);
-  const set = (key: keyof KillSwitchNote, value: string) =>
-    updateAiUseCase(entry.id, { notes: { ...entry.notes, [KILL_SWITCH_QUESTION]: composeKillSwitchNote({ ...n, [key]: value }) } });
+  const set = (key: keyof KillSwitchNote, value: string) => {
+    const composed = composeKillSwitchNote({ ...n, [key]: value });
+    if (composed.length > NOTE_MAX) {
+      setTooLong(true);
+      return;
+    }
+    setTooLong(false);
+    setAiNote(entry.id, KILL_SWITCH_QUESTION, composed);
+  };
   const fields: [keyof KillSwitchNote, string][] = [
     ["stop", "How to stop it (identity, tokens, connectors)"],
     ["who", "Who may stop it"],
@@ -840,6 +849,7 @@ function KillSwitchWorksheet({ entry, showReason, missingReason }: { entry: AiUs
     ["tested", "Date it was last tested"],
     ["rollback", "Rollback approach"],
     ...(showReason ? ([["reason", "Why it doesn't apply"]] as [keyof KillSwitchNote, string][]) : []),
+    ...(n.other ? ([["other", "Additional notes"]] as [keyof KillSwitchNote, string][]) : []),
   ];
   return (
     <fieldset className="mt-4 rounded-[var(--radius-control)] border border-rule bg-sunken p-4">
@@ -851,7 +861,7 @@ function KillSwitchWorksheet({ entry, showReason, missingReason }: { entry: AiUs
       </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {fields.map(([key, label]) => (
-          <label key={key} className={`block text-sm ${key === "reason" || key === "rollback" ? "sm:col-span-2" : ""}`}>
+          <label key={key} className={`block text-sm ${key === "reason" || key === "rollback" || key === "other" ? "sm:col-span-2" : ""}`}>
             <span className="font-medium text-ink">
               {label}
               {key === "reason" && missingReason ? <span className="ml-1 font-normal text-danger">(required)</span> : <span className="font-normal text-muted"> (optional)</span>}
@@ -866,6 +876,11 @@ function KillSwitchWorksheet({ entry, showReason, missingReason }: { entry: AiUs
           </label>
         ))}
       </div>
+      {tooLong && (
+        <p role="alert" className="mt-2 text-xs text-danger">
+          This worksheet note is at the {NOTE_MAX.toLocaleString()}-character limit. Shorten an existing field before adding more text.
+        </p>
+      )}
     </fieldset>
   );
 }

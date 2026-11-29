@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { platformsContentLoaded } from "../src/content/catalogue";
 import { contentDigest, loadCatalogue } from "../src/content/loader";
 import { readRepoFile } from "./lib/repo";
 import { parseIdList } from "./lib/text";
@@ -205,5 +206,15 @@ describe("content", () => {
     const order = [...reversed.values()].map((b) => b.questions.map((q) => q.id));
     expect(contentDigest({ ...fresh, platforms: reversed })).toBe(contentDigest(fresh));
     expect([...reversed.values()].map((b) => b.questions.map((q) => q.id))).toEqual(order);
+  });
+
+  it("normalises Windows path separators in loadCatalogue and ignores unknown platform ids in platformsContentLoaded", () => {
+    const winFiles = Object.fromEntries(
+      Object.entries(readContentFiles()).map(([p, t]) => [p.replaceAll("/", "\\"), t]),
+    );
+    const loaded = loadCatalogue(winFiles);
+    expect(loaded.errors).toEqual([]);
+    expect([...loaded.catalogue.platforms.keys()].sort()).toEqual(["aws", "google", "microsoft"]);
+    expect(platformsContentLoaded(["microsoft", "future-cloud-platform"])).toBe(true);
   });
 });

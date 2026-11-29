@@ -33,6 +33,14 @@ function meta(document: Doc, name: string): string | undefined {
   return v || undefined;
 }
 
+function safeDecodeUri(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
 /** Learn metadata from `<meta>` tags, when the page is a Learn article. */
 function learnMeta(document: Doc): LearnMeta | undefined {
   const original = meta(document, "original_content_git_url");
@@ -43,9 +51,9 @@ function learnMeta(document: Doc): LearnMeta | undefined {
   return {
     sourceRepo: m[1],
     sourceBranch: m[2],
-    path: decodeURIComponent(m[3]),
+    path: safeDecodeUri(m[3]),
     ...(commit && /^[0-9a-f]{40}$/.test(commit) ? { commit } : {}),
-    ...(feedback ? { publicRepo: feedback[1], publicBranch: feedback[2], publicPath: decodeURIComponent(feedback[3]) } : {}),
+    ...(feedback ? { publicRepo: feedback[1], publicBranch: feedback[2], publicPath: safeDecodeUri(feedback[3]) } : {}),
     ...(toIsoDate(meta(document, "ms.date")) ? { msDate: toIsoDate(meta(document, "ms.date")) } : {}),
     ...(meta(document, "page_type") || meta(document, "ms.topic") ? { pageType: meta(document, "ms.topic") ?? meta(document, "page_type") } : {}),
     ...(meta(document, "document_id") ? { documentId: meta(document, "document_id") } : {}),
@@ -292,14 +300,18 @@ function retirement(title: string, learn: LearnMeta | undefined, roots: El[], he
 export async function extractPdf(bytes: Uint8Array): Promise<Extracted> {
   const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, verbosity: 0 });
-  const doc = await task.promise;
   const pages: string[] = [];
-  for (let i = 1; i <= doc.numPages; i++) {
-    const content = await (await doc.getPage(i)).getTextContent();
-    pages.push(collapse(content.items.map((it) => ("str" in it ? it.str : "")).join(" ")));
+  let info: { Title?: string } | undefined;
+  try {
+    const doc = await task.promise;
+    for (let i = 1; i <= doc.numPages; i++) {
+      const content = await (await doc.getPage(i)).getTextContent();
+      pages.push(collapse(content.items.map((it) => ("str" in it ? it.str : "")).join(" ")));
+    }
+    info = (await doc.getMetadata().catch(() => undefined))?.info as { Title?: string } | undefined;
+  } finally {
+    await task.destroy().catch(() => {});
   }
-  const info = (await doc.getMetadata().catch(() => undefined))?.info as { Title?: string } | undefined;
-  await task.destroy();
   const sections: Section[] = pages.map((p, i) => ({ h: `Page ${i + 1}`, hash: shortHash(p).slice(0, 12), words: wordCount(p) }));
   const text = pages.join("\n");
   return {

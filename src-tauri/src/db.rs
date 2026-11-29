@@ -126,7 +126,12 @@ pub fn summarise(json: &str) -> Summary {
         .map(|s| s.chars().take(200).collect::<String>())
         .filter(|s| !s.trim().is_empty());
     let platforms = a.get("platforms").and_then(Value::as_array).map(|p| {
-        let ids: Vec<&str> = p.iter().filter_map(Value::as_str).take(16).collect();
+        let ids: Vec<String> = p
+            .iter()
+            .filter_map(Value::as_str)
+            .take(16)
+            .map(|s| s.chars().take(50).collect())
+            .collect();
         ids.join(",")
     });
     let mode = a
@@ -367,6 +372,8 @@ mod tests {
                 mode: None
             }
         );
+        let oversized = format!(r#"{{"platforms":["{}"]}}"#, "x".repeat(500));
+        assert_eq!(summarise(&oversized).platforms.unwrap().len(), 50);
     }
 
     /// The acceptance test for encryption at rest: read the database file itself, byte for byte, after plain

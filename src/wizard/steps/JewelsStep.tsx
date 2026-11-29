@@ -129,13 +129,13 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
               </span>
               <span className="ml-auto flex gap-1">
                 <Button variant="ghost" onClick={() => setEditing(j)}>Edit</Button>
-                <Button variant="ghost" onClick={() => removeJewel(j.id)}>Remove</Button>
+                <Button variant="ghost" onClick={() => { removeJewel(j.id); if (editing?.id === j.id) setEditing(null); }}>Remove</Button>
               </span>
             </li>
           ))}
         </ul>
       )}
-      {editing && <JewelForm asset={asset} initial={editing} onDone={() => setEditing(null)} />}
+      {editing && <JewelForm key={editing.id} asset={asset} initial={editing} onDone={() => setEditing(null)} />}
     </Card>
   );
 }
@@ -157,7 +157,7 @@ function JewelForm({ asset, initial, onDone }: { asset: AssetType; initial: Crow
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name">
-          <input className={inputClass} value={j.name} onChange={(e) => set({ name: e.target.value })} placeholder={asset.examples[0]} autoFocus />
+          <input className={inputClass} maxLength={200} value={j.name} onChange={(e) => set({ name: e.target.value })} placeholder={asset.examples[0]} autoFocus />
         </Field>
         <Field label="Classification">
           <select className={inputClass} value={j.classification} onChange={(e) => set({ classification: e.target.value as Classification })}>
@@ -168,7 +168,7 @@ function JewelForm({ asset, initial, onDone }: { asset: AssetType; initial: Crow
         </Field>
         <div className="sm:col-span-2">
           <Field label="What is it and why does it matter?">
-            <textarea className={inputClass} rows={2} value={j.description} onChange={(e) => set({ description: e.target.value })} />
+            <textarea className={inputClass} maxLength={2000} rows={2} value={j.description} onChange={(e) => set({ description: e.target.value })} />
           </Field>
         </div>
       </div>
@@ -227,7 +227,7 @@ function JewelForm({ asset, initial, onDone }: { asset: AssetType; initial: Crow
       <DslField jewel={j} onChange={(dsl) => set({ dsl })} />
 
       <Field label="Business processes that depend on it" hint="Optional. Appears in the crown-jewel register.">
-        <input className={inputClass} value={j.businessProcesses} onChange={(e) => set({ businessProcesses: e.target.value })} placeholder="e.g. Payroll, client billing" />
+        <input className={inputClass} maxLength={2000} value={j.businessProcesses} onChange={(e) => set({ businessProcesses: e.target.value })} placeholder="e.g. Payroll, client billing" />
       </Field>
 
       <div className="flex gap-2">

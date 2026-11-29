@@ -82,6 +82,30 @@ describe("Microsoft consent export", () => {
     expect(() => readGraphConsent(SERVICE_PRINCIPALS, known, scopes)).toThrow(/service principals but no consent grants/);
   });
 
+  it("matches grants keyed by ServicePrincipal object id (real Microsoft Graph shape) and classifies by global appId", () => {
+    const spObjectId = "99999999-9999-9999-9999-999999999999";
+    const globalAppId = "abcdef12-3456-7890-abcd-ef1234567890";
+    const grants = JSON.stringify([
+      { clientId: spObjectId, consentType: "AllPrincipals", scope: "Mail.Read", principalId: null },
+      { clientId: "", consentType: "Principal", scope: "User.Read", principalId: "ignored" },
+    ]);
+    const sps = JSON.stringify({
+      value: [{ id: spObjectId, appId: globalAppId, displayName: "Custom Enterprise App", publisherName: "Example Corp" }],
+    });
+    const list = [{ ...known[0], id: "test-graph", name: "Test Graph AI", namePatterns: ["no-name-match"], clientIds: [globalAppId] }];
+    const r = readGraphConsent([grants, sps], list, scopes);
+    expect(r.grants).toBe(1);
+    expect(r.warnings).toEqual([]);
+    expect(r.apps).toHaveLength(1);
+    expect(r.apps[0]).toMatchObject({
+      clientId: globalAppId,
+      name: "Custom Enterprise App",
+      publisher: "Example Corp",
+      category: known[0].category,
+      matchedBy: `client id ${globalAppId}`,
+    });
+  });
+
   it("refuses an oversized export rather than parsing it", () => {
     expect(() => readGraphConsent("[".concat("x".repeat(8_000_000), "]"), known, scopes)).toThrow(/8 MB.*Nothing was applied/);
   });
@@ -232,5 +256,15 @@ describe("grouping and the register entry", () => {
     const user = importedUseCase(connector, "test-id", byName(r, "Fathom Meeting Assistant"), "microsoft");
     expect(user.access).toBe("delegated");
     expect(user.data).toEqual(["official", "personal"]);
+
+    const huge: FoundApp = {
+      ...byName(r, "Contoso Backup Tool"),
+      name: "A".repeat(300),
+      scopeSummary: Array.from({ length: 100 }, (_, i) => `Very long permission summary item number ${i} `.repeat(2)),
+    };
+    const clipped = importedUseCase(connector, "test-clipped", huge, "microsoft");
+    expect(clipped.name.length).toBeLessThanOrEqual(200);
+    expect(clipped.product.length).toBeLessThanOrEqual(200);
+    expect(clipped.description.length).toBeLessThanOrEqual(4000);
   });
 });

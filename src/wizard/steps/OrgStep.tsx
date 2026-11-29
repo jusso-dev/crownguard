@@ -50,7 +50,7 @@ export function OrgStep() {
       <div className="grid max-w-3xl gap-5 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <Field label="Organisation name">
-            <input className={inputClass} value={org.name} onChange={(e) => setOrg({ name: e.target.value })} placeholder="e.g. Riverbend Health" />
+            <input className={inputClass} maxLength={200} value={org.name} onChange={(e) => setOrg({ name: e.target.value })} placeholder="e.g. Riverbend Health" />
           </Field>
         </div>
         <div>
@@ -78,7 +78,7 @@ export function OrgStep() {
           </p>
         </div>
         <Field label="Primary jurisdiction">
-          <input className={inputClass} value={org.jurisdiction} onChange={(e) => setOrg({ jurisdiction: e.target.value })} />
+          <input className={inputClass} maxLength={100} value={org.jurisdiction} onChange={(e) => setOrg({ jurisdiction: e.target.value })} />
         </Field>
         <Field label="Sector">
           <select className={inputClass} value={org.sector} onChange={(e) => setOrg({ sector: e.target.value })}>

@@ -63,6 +63,12 @@ describe("the Essentials generator", () => {
     expect(doc.essentials.release).toBe("v2026.10.15");
     expect(doc.controls.every((c: { id: string }) => /^IT\.[A-Z]{3}-\d{2}\.\d+$/.test(c.id))).toBe(true);
   });
+
+  it("rejects unsafe upstream strings that could inject YAML or comments", () => {
+    const x = extractEssentials(inputs());
+    expect(() => essentialsYaml(x, { tag: "v1\nevil: true", retrieved: "2026-11-04" })).toThrow(/unexpected release tag/);
+    expect(() => essentialsYaml({ ...x, version: "1.0\ninjected: 1" }, { tag: "v1.0", retrieved: "2026-11-04" })).toThrow(/unexpected catalog version/);
+  });
 });
 
 describe("the cloud chapter generator", () => {

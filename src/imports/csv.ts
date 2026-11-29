@@ -10,9 +10,14 @@ function detectDelimiter(headerLine: string): string {
 }
 
 /** RFC 4180 fields and rows: quoted fields, doubled quotes, either line ending. Blank rows are dropped. */
-export function parseCsv(text: string, { maxRows = importLimits.maxRows, label = "CSV export" }: { maxRows?: number; label?: string } = {}): string[][] {
+export function parseCsv(
+  text: string,
+  { maxRows = importLimits.maxRows, stopAfter, label = "CSV export" }: { maxRows?: number; stopAfter?: number; label?: string } = {},
+): string[][] {
   assertImportText(text, label);
-  const delim = detectDelimiter(text.slice(0, text.indexOf("\n") < 0 ? undefined : text.indexOf("\n")));
+  const src = text.startsWith("\uFEFF") ? text.slice(1) : text;
+  const firstLine = src.split(/\r?\n/).find((l) => l.trim() !== "") ?? "";
+  const delim = detectDelimiter(firstLine);
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -27,11 +32,11 @@ export function parseCsv(text: string, { maxRows = importLimits.maxRows, label =
     row = [];
     field = "";
   };
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
     if (quoted) {
       if (c !== '"') field += c;
-      else if (text[i + 1] === '"') {
+      else if (src[i + 1] === '"') {
         field += '"';
         i++;
       } else quoted = false;
@@ -41,6 +46,7 @@ export function parseCsv(text: string, { maxRows = importLimits.maxRows, label =
       field = "";
     } else if (c === "\n") {
       finishRow();
+      if (stopAfter !== undefined && rows.length >= stopAfter) return rows;
     } else if (c !== "\r") field += c;
   }
   if (field !== "" || row.length) finishRow();
@@ -54,7 +60,7 @@ export function parseCsv(text: string, { maxRows = importLimits.maxRows, label =
  */
 export function readTable<K extends string>(rows: string[][], columns: Record<K, string[]>): { found: Set<K>; records: Record<K, string>[] } {
   const index = new Map((rows[0] ?? []).map((h, i) => [h.trim().toUpperCase(), i] as const));
-  const at = Object.entries<string[]>(columns).map(([key, names]) => [key as K, names.map((n) => index.get(n)).find((i) => i !== undefined)] as const);
+  const at = Object.entries<string[]>(columns).map(([key, names]) => [key as K, names.map((n) => index.get(n.toUpperCase())).find((i) => i !== undefined)] as const);
   return {
     found: new Set(at.filter(([, i]) => i !== undefined).map(([key]) => key)),
     records: rows.slice(1).map((cells) => Object.fromEntries(at.map(([key, i]) => [key, i === undefined ? "" : (cells[i] ?? "")])) as Record<K, string>),

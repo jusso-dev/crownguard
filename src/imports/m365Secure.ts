@@ -59,8 +59,14 @@ export const m365SecureImporter: ScanImporter = {
   },
   read: (text, mapping) => {
     assertImportText(text);
-    const raw = JSON.parse(text);
-    if (Array.isArray(raw?.findings)) assertImportRows(raw.findings.length, importLimits.m365MaxRows, "M365-Secure scan", "findings");
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      throw new Error("this doesn't look like an M365-Secure results file (_Assessment-Results_<domain>.json)");
+    }
+    const findingsList = raw && typeof raw === "object" && "findings" in raw ? (raw as { findings?: unknown }).findings : undefined;
+    if (Array.isArray(findingsList)) assertImportRows(findingsList.length, importLimits.m365MaxRows, "M365-Secure scan", "findings");
     const parsed = scanSchema.safeParse(raw);
     if (!parsed.success) throw new Error("this doesn't look like an M365-Secure results file (_Assessment-Results_<domain>.json)");
     const { summary, findings } = parsed.data;

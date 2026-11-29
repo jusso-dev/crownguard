@@ -289,6 +289,56 @@ describe("the saved file format", () => {
     expect(opened.kind).toBe("ok");
     if (opened.kind !== "ok") return;
     expect(opened.assessment.orphans).toEqual({ toString: { answer: "yes" } });
+    expect(opened.notices.some((n) => n.text.includes("toString"))).toBe(true);
+  });
+
+  it("keeps over-long orphaned question ids schema-valid and collision-free when round-tripped", () => {
+    const prefix = `OLD-${"X".repeat(76)}`;
+    const idA = `${prefix}-A`;
+    const idB = `${prefix}-B`;
+    const a = {
+      ...emptyAssessment(),
+      orphans: { [prefix]: { answer: "yes" as const, note: "existing orphan" } },
+      answers: { [idA]: "no" as const, [idB]: "partial" as const },
+      notes: { [idA]: "note A", [idB]: "note B" },
+    };
+    const opened = parseAssessment(JSON.parse(toSaveFile(a)), { questionIds });
+    expect(opened.kind).toBe("ok");
+    if (opened.kind !== "ok") return;
+    const orphans = opened.assessment.orphans!;
+    expect(Object.keys(orphans)).toHaveLength(3);
+    expect(orphans[prefix]).toEqual({ answer: "yes", note: "existing orphan" });
+    const values = Object.values(orphans) as Array<{ answer?: string; note?: string; originalId?: string }>;
+    expect(values).toContainEqual({ answer: "no", note: "note A", originalId: idA });
+    expect(values).toContainEqual({ answer: "partial", note: "note B", originalId: idB });
+    expect(assessmentSchema.safeParse(JSON.parse(toSaveFile(opened.assessment))).success).toBe(true);
+
+    // Long unknown ID before short unknown ID with the same 80-char prefix (and vice versa).
+    for (const entries of [
+      [[idA, "no"], [prefix, "yes"]],
+      [[prefix, "yes"], [idA, "no"]],
+    ] as const) {
+      const unordered = { ...emptyAssessment(), answers: Object.fromEntries(entries) as Assessment["answers"] };
+      const res = parseAssessment(JSON.parse(toSaveFile(unordered)), { questionIds });
+      expect(res.kind).toBe("ok");
+      if (res.kind !== "ok") return;
+      expect(Object.keys(res.assessment.orphans!)).toHaveLength(2);
+      expect(res.assessment.orphans![prefix]).toEqual({ answer: "yes" });
+      expect(Object.values(res.assessment.orphans!)).toContainEqual({ answer: "no", originalId: idA });
+    }
+
+    // Existing orphan at 80-char key `prefix` belonging to a longer `originalId` must not be overwritten by short ID `prefix`.
+    const occupied = {
+      ...emptyAssessment(),
+      orphans: { [prefix]: { answer: "no" as const, originalId: idA } },
+      answers: { [prefix]: "yes" as const },
+    };
+    const resOccupied = parseAssessment(JSON.parse(toSaveFile(occupied)), { questionIds });
+    expect(resOccupied.kind).toBe("ok");
+    if (resOccupied.kind !== "ok") return;
+    expect(Object.keys(resOccupied.assessment.orphans!)).toHaveLength(2);
+    expect(resOccupied.assessment.orphans![prefix]).toEqual({ answer: "no", originalId: idA });
+    expect(Object.values(resOccupied.assessment.orphans!)).toContainEqual({ answer: "yes", originalId: prefix });
   });
 
   it("passes its own schema", () => {

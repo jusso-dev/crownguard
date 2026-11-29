@@ -14,7 +14,7 @@ function walk(dir: string): string[] {
 
 /** Every content YAML file, keyed by its path from the repo root. */
 export function readContentFiles(): ContentFiles {
-  return Object.fromEntries(walk(join(root, "content")).map((p) => [relative(root, p), readFileSync(p, "utf8")]));
+  return Object.fromEntries(walk(join(root, "content")).map((p) => [relative(root, p).replaceAll("\\", "/"), readFileSync(p, "utf8")]));
 }
 
 interface LoadedCatalogue {

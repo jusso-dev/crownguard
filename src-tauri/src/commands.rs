@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, State};
+use tauri_plugin_fs::FsExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// Largest value accepted for one autosave key or one file summary. Assessments with logos and scan evidence run to
@@ -118,11 +119,23 @@ pub fn recent_forget(db: State<'_, Db>, path: String) -> Result<(), String> {
     with_db(&db, |c| db::forget_file(c, &path))
 }
 
-/// Hand over the file the app was launched to open, once.
+/// Hand over the file the app was launched to open, once, and allow the webview to read and save it.
 #[tauri::command]
-pub fn launch_file_take(launch: State<'_, LaunchFile>) -> Result<Option<String>, String> {
-    let mut slot = launch.0.lock().map_err(|_| "lock poisoned".to_string())?;
-    Ok(slot.take().map(|p| p.to_string_lossy().into_owned()))
+pub fn launch_file_take(
+    app: AppHandle,
+    launch: State<'_, LaunchFile>,
+) -> Result<Option<String>, String> {
+    let path = {
+        let mut slot = launch.0.lock().map_err(|_| "lock poisoned".to_string())?;
+        slot.take()
+    };
+    let Some(path) = path else {
+        return Ok(None);
+    };
+    app.fs_scope()
+        .allow_file(&path)
+        .map_err(|e| format!("could not open file: {e}"))?;
+    Ok(Some(path.to_string_lossy().into_owned()))
 }
 
 #[derive(Serialize)]
@@ -190,6 +203,9 @@ pub async fn update_install(
     if !with_db(&db, |c| db::setting_bool(c, db::UPDATE_CHECK))? {
         return Err("The update check is turned off.".into());
     }
+    if !crate::updater_key_configured(&app) {
+        return Err("This build has no update signing key, so it can't check for updates.".into());
+    }
     let update = pending
         .0
         .lock()
@@ -197,10 +213,15 @@ pub async fn update_install(
         .take()
         .ok_or("No update is waiting. Check for updates first.")?;
     // download_and_install verifies the signature against the configured public key before installing anything.
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|e| format!("update failed: {e}"))?;
+    // Put the pending update back on error so the user can retry without re-checking.
+    if let Err(e) = update.download_and_install(|_, _| {}, || {}).await {
+        if let Ok(mut slot) = pending.0.lock() {
+            if slot.is_none() {
+                *slot = Some(update);
+            }
+        }
+        return Err(format!("update failed: {e}"));
+    }
     app.restart();
 }
 

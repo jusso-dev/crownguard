@@ -101,6 +101,11 @@ export function platformContentLoaded(id: string): boolean {
   return loadedPlatforms.has(id);
 }
 
+/** True once every known platform in `ids` has its chunk loaded; unknown ids are ignored just as `ensurePlatforms` ignores them. */
+export function platformsContentLoaded(ids: readonly string[]): boolean {
+  return ids.every((id) => !catalogue.platforms.has(id) || loadedPlatforms.has(id));
+}
+
 export function reportContentLoaded(): boolean {
   return reportLoaded;
 }

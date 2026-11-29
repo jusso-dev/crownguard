@@ -4,7 +4,25 @@ import { assessmentSchema, type AiUseCase } from "../format/schema";
 import { fixtureAssessment } from "./fixture";
 import { exampleEntries } from "./aiExamples";
 import { aboutRows, registerTable, toCsv } from "./aiExport";
-import { addMonths, groupWarning, highRiskNotification, shareWithDta, aiFlags, aiReadiness, aiRegisterSummary, applies, inScope, isAgentic, missingFields, newUseCase, suggestsCriterion4 } from "./aiRegister";
+import {
+  addMonths,
+  aiFlags,
+  aiNeedsReason,
+  aiReadiness,
+  aiRegisterSummary,
+  applies,
+  composeKillSwitchNote,
+  groupWarning,
+  highRiskNotification,
+  inScope,
+  isAgentic,
+  KILL_SWITCH_QUESTION,
+  missingFields,
+  newUseCase,
+  parseKillSwitchNote,
+  shareWithDta,
+  suggestsCriterion4,
+} from "./aiRegister";
 import { assessAll } from "./risk";
 
 const module = catalogue.aiRegister!;
@@ -268,5 +286,45 @@ describe("register dates", () => {
     const whole = regEntry({ id: "b", name: "Microsoft 365 Copilot", product: "Microsoft 365 Copilot" }) as never;
     expect(groupWarning([part])).toBeUndefined();
     expect(groupWarning([part, whole])).toMatch(/registered both on its own .* and as parts of one/);
+  });
+
+  it("round-trips kill-switch worksheet notes without absorbing freeform text and requires a reason for N/A", () => {
+    const note = {
+      stop: "Disable enterprise app",
+      who: "Security operations",
+      targetTime: "15 minutes",
+      tested: "2026-09-01",
+      rollback: "Re-enable app",
+      reason: "",
+      other: "Freeform pre-existing note",
+    };
+    const text = composeKillSwitchNote(note);
+    expect(parseKillSwitchNote(text)).toEqual(note);
+    expect(parseKillSwitchNote(text.replaceAll("\n", "\r\n"))).toEqual(note);
+
+    // Other worksheet fields filled without an N/A reason still require a reason.
+    const noReason = entry({
+      answers: { [KILL_SWITCH_QUESTION]: "na" },
+      notes: { [KILL_SWITCH_QUESTION]: composeKillSwitchNote({ ...note, other: "" }) },
+    });
+    expect(aiNeedsReason(noReason, KILL_SWITCH_QUESTION)).toBe(true);
+    const withReason = entry({
+      answers: { [KILL_SWITCH_QUESTION]: "na" },
+      notes: { [KILL_SWITCH_QUESTION]: composeKillSwitchNote({ ...note, other: "", reason: "Read-only assistant" }) },
+    });
+    expect(aiNeedsReason(withReason, KILL_SWITCH_QUESTION)).toBe(false);
+  });
+
+  it("handles lastSharedWithDta without createdAt, rejects non-ISO share dates, and clamps leap-day annual reviews", () => {
+    const sharedOnly = { aiRegister: { entries: [], lastSharedWithDta: "2026-06-01" } } as never;
+    expect(shareWithDta(sharedOnly, new Date("2026-07-01T00:00:00Z"))).toMatchObject({ due: "2026-12-01", basis: "shared", overdue: false });
+    const badDate = { aiRegister: { entries: [], createdAt: "2026-06-01T00:00:00Z" } } as never;
+    expect(shareWithDta(badDate)).toEqual({ overdue: false, soon: false });
+
+    const leapFlags = aiFlags(
+      entry({ inherentRisk: "high", lastReview: "2024-02-29", nextReview: "2025-03-01", autonomy: "assists", access: "delegated" }),
+      new Date("2024-06-01T00:00:00Z"),
+    );
+    expect(leapFlags.some((f) => f.includes("more than 12 months"))).toBe(true);
   });
 });

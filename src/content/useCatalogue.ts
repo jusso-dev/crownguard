@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import {
+  catalogue,
   ensurePlatforms,
   ensureReportContent,
-  platformContentLoaded,
+  platformsContentLoaded,
   reportContentLoaded,
 } from "./catalogue";
 
@@ -23,41 +24,53 @@ function subscribe(onStoreChange: () => void) {
 
 const getTick = () => tick;
 
-/** True once every listed platform's questions/assets are in the catalogue. */
+/** True once every known platform's questions/assets are in the catalogue. */
 export function useEnsurePlatforms(ids: readonly string[]): boolean {
-  const key = useMemo(() => [...ids].sort().join(","), [ids]);
-  const version = useSyncExternalStore(subscribe, getTick, getTick);
-  const ready = ids.every((id) => platformContentLoaded(id));
+  useSyncExternalStore(subscribe, getTick, getTick);
+  const key = useMemo(
+    () => [...new Set(ids)].filter((id) => catalogue.platforms.has(id)).sort().join(","),
+    [ids],
+  );
+  const needed = useMemo(() => (key ? key.split(",") : []), [key]);
+  const ready = platformsContentLoaded(needed);
 
   useEffect(() => {
-    if (ids.every((id) => platformContentLoaded(id))) return;
+    if (ready) return;
     let cancelled = false;
-    void ensurePlatforms(ids).then(() => {
-      if (!cancelled) bump();
-    });
+    void ensurePlatforms(needed)
+      .then(() => {
+        if (!cancelled) bump();
+      })
+      .catch((err: unknown) => {
+        console.error("Failed to load platform content:", err);
+      });
     return () => {
       cancelled = true;
     };
-  }, [key, ids, version]);
+  }, [ready, needed]);
 
   return ready;
 }
 
 /** True once full frameworks (ISM etc.) are merged for report / baseline annotation. */
 export function useEnsureReportContent(): boolean {
-  const version = useSyncExternalStore(subscribe, getTick, getTick);
+  useSyncExternalStore(subscribe, getTick, getTick);
   const ready = reportContentLoaded();
 
   useEffect(() => {
-    if (reportContentLoaded()) return;
+    if (ready) return;
     let cancelled = false;
-    void ensureReportContent().then(() => {
-      if (!cancelled) bump();
-    });
+    void ensureReportContent()
+      .then(() => {
+        if (!cancelled) bump();
+      })
+      .catch((err: unknown) => {
+        console.error("Failed to load report content:", err);
+      });
     return () => {
       cancelled = true;
     };
-  }, [version]);
+  }, [ready]);
 
   return ready;
 }

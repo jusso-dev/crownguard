@@ -38,7 +38,9 @@ const supportsCell = (t: string) => {
 
 /** Who scanned what and when: "Prowler (AWS) 5.44.0, account 123456789012, 9 Oct 2026 at 3:04 pm". */
 const evidenceHeader = (ev: Evidence) =>
-  [`${ev.source}${ev.toolVersion ? ` ${ev.toolVersion}` : ""}`, ev.account ? `account ${ev.account}` : "", stampText(new Date(ev.scannedAt))].join(", ");
+  [`${ev.source}${ev.toolVersion ? ` ${ev.toolVersion}` : ""}`, ev.account ? `account ${ev.account}` : "", stampText(new Date(ev.scannedAt))]
+    .filter(Boolean)
+    .join(", ");
 
 const checkSetting = (c: Evidence["checks"][number]) => `${c.count ? `${c.count}: ` : ""}${c.setting || c.id}`;
 
@@ -57,8 +59,8 @@ const tocFor = (model: ReportModel) => [
   ...(model.notApplicable.length ? [{ id: "not-applicable", title: "Controls marked not applicable" }] : []),
   { id: "roadmap", title: "Remediation roadmap" },
   { id: "frameworks", title: "Framework alignment" },
-  ...(model.essentials ? [{ id: "essentials", title: "ASD Essentials (indicative)" }] : []),
   ...(model.idcf ? [{ id: "idcf", title: "IDCF Data Security Levels (indicative)" }] : []),
+  ...(model.essentials ? [{ id: "essentials", title: "ASD Essentials (indicative)" }] : []),
   ...(model.soc ? [{ id: "soc", title: "SOC maturity (indicative)" }] : []),
   ...(model.aiRegister ? [{ id: "ai-register", title: "AI use-case register" }] : []),
   { id: "method", title: "Method and limitations" },

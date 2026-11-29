@@ -71,13 +71,17 @@ export function BrandingStep() {
               {markings.map((m) => <option key={m}>{m}</option>)}
               <option value="__custom">Custom…</option>
             </select>
-            {custom && <input className={`${inputClass} mt-2`} value={b.marking} onChange={(e) => setBranding({ marking: e.target.value })} placeholder="Marking text" />}
           </Field>
+          {custom && (
+            <Field label="Custom protective marking">
+              <input className={inputClass} maxLength={80} value={b.marking} onChange={(e) => setBranding({ marking: e.target.value })} placeholder="Marking text" />
+            </Field>
+          )}
           <Field label="Prepared for">
-            <input className={inputClass} value={b.preparedFor} onChange={(e) => setBranding({ preparedFor: e.target.value })} placeholder="e.g. Executive Leadership Team" />
+            <input className={inputClass} maxLength={200} value={b.preparedFor} onChange={(e) => setBranding({ preparedFor: e.target.value })} placeholder="e.g. Executive Leadership Team" />
           </Field>
           <Field label="Prepared by">
-            <input className={inputClass} value={b.preparedBy} onChange={(e) => setBranding({ preparedBy: e.target.value })} placeholder="Name, role" />
+            <input className={inputClass} maxLength={200} value={b.preparedBy} onChange={(e) => setBranding({ preparedBy: e.target.value })} placeholder="Name, role" />
           </Field>
         </div>
 

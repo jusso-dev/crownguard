@@ -8,6 +8,18 @@ use crate::content::{Catalogue, E8_STRATEGIES, Question, Severity};
 
 pub type Answers = HashMap<String, Answer>;
 
+/// Rounded percentage 0..=100, matching `src/engine/percent.ts`:
+/// only exact 1.0 reads 100% and only exact 0.0 reads 0%.
+pub fn percent(n: f64) -> u8 {
+    if n <= 0.0 {
+        return 0;
+    }
+    if n >= 1.0 {
+        return 100;
+    }
+    ((n * 100.0).round() as i64).clamp(1, 99) as u8
+}
+
 /// Score credited for an answer. Unknown and unanswered never count as compliant. N/A is excluded.
 pub fn answer_value(a: Option<Answer>) -> Option<f64> {
     match a {
@@ -40,7 +52,11 @@ pub fn effective_answers(a: &Assessment) -> Answers {
 /// or protecting at least one recorded crown jewel.
 pub fn active_questions<'c>(cat: &'c Catalogue, a: &Assessment) -> Vec<&'c Question> {
     let mut out = Vec::new();
+    let mut seen = HashSet::new();
     for pid in &a.platforms {
+        if !seen.insert(pid.as_str()) {
+            continue;
+        }
         let Some(bundle) = cat.bundle(pid) else {
             continue;
         };
@@ -204,7 +220,11 @@ pub fn domain_posture(cat: &Catalogue, a: &Assessment) -> Vec<DomainPosture> {
     let questions = active_questions(cat, a);
     let answers = effective_answers(a);
     let mut out = Vec::new();
+    let mut seen = HashSet::new();
     for pid in &a.platforms {
+        if !seen.insert(pid.as_str()) {
+            continue;
+        }
         let Some(bundle) = cat.bundle(pid) else {
             continue;
         };
@@ -508,5 +528,31 @@ mod tests {
         assert_eq!(r.posture.score, Some(1.0));
         assert_eq!(r.risks[0].likelihood, 1);
         assert!(r.roadmap.is_empty());
+    }
+
+    #[test]
+    fn percent_matches_ts_clamping() {
+        assert_eq!(percent(0.0), 0);
+        assert_eq!(percent(0.001), 1);
+        assert_eq!(percent(0.5), 50);
+        assert_eq!(percent(0.996), 99);
+        assert_eq!(percent(1.0), 100);
+    }
+
+    #[test]
+    fn duplicate_platforms_are_not_double_counted() {
+        let cat = Catalogue::embedded().unwrap();
+        let mut single = Assessment::empty();
+        single.platforms.push("microsoft".into());
+        single.jewels.push(jewel(4, 4, 3));
+
+        let mut dup = single.clone();
+        dup.platforms.push("microsoft".into());
+
+        assert_eq!(
+            active_questions(&cat, &dup).len(),
+            active_questions(&cat, &single).len()
+        );
+        assert_eq!(domain_posture(&cat, &dup).len(), domain_posture(&cat, &single).len());
     }
 }

@@ -70,7 +70,7 @@ export function effectiveAnswers(a: Answered): Record<string, Answer> {
  * and either platform-wide ("*") or protecting at least one recorded crown jewel.
  */
 export function activeQuestions(catalogue: Catalogue, assessment: Assessment): Question[] {
-  return assessment.platforms.flatMap((pid) => {
+  return [...new Set(assessment.platforms)].flatMap((pid) => {
     const bundle = catalogue.platforms.get(pid);
     if (!bundle) return [];
     const enabled = new Set(
@@ -211,7 +211,7 @@ export interface DomainPosture {
 export function domainPosture(catalogue: Catalogue, assessment: Assessment): DomainPosture[] {
   const questions = activeQuestions(catalogue, assessment);
   const answers = effectiveAnswers(assessment);
-  return assessment.platforms.flatMap((pid) => {
+  return [...new Set(assessment.platforms)].flatMap((pid) => {
     const bundle = catalogue.platforms.get(pid);
     if (!bundle) return [];
     return bundle.platform.domains
