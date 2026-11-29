@@ -93,14 +93,22 @@ function finish(
   const answers = { ...assessment.answers };
   const notes = { ...assessment.notes };
   const used = new Set(Object.keys(orphans));
-  for (const id of [...Object.keys(answers), ...Object.keys(notes)]) {
-    if (!questionIds.has(id) && id.length <= 80) used.add(id);
-  }
   const mapped = new Map<string, string>();
+  for (const k of Object.keys(orphans)) {
+    const entry = orphans[k] as OrphanAnswer & { originalId?: unknown };
+    mapped.set(typeof entry.originalId === "string" ? entry.originalId : k, k);
+  }
+  for (const id of [...Object.keys(answers), ...Object.keys(notes)]) {
+    if (!questionIds.has(id) && id.length <= 80 && !Object.hasOwn(orphans, id)) used.add(id);
+  }
   const orphanKeyFor = (id: string) => {
-    if (id.length <= 80) return id;
     const hit = mapped.get(id);
     if (hit) return hit;
+    if (id.length <= 80 && !Object.hasOwn(orphans, id)) {
+      mapped.set(id, id);
+      used.add(id);
+      return id;
+    }
     let key = id.slice(0, 80);
     for (let n = 2; used.has(key); n++) {
       const suffix = `-${n}`;
