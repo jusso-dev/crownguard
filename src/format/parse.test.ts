@@ -312,6 +312,20 @@ describe("the saved file format", () => {
     expect(values).toContainEqual({ answer: "no", note: "note A", originalId: idA });
     expect(values).toContainEqual({ answer: "partial", note: "note B", originalId: idB });
     expect(assessmentSchema.safeParse(JSON.parse(toSaveFile(opened.assessment))).success).toBe(true);
+
+    // Long unknown ID before short unknown ID with the same 80-char prefix (and vice versa).
+    for (const entries of [
+      [[idA, "no"], [prefix, "yes"]],
+      [[prefix, "yes"], [idA, "no"]],
+    ] as const) {
+      const unordered = { ...emptyAssessment(), answers: Object.fromEntries(entries) as Assessment["answers"] };
+      const res = parseAssessment(JSON.parse(toSaveFile(unordered)), { questionIds });
+      expect(res.kind).toBe("ok");
+      if (res.kind !== "ok") return;
+      expect(Object.keys(res.assessment.orphans!)).toHaveLength(2);
+      expect(res.assessment.orphans![prefix]).toEqual({ answer: "yes" });
+      expect(Object.values(res.assessment.orphans!)).toContainEqual({ answer: "no", originalId: idA });
+    }
   });
 
   it("passes its own schema", () => {

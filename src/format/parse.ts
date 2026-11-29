@@ -93,6 +93,9 @@ function finish(
   const answers = { ...assessment.answers };
   const notes = { ...assessment.notes };
   const used = new Set(Object.keys(orphans));
+  for (const id of [...Object.keys(answers), ...Object.keys(notes)]) {
+    if (!questionIds.has(id) && id.length <= 80) used.add(id);
+  }
   const mapped = new Map<string, string>();
   const orphanKeyFor = (id: string) => {
     if (id.length <= 80) return id;
