@@ -68,6 +68,14 @@ describe("GitHub workflows", () => {
     expect(ci).toMatch(/if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/);
   });
 
+  it("retries the Pages deploy once when the fresh artifact isn't listed yet", () => {
+    const ci = text("ci.yml");
+    // Issue #98: deploy-pages found no artifact a moment after upload-pages-artifact finalised it.
+    expect(ci.match(/uses: actions\/deploy-pages@/g)).toHaveLength(2);
+    expect(ci).toMatch(/- id: deployment\n\s+uses: actions\/deploy-pages@\S+ # v[\d.]+\n\s+continue-on-error: true\n/);
+    expect(ci).toMatch(/- id: deployment-retry\n\s+if: steps\.deployment\.outcome == 'failure'\n/);
+  });
+
   it("does not leave git credentials in the workspace after checkout", () => {
     for (const f of files) {
       const body = text(f);
