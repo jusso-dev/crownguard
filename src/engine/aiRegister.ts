@@ -106,9 +106,8 @@ export function aiFlags(e: AiUseCase, asAt = new Date()): string[] {
     flags.push("An agent with organisation-wide or administrative access. The addendum and ASD both expect least privilege: access to only the resources and tools the task needs.");
   if (e.access === "unknown" || (isAgentic(e) && !e.access)) flags.push("Its access level isn't recorded yet. Check what it can reach in your admin centre.");
   if (e.inherentRisk === "high" && ISO_DATE.test(e.lastReview ?? "") && ISO_DATE.test(e.nextReview ?? "")) {
-    const due = new Date(`${e.lastReview}T00:00:00Z`);
-    due.setUTCFullYear(due.getUTCFullYear() + 1);
-    if (new Date(`${e.nextReview}T00:00:00Z`) > due) flags.push("The next review is more than 12 months after the last one. The policy says high-risk use cases are reviewed at least every 12 months.");
+    const due = addMonths(e.lastReview!, 12);
+    if (e.nextReview! > due) flags.push("The next review is more than 12 months after the last one. The policy says high-risk use cases are reviewed at least every 12 months.");
   }
   if (e.inherentRisk === "high" && ISO_DATE.test(e.nextReview ?? "") && new Date(`${e.nextReview}T23:59:59Z`) < asAt) flags.push(`The review due ${e.nextReview} is overdue.`);
   return flags;
@@ -169,6 +168,7 @@ export function aiReadiness(catalogue: Catalogue, assessment: Assessment, e: AiU
   const kind = kindOf(catalogue, e);
   const questions = (module?.questions ?? []).filter((q) => applies(q, e, kind));
   const answers = effectiveAnswers(e);
+  if (aiNeedsReason(e, KILL_SWITCH_QUESTION)) delete answers[KILL_SWITCH_QUESTION];
   const stats = gapStats(questions, answers);
   const controls = new Map(activeQuestions(catalogue, assessment).map((q) => [q.id, q]));
   const controlAnswers = effectiveAnswers(assessment);
@@ -278,10 +278,13 @@ export interface ShareStatus {
  */
 export function shareWithDta(a: Assessment, asAt = new Date()): ShareStatus {
   const r = a.aiRegister;
-  if (!r?.createdAt) return { overdue: false, soon: false };
-  const basis = r.lastSharedWithDta ? "shared" : "created";
-  const due = addMonths(r.lastSharedWithDta ?? r.createdAt, 6);
-  const days = Math.round((Date.parse(`${due}T00:00:00Z`) - Date.UTC(asAt.getUTCFullYear(), asAt.getUTCMonth(), asAt.getUTCDate())) / 86_400_000);
+  const anchor = r?.lastSharedWithDta || r?.createdAt;
+  if (!anchor || !ISO_DATE.test(anchor)) return { overdue: false, soon: false };
+  const basis = r?.lastSharedWithDta ? "shared" : "created";
+  const due = addMonths(anchor, 6);
+  const dueMs = Date.parse(`${due}T00:00:00Z`);
+  if (Number.isNaN(dueMs)) return { overdue: false, soon: false };
+  const days = Math.round((dueMs - Date.UTC(asAt.getUTCFullYear(), asAt.getUTCMonth(), asAt.getUTCDate())) / 86_400_000);
   return { due, basis, overdue: days < 0, soon: days >= 0 && days <= 30 };
 }
 
@@ -343,7 +346,7 @@ const emptyKillSwitchNote = (): KillSwitchNote => ({ stop: "", who: "", targetTi
 export function parseKillSwitchNote(text: string | undefined): KillSwitchNote {
   const out = emptyKillSwitchNote();
   let current: keyof KillSwitchNote | undefined;
-  for (const line of (text ?? "").split("\n")) {
+  for (const line of (text ?? "").replace(/\r\n?/g, "\n").split("\n")) {
     const labelled = killSwitchLabels.find(([, label]) => line.startsWith(`${label}: `));
     if (labelled) {
       current = labelled[0];
@@ -357,14 +360,22 @@ export function parseKillSwitchNote(text: string | undefined): KillSwitchNote {
   return out;
 }
 
-/** The note text to save. Only the labels above are recognised when it's read back. */
+/** The note text to save. Freeform `other` lines go first so reading back never absorbs them into a labelled field. */
 export function composeKillSwitchNote(n: KillSwitchNote): string {
   return [
-    ...killSwitchLabels.filter(([key]) => n[key].trim()).map(([key, label]) => `${label}: ${n[key]}`),
     n.other.trim(),
+    ...killSwitchLabels.filter(([key]) => n[key].trim()).map(([key, label]) => `${label}: ${n[key]}`),
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** Whether an AI readiness N/A answer still needs a reason. On the kill-switch worksheet, other fields don't count as a reason. */
+export function aiNeedsReason(e: AiUseCase, questionId: string): boolean {
+  if (e.answers[questionId] !== "na") return false;
+  if (questionId !== KILL_SWITCH_QUESTION) return !e.notes[questionId]?.trim();
+  const ks = parseKillSwitchNote(e.notes[questionId]);
+  return !ks.reason.trim() && !ks.other.trim();
 }
 
 /**

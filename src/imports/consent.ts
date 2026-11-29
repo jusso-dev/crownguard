@@ -99,7 +99,7 @@ function classifyApp(name: string, clientId: string, known: KnownAiApp[]): { app
  * Scopes in plain English, from `content/ai-register/oauth-scopes.yaml`: one line per distinct meaning, with
  * unrecognised scopes listed by name so nothing is hidden.
  */
-function summariseScopes(tokens: string[], table: OAuthScope[]): { lines: string[]; highReach: boolean; data: AiDataKind[] } {
+function summariseScopes(tokens: string[], table: OAuthScope[], source: ConsentSource): { lines: string[]; highReach: boolean; data: AiDataKind[] } {
   const lines: string[] = [];
   const data = new Set<AiDataKind>();
   let highReach = false;
@@ -107,7 +107,10 @@ function summariseScopes(tokens: string[], table: OAuthScope[]): { lines: string
   for (const raw of tokens) {
     const token = shortScope(raw);
     if (!token) continue;
-    const entry = table.find((s) => s.scope.toLowerCase() === token.toLowerCase());
+    const lower = token.toLowerCase();
+    const entry =
+      table.find((s) => s.provider === source && s.scope.toLowerCase() === lower) ??
+      table.find((s) => s.scope.toLowerCase() === lower);
     if (entry) {
       if (!lines.includes(entry.summary)) lines.push(entry.summary);
       highReach = highReach || entry.highReach;
@@ -181,7 +184,7 @@ function assemble({ byApp, people, ...inventory }: Counted, known: KnownAiApp[],
   const apps = [...byApp.values()].map((a): FoundApp => {
     const name = a.name ?? a.clientId;
     const match = classifyApp(name, a.clientId, known);
-    const summary = summariseScopes([...a.scopes], scopes);
+    const summary = summariseScopes([...a.scopes], scopes, inventory.source);
     return {
       clientId: a.clientId,
       name,
@@ -260,8 +263,11 @@ export function readGraphConsent(text: string | string[], known: KnownAiApp[], s
 
   const byApp = new Map<string, MutableApp>();
   const people = new Set<string>();
+  let validGrants = 0;
   for (const g of grants) {
     const clientId = asString(g.clientid).trim();
+    if (!clientId) continue;
+    validGrants++;
     const key = clientId.toLowerCase();
     const app = byApp.get(key) ?? newApp(clientId);
     byApp.set(key, app);
@@ -274,13 +280,20 @@ export function readGraphConsent(text: string | string[], known: KnownAiApp[], s
       people.add(principal);
     }
   }
+  if (!validGrants)
+    throw new Error("this Microsoft consent export has no consent grants with a clientId");
 
-  const named = new Set<string>();
+  const named = new Set<MutableApp>();
   for (const sp of sps) {
-    const key = asString(sp.appid).trim().toLowerCase();
-    const app = key ? byApp.get(key) : undefined;
+    // Real Microsoft Graph `oAuth2PermissionGrant.clientId` is the ServicePrincipal object `id`, not `appId`.
+    // Match `sp.id` first, falling back to `sp.appId` for exports already keyed by application id.
+    const spIdKey = asString(sp.id).trim().toLowerCase();
+    const spAppId = asString(sp.appid).trim();
+    const spAppIdKey = spAppId.toLowerCase();
+    const app = (spIdKey ? byApp.get(spIdKey) : undefined) ?? (spAppIdKey ? byApp.get(spAppIdKey) : undefined);
     if (!app) continue;
-    named.add(key);
+    named.add(app);
+    if (spAppId) app.clientId = spAppId;
     const displayName = asString(sp.displayname).trim();
     const verified = sp.verifiedpublisher && typeof sp.verifiedpublisher === "object" ? lowerKeys(sp.verifiedpublisher as JsonObject) : {};
     const publisher = asString(verified.displayname).trim() || asString(sp.publishername).trim();
@@ -292,14 +305,14 @@ export function readGraphConsent(text: string | string[], known: KnownAiApp[], s
       if (ownerOrgId.toLowerCase() === MICROSOFT_SERVICES_TENANT && !app.publisher) app.publisher = "Microsoft";
     }
   }
-  const unnamed = [...byApp.values()].filter((a) => !named.has(a.clientId.toLowerCase())).length;
+  const unnamed = [...byApp.values()].filter((a) => !named.has(a)).length;
   const warnings: string[] = [];
   if (unnamed)
     warnings.push(
       `${unnamed} ${unnamed === 1 ? "app has" : "apps have"} no matching service principal entry, so ${unnamed === 1 ? "it shows" : "they show"} the app id instead of a name. Pick the Get-MgServicePrincipal export alongside the grants export to name them.`,
     );
 
-  return assemble({ source: "microsoft", label: "Microsoft consent export", byApp, people, grants: grants.length, warnings }, known, scopes);
+  return assemble({ source: "microsoft", label: "Microsoft consent export", byApp, people, grants: validGrants, warnings }, known, scopes);
 }
 
 /** Google's CSV column names, mapped to what crownguard calls them. */
@@ -379,13 +392,14 @@ export function importedUseCase(kind: AiKind, id: string, app: FoundApp, source:
       : app.consent === "both"
         ? `an admin granted it for everyone, and ${userCountText(app)} also granted it individually`
         : "an admin granted it for everyone in the tenant";
+  const description = `Found by the ${importLabels[source]}. Publisher: ${app.publisher ?? "not recorded in the export"}. ${who.charAt(0).toUpperCase()}${who.slice(1)}. It holds: ${app.scopeSummary.join("; ") || "no permissions crownguard could name"}.`;
   return {
     ...newUseCase(kind, id),
-    name: app.name,
-    product: app.name,
+    name: app.name.slice(0, 200),
+    product: app.name.slice(0, 200),
     access: app.consent === "user" ? "delegated" : "org-wide",
     data: [...app.data],
-    description: `Found by the ${importLabels[source]}. Publisher: ${app.publisher ?? "not recorded in the export"}. ${who.charAt(0).toUpperCase()}${who.slice(1)}. It holds: ${app.scopeSummary.join("; ") || "no permissions crownguard could name"}.`,
+    description: description.slice(0, 4000),
     foundBy: importLabels[source],
     answers: {},
     notes: {},

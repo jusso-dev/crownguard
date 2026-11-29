@@ -381,9 +381,9 @@ fn draw_jewels(f: &mut Frame, app: &mut App, area: Rect) {
             ]));
             lines.push(
                 Line::from(format!(
-                    "{} open gaps · answer confidence {:.0}%",
+                    "{} open gaps · answer confidence {}%",
                     r.gaps.len(),
-                    r.confidence * 100.0
+                    engine::percent(r.confidence)
                 ))
                 .style(DIM),
             );
@@ -688,7 +688,7 @@ fn draw_controls(f: &mut Frame, app: &mut App, area: Rect) {
 // ---- Review ----------------------------------------------------------------------------------------------------------
 
 fn pct(x: f64) -> String {
-    format!("{:.0}%", x * 100.0)
+    format!("{}%", engine::percent(x))
 }
 
 fn bar(x: f64, width: usize) -> String {

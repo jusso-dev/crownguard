@@ -8,7 +8,6 @@ use commands::{Db, LaunchFile, PendingUpdate};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_fs::FsExt;
 
 /// Event sent to the webview when the operating system asks the running app to open a file.
 pub const OPEN_FILE_EVENT: &str = "open-file";
@@ -40,27 +39,28 @@ fn acquire_instance_lock(dir: &Path) -> Option<std::fs::File> {
     Some(file)
 }
 
+fn has_json_extension(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().ends_with(".json"))
+}
+
 /// A file handed to us by the operating system, if it looks like an assessment we can open.
 fn assessment_file(candidate: &Path) -> Option<PathBuf> {
-    let name = candidate
-        .file_name()?
-        .to_string_lossy()
-        .to_ascii_lowercase();
-    if !name.ends_with(".json") {
+    if !has_json_extension(candidate) {
         return None;
     }
     let path = candidate.canonicalize().ok()?;
+    // Re-check after symlink resolution so a symlink named `x.json` cannot point at a non-JSON file.
+    if !has_json_extension(&path) {
+        return None;
+    }
     let meta = std::fs::metadata(&path).ok()?;
     (meta.is_file() && meta.len() <= commands::MAX_VALUE_BYTES as u64).then_some(path)
 }
 
-/// Let the webview read (and save back to) a file the user opened from the operating system, and nudge it.
-/// The webview takes the path with `launch_file_take`, on start-up and on each nudge, so it is opened exactly once
-/// however early the operating system sends it.
+/// Queue a file the operating system asked us to open and nudge the webview. The webview takes the path with
+/// `launch_file_take`, which grants `fs_scope` access only for the file that is actually handed over.
 fn offer_file(app: &AppHandle, path: PathBuf) {
-    if app.fs_scope().allow_file(&path).is_err() {
-        return;
-    }
     if let Ok(mut slot) = app.state::<LaunchFile>().0.lock() {
         *slot = Some(path);
     }
@@ -151,5 +151,24 @@ mod tests {
         assert!(assessment_file(&other).is_none());
         assert!(assessment_file(dir.path()).is_none());
         assert!(assessment_file(&dir.path().join("missing.json")).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn json_symlink_to_non_json_target_is_rejected() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let secret = dir.path().join("secret.txt");
+        std::fs::write(&secret, "private").unwrap();
+        let bad_link = dir.path().join("disguised.json");
+        symlink(&secret, &bad_link).unwrap();
+        assert!(assessment_file(&bad_link).is_none());
+
+        let good = dir.path().join("real.crownguard.json");
+        std::fs::write(&good, "{}").unwrap();
+        let good_link = dir.path().join("alias.json");
+        symlink(&good, &good_link).unwrap();
+        assert_eq!(assessment_file(&good_link), Some(good.canonicalize().unwrap()));
     }
 }

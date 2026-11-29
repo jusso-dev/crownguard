@@ -55,7 +55,7 @@ pub fn summary(cat: &Catalogue, a: &Assessment) -> Value {
 /// Short human summary, as `cg score --format text`.
 pub fn text(cat: &Catalogue, a: &Assessment) -> String {
     let r = engine::report(cat, a);
-    let pct = |x: f64| format!("{}%", (x * 100.0).round());
+    let pct = |x: f64| format!("{}%", engine::percent(x));
     let posture = r.posture.score.map_or_else(|| "n/a".to_string(), pct);
     let name = if a.org.name.is_empty() {
         "(unnamed)"

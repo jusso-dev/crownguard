@@ -15,6 +15,9 @@ describe("ABN", () => {
     expect(isValidAbn("518247535561")).toBe(false);
     expect(isValidAbn("51 824 753 5561")).toBe(false);
     expect(isValidAbn("51 824 753 55a")).toBe(false);
+    // Leading zeros are never valid ABNs even if the weighted mod-89 sum happens to be zero.
+    expect(isValidAbn("00 000 000 019")).toBe(false);
+    expect(isValidAbn("01 100 000 005")).toBe(false);
     expect(isValidAbn("")).toBe(false);
   });
 

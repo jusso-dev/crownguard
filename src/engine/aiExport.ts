@@ -1,5 +1,5 @@
 import { aiRegisterSources } from "../content/aiRegisterSources";
-import { dayText, stampText } from "../format/vocab";
+import { dayText, ISO_DATE, stampText } from "../format/vocab";
 import type { Catalogue } from "../content/schema";
 import { aiAccess, aiAutonomy, aiBases, aiData, criterionShort, aiDomains, aiLifecycles, aiRiskRatings, aiStandardUse, aiTechnologies, aiUsagePatterns, type AiBasis, type AiCriterion } from "../format/aiOptions";
 import { aiFieldLabels, aiRegisterSummary, shareWithDta, isAgentic, type AiField } from "./aiRegister";
@@ -108,7 +108,16 @@ export function aboutRows(catalogue: Catalogue, assessment: Assessment, opts: Re
       `The first ${standardFields.length} columns of the Register sheet are the minimum fields in the DTA's Standard for accountability, in its order and close to its wording. The owner's name and email address are one field in the Standard and two columns here. The remaining columns are crownguard's additions: keep, rename or drop them to suit your own register.`,
     ],
     ...(assessment.aiRegister?.dateConfirmation?.by
-      ? [["Key date", `The worked-out dates in this register were confirmed by ${assessment.aiRegister.dateConfirmation.by}${assessment.aiRegister.dateConfirmation.on ? ` on ${dayText(assessment.aiRegister.dateConfirmation.on)}` : ""}.`]]
+      ? [
+          [
+            "Key date",
+            `The worked-out dates in this register were confirmed by ${assessment.aiRegister.dateConfirmation.by}${
+              assessment.aiRegister.dateConfirmation.on
+                ? ` on ${ISO_DATE.test(assessment.aiRegister.dateConfirmation.on) ? dayText(assessment.aiRegister.dateConfirmation.on) : assessment.aiRegister.dateConfirmation.on}`
+                : ""
+            }.`,
+          ],
+        ]
       : []),
     ...(share.due
       ? [["Key date", `Next share with the DTA due ${dayText(share.due)} (${share.overdue ? "overdue" : `counted from ${share.basis === "shared" ? "the last share" : "the register's creation"}`}).`]]

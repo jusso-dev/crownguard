@@ -229,7 +229,11 @@ function cmdNew(argv: string[]): number {
     return EXIT.INVALID;
   }
   const { catalogue, contentHash } = catalogueOrThrow();
-  const platforms = values.platforms.split(",").map((s) => s.trim()).filter(Boolean);
+  const platforms = [...new Set(values.platforms.split(",").map((s) => s.trim()).filter(Boolean))];
+  if (!platforms.length) {
+    err("missing --platforms (comma-separated: aws,microsoft,google)");
+    return EXIT.INVALID;
+  }
   for (const p of platforms) {
     if (!catalogue.platforms.has(p)) {
       err(`unknown platform '${p}'`);
@@ -239,6 +243,11 @@ function cmdNew(argv: string[]): number {
   const a = emptyAssessment();
   a.org = { ...a.org, name: values.org.trim() };
   a.platforms = platforms;
+  const checked = assessmentSchema.safeParse(a);
+  if (!checked.success) {
+    err(`invalid assessment: ${formatIssues(checked.error.issues).join("; ")}`);
+    return EXIT.INVALID;
+  }
   const path = values.out!;
   try {
     writeFileSync(path, toSaveFile(a, { contentHash }), { flag: values.force ? "w" : "wx" });
@@ -281,8 +290,15 @@ function cmdImport(argv: string[]): number {
     err(`cannot read ${scanPath}: ${(e as Error).message}`);
     return EXIT.INVALID;
   }
-  const importer = resolveImporter(tool, text, assessment);
-  const scan = readScan(catalogue, importer, text, assessment);
+  let importer: ReturnType<typeof resolveImporter>;
+  let scan: ReturnType<typeof readScan>;
+  try {
+    importer = resolveImporter(tool, text, assessment);
+    scan = readScan(catalogue, importer, text, assessment);
+  } catch (e) {
+    err((e as Error).message ?? String(e));
+    return EXIT.INVALID;
+  }
   const { assessment: next, applied } = applyScan(assessment, scan, {
     platform: importer.platform,
     overwrite: !!values.overwrite,

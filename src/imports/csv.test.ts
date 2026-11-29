@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCsv } from "./csv";
+import { parseCsv, readTable } from "./csv";
 import { ImportLimitError } from "./limits";
 
 describe("logical CSV record budget", () => {
@@ -22,5 +22,12 @@ describe("logical CSV record budget", () => {
     expect(() => parseCsv('h\n"a\nb"\nlast', { maxRows: 1 })).toThrow(ImportLimitError);
     expect(parseCsv("\n \n", { maxRows: 0 })).toEqual([]);
     expect(parseCsv("header", { maxRows: 0 })).toEqual([["header"]]);
+  });
+
+  it("strips a leading UTF-8 BOM before quoted headers and matches column aliases case-insensitively", () => {
+    const bom = '\uFEFF"CHECK_ID","STATUS"\n"s3_check","PASS"\n';
+    const { found, records } = readTable(parseCsv(bom), { check: ["check_id"], status: ["status"] });
+    expect([...found].sort()).toEqual(["check", "status"]);
+    expect(records).toEqual([{ check: "s3_check", status: "PASS" }]);
   });
 });

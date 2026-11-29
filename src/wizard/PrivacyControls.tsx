@@ -176,8 +176,9 @@ export function EphemeralToggle({
       if (onBeforeEnable && !onBeforeEnable()) return;
     }
     setEphemeralMode(next);
-    setOn(next);
-    onChange?.(next);
+    const actual = isEphemeralMode();
+    setOn(actual);
+    onChange?.(actual);
     void applyProtection(getSessionPassphrase());
   }
 
@@ -214,6 +215,7 @@ export function UnlockCard({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setError(null);
     setBusy(true);
     try {

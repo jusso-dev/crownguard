@@ -103,6 +103,30 @@ describe("cg new", () => {
     expect(v.code).toBe(EXIT.OK);
   });
 
+  it("deduplicates platforms and rejects empty platform lists or oversized org names", async () => {
+    const out = join(dir(), "dedup.crownguard.json");
+    const ok = await capture(["new", "--org", "Acme", "--platforms", "microsoft,microsoft", "--out", out]);
+    expect(ok.code).toBe(EXIT.OK);
+    expect(JSON.parse(readFileSync(out, "utf8")).platforms).toEqual(["microsoft"]);
+
+    const empty = await capture(["new", "--org", "Acme", "--platforms", ",,,", "--out", join(dir(), "e.json")]);
+    expect(empty.code).toBe(EXIT.INVALID);
+
+    const longOrg = await capture(["new", "--org", "A".repeat(250), "--platforms", "aws", "--out", join(dir(), "l.json")]);
+    expect(longOrg.code).toBe(EXIT.INVALID);
+  });
+
+  it("exits 1 (INVALID), not 3 (UNEXPECTED), when cg import receives an unrecognised scan file", async () => {
+    const d = dir();
+    const assessmentPath = join(d, "a.crownguard.json");
+    const scanPath = join(d, "bad-scan.txt");
+    writeAssessment(assessmentPath);
+    writeFileSync(scanPath, "not any known scan output");
+    const r = await capture(["import", assessmentPath, scanPath]);
+    expect(r.code).toBe(EXIT.INVALID);
+    expect(r.stderr).toMatch(/could not detect/i);
+  });
+
   it("refuses to replace an existing file without --force", async () => {
     const out = join(dir(), "new.crownguard.json");
     writeFileSync(out, "keep me");

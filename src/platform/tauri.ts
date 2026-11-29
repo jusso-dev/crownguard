@@ -219,7 +219,9 @@ function onOpenRequest(handler: (file: OpenedFile) => void): () => void {
     const path = await invoke<string | null>("launch_file_take");
     if (!path) return;
     try {
-      handler(await readOpened(path));
+      const opened = await readOpened(path);
+      if (!active) return;
+      handler(opened);
     } catch (e) {
       await message(`Couldn't open ${basename(path)}: ${describe(e)}`, { title: "Open failed", kind: "error" });
     }

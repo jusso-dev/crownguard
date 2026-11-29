@@ -27,6 +27,7 @@ function renderInWorker(kind: PdfKind, assessment: Assessment, generatedAt: Date
     const done = () => {
       w.removeEventListener("message", onMessage);
       w.removeEventListener("error", onError);
+      w.removeEventListener("messageerror", onMessageError);
     };
     const onMessage = (event: MessageEvent<PdfWorkerResponse>) => {
       if (event.data.id !== message.id) return;
@@ -40,9 +41,21 @@ function renderInWorker(kind: PdfKind, assessment: Assessment, generatedAt: Date
       worker = null;
       reject(new Error(event.message || "PDF worker crashed"));
     };
+    const onMessageError = () => {
+      done();
+      w.terminate();
+      worker = null;
+      reject(new Error("PDF worker returned an unreadable message"));
+    };
     w.addEventListener("message", onMessage);
     w.addEventListener("error", onError);
-    w.postMessage(message);
+    w.addEventListener("messageerror", onMessageError);
+    try {
+      w.postMessage(message);
+    } catch (e) {
+      done();
+      reject(e instanceof Error ? e : new Error(String(e)));
+    }
   });
 }
 

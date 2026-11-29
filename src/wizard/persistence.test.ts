@@ -109,6 +109,11 @@ describe("progress from a newer crownguard", () => {
 
     await checkedStorage.setItem(STORAGE_KEY, { state: { assessment: named("Downgraded") }, version: 4 });
     expect(readProgress(STORAGE_KEY)).toBe(raw);
+
+    // Turning on ephemeral mode while read-only must not delete the newer-version progress.
+    setEphemeralMode(true);
+    expect(readProgress(STORAGE_KEY)).toBe(raw);
+    expect(protectionSnapshot()).toBe("error");
   });
 
   it("is kept aside, not loaded as nothing, when this build can't read it", async () => {

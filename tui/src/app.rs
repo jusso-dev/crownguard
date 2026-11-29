@@ -203,7 +203,7 @@ impl Filter {
 pub enum Target {
     Org(OrgField),
     Jewel(usize, JewelText),
-    Note(String),
+    Note(String, bool),
 }
 
 pub struct Editing {
@@ -471,12 +471,15 @@ impl App {
                     f.set(j, value.trim().to_string());
                 }
             }
-            Target::Note(q) => {
+            Target::Note(q, advance) => {
                 let v = value.trim().to_string();
                 if v.is_empty() {
                     self.a.notes.shift_remove(&q);
                 } else {
-                    self.a.notes.insert(q, v);
+                    self.a.notes.insert(q.clone(), v);
+                    if advance {
+                        self.advance_control(&q);
+                    }
                 }
             }
         }
@@ -765,7 +768,7 @@ impl App {
             KeyCode::Enter | KeyCode::Char('e') => {
                 let value = self.a.notes.get(&id).cloned().unwrap_or_default();
                 self.edit(
-                    Target::Note(id.clone()),
+                    Target::Note(id.clone(), false),
                     format!("Note for {id}"),
                     &value,
                     NOTE_MAX,
@@ -791,18 +794,29 @@ impl App {
         if answer == Some(Answer::Na) && self.a.notes.get(&id).is_none_or(|n| n.trim().is_empty()) {
             let hint = Some("N/A needs a reason. Until it has one it counts as unanswered.".to_string());
             self.edit(
-                Target::Note(id.clone()),
+                Target::Note(id.clone(), true),
                 format!("Why is {id} not applicable?"),
                 "",
                 NOTE_MAX,
                 false,
                 hint,
             );
+            return;
         }
-        // Move on to the next question; in a filtered list the answered one may have dropped out already.
-        let len = self.control_list().len();
+        self.advance_control(&id);
+    }
+
+    /// Move on to the next question; in a filtered list the answered one may have dropped out already.
+    fn advance_control(&mut self, id: &str) {
+        let list = self.control_list();
+        let len = list.len();
+        if len == 0 {
+            self.controls.select(None);
+            self.detail_scroll = 0;
+            return;
+        }
         let cur = self.controls.selected().unwrap_or(0);
-        let still_listed = self.control_list().get(cur).is_some_and(|q| q.id == id);
+        let still_listed = list.get(cur).is_some_and(|q| q.id == id);
         let next = if still_listed { cur + 1 } else { cur };
         self.controls.select(Some(next.min(len.saturating_sub(1))));
         self.detail_scroll = 0;
@@ -991,5 +1005,28 @@ mod tests {
         assert!(!app.quit);
         press(&mut app, KeyCode::Char('d'));
         assert!(app.quit);
+    }
+
+    #[test]
+    fn na_in_filtered_controls_does_not_skip_the_next_question() {
+        let mut app = new_app();
+        app.a.platforms = vec!["microsoft".into()];
+        press(&mut app, KeyCode::Char('4'));
+        app.filter = Filter::Unanswered;
+        app.controls.select(Some(0));
+        let first = app.control_list()[0].id.clone();
+        let second = app.control_list()[1].id.clone();
+
+        // Answering N/A opens the reason prompt while staying on the first question.
+        press(&mut app, KeyCode::Char('a'));
+        assert!(app.editing.is_some());
+        assert_eq!(app.controls.selected(), Some(0));
+        assert_eq!(app.control_list()[0].id, first);
+
+        // Committing the reason drops the first question from Unanswered and lands on the second (not the third).
+        type_text(&mut app, "Not used in this tenant");
+        press(&mut app, KeyCode::Enter);
+        let idx = app.controls.selected().unwrap();
+        assert_eq!(app.control_list()[idx].id, second);
     }
 }

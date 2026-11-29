@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrast, extractPalette, oklchToHex, parseOklch, readableOn, textOn } from "./color";
+import { contrast, extractPalette, oklchToHex, parseOklch, readableOn, textOn, tooLightForText } from "./color";
 
 const px = (rgba: number[], n: number) => Array.from({ length: n }, () => rgba).flat();
 
@@ -13,6 +13,9 @@ describe("color", () => {
     const fixed = readableOn("#ffd400");
     expect(contrast(fixed, "#ffffff")).toBeGreaterThanOrEqual(4.5);
     expect(readableOn("#003366")).toBe("#003366");
+    expect(tooLightForText("#0B5D4B")).toBe(false);
+    expect(tooLightForText("#036")).toBe(false);
+    expect(tooLightForText("#FFD400")).toBe(true);
   });
 
   it("chooses text colour by contrast", () => {

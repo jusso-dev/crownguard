@@ -6,7 +6,7 @@ export const abnDigits = (s: string) => s.replace(/\D/g, "");
 /** ATO checksum: subtract 1 from the first digit, weight each digit, the sum must divide by 89. */
 export function isValidAbn(s: string): boolean {
   const d = abnDigits(s);
-  if (d.length !== 11 || s.replace(/[\s\d]/g, "") !== "") return false;
+  if (d.length !== 11 || d[0] === "0" || s.replace(/[\s\d]/g, "") !== "") return false;
   const sum = [...d].reduce((acc, c, i) => acc + (Number(c) - (i === 0 ? 1 : 0)) * WEIGHTS[i], 0);
   return sum % 89 === 0;
 }

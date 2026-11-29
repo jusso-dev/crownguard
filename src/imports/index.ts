@@ -42,7 +42,7 @@ export function unusable(catalogue: Catalogue, importer: ScanImporter, assessmen
   const platform = catalogue.platforms.get(importer.platform)?.platform;
   const name = platform?.name ?? importer.platform;
   if (!assessment.platforms.includes(importer.platform)) return `${name} isn't in scope for this assessment`;
-  if (importer.requiresModule && !Object.values(assessment.modules).some((m) => m.includes(importer.requiresModule!)))
+  if (importer.requiresModule && !assessment.modules[importer.platform]?.includes(importer.requiresModule))
     return `${platform?.modules.find((m) => m.id === importer.requiresModule)?.name ?? importer.requiresModule} isn't turned on for ${name}`;
   if (!catalogue.imports.has(importer.id)) return "crownguard has no mapping for it";
   return undefined;

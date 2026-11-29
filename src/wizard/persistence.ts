@@ -125,6 +125,10 @@ const ephemeral = () =>
 export const isEphemeralMode = () => ephemeral();
 
 export function setEphemeralMode(on: boolean) {
+  if (readOnly) {
+    if (on || ephemeral()) status("error");
+    return;
+  }
   invalidateProtection();
   // Preserve committed recovery bytes in session memory before removing disk copies.
   const backup = unreadableBackup();
@@ -155,10 +159,21 @@ export function setEphemeralMode(on: boolean) {
 const writeFlag = (name: string, value: string) => {
   memory.set(name, value);
   try {
-    disk()?.setItem(name, value);
+    const res = disk()?.setItem(name, value);
+    if (res) void res.catch(() => { /* Full or locked: flag stays in memory for this session. */ });
   } catch {
     /* Full or locked: flag stays in memory for this session. */
   }
+};
+
+const notifyListeners = () => {
+  for (const listener of listeners) listener();
+};
+
+const setWriteFailed = (next: boolean) => {
+  if (writeFailed === next) return;
+  writeFailed = next;
+  notifyListeners();
 };
 
 const memoryOnly = (name: string) => ephemeral() && (name === STORAGE_KEY || name === UNREADABLE_KEY);
@@ -179,11 +194,17 @@ const write = (name: string, value: string) => {
   try {
     const store = disk();
     const result = store?.setItem(name, value);
-    if (result) void result.then(() => { if (name === STORAGE_KEY) writeFailed = false; }, () => { writeFailed = true; });
-    else if (store && name === STORAGE_KEY) writeFailed = false;
+    if (result) {
+      void result.then(
+        () => { if (name === STORAGE_KEY) setWriteFailed(false); },
+        () => { setWriteFailed(true); },
+      );
+    } else if (store && name === STORAGE_KEY) {
+      setWriteFailed(false);
+    }
   } catch {
     // Full or locked: the in-memory copy still keeps this session working, but the save status must not say "Saved".
-    if (name === STORAGE_KEY) writeFailed = true;
+    if (name === STORAGE_KEY) setWriteFailed(true);
   }
 };
 const drop = (name: string) => {

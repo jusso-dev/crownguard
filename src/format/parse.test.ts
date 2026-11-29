@@ -289,6 +289,16 @@ describe("the saved file format", () => {
     expect(opened.kind).toBe("ok");
     if (opened.kind !== "ok") return;
     expect(opened.assessment.orphans).toEqual({ toString: { answer: "yes" } });
+    expect(opened.notices.some((n) => n.text.includes("toString"))).toBe(true);
+  });
+
+  it("keeps over-long orphaned question ids schema-valid when round-tripped", () => {
+    const longId = `OLD-${"X".repeat(120)}`;
+    const a = { ...emptyAssessment(), answers: { [longId]: "no" as const } };
+    const opened = parseAssessment(JSON.parse(toSaveFile(a)), { questionIds });
+    expect(opened.kind).toBe("ok");
+    if (opened.kind !== "ok") return;
+    expect(assessmentSchema.safeParse(JSON.parse(toSaveFile(opened.assessment))).success).toBe(true);
   });
 
   it("passes its own schema", () => {

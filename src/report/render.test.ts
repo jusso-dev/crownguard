@@ -175,6 +175,7 @@ describe("PDF report", () => {
     expect(e.domains.slice(-2).map((d) => d.type)).toEqual(["capability", "capability"]);
     const text = await pdfText({ ...a, essentials: { chapter: "enterprise-it" } });
     expect(text).toContain("ASD Essentials (indicative)");
+    expect(text).toContain("IDCF Data Security Levels (indicative) ASD Essentials (indicative)");
     expect(text).toContain("In ASD's Essentials, the priority phase 1 domains show indicative effectiveness of Boundary services");
     expect(text).toContain("Gap analysis finding, not a rating");
     expect(text).toContain("not a formal Essentials assessment");
@@ -253,6 +254,7 @@ describe("PDF report", () => {
     a.imports = [{ source: "Prowler (Microsoft 365)", toolVersion: "5.44.0", tenant: "riverbend.onmicrosoft.com", scannedAt: "2026-10-01T04:00:00.000Z", importedAt: "2026-10-02T00:00:00.000Z", applied: 1 }];
 
     const { text, outline } = await render(a);
+    expect(text).not.toContain(", , ");
     expect(outline).toContain("Appendix A: Scan evidence");
     const [body, appendix] = text.split("Appendix A: Scan evidence Every mapped scan check");
     expect(body).toContain("Setting 1 unique-token-1 – fail; Setting 2 unique-token-2 – pass");

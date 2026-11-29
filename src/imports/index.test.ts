@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { catalogue } from "../content/catalogue";
 import { emptyAssessment } from "../format/empty";
 import { evidenceLimits } from "../format/schema";
-import { detectImporter, importers, resolveImporter, toolChoices } from "./index";
+import { detectImporter, importers, resolveImporter, toolChoices, unusable } from "./index";
 
 const fixture = (name: string) => readFileSync(new URL(`../../e2e/fixtures/${name}`, import.meta.url), "utf8");
 
@@ -62,5 +62,13 @@ describe("choosing an importer by tool name", () => {
     expect(resolveImporter("prowler", empty, withPlatforms(["microsoft", "aws"])).id).toBe("prowler-aws");
     expect(resolveImporter("prowler", empty).id).toBe("prowler-aws");
     expect(() => resolveImporter("nessus", empty)).toThrow(/unknown tool/);
+  });
+
+  it("checks requiresModule against the importer's own platform only", () => {
+    const prowlerAzure = importers.find((i) => i.id === "prowler-azure")!;
+    const a = { ...emptyAssessment(), platforms: ["microsoft"], modules: { aws: ["azure"] } };
+    expect(unusable(catalogue, prowlerAzure, a)).toMatch(/isn't turned on for Microsoft/);
+    const enabled = { ...emptyAssessment(), platforms: ["microsoft"], modules: { microsoft: ["azure"] } };
+    expect(unusable(catalogue, prowlerAzure, enabled)).toBeUndefined();
   });
 });

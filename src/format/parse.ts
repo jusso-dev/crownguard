@@ -88,24 +88,30 @@ function finish(
     });
 
   if (!questionIds) return assessment;
-  const orphans: Record<string, OrphanAnswer> = { ...assessment.orphans };
+  const priorOrphans = assessment.orphans ?? {};
+  const orphans: Record<string, OrphanAnswer> = { ...priorOrphans };
   const answers = { ...assessment.answers };
   const notes = { ...assessment.notes };
+  const orphanKeyFor = (id: string) => id.slice(0, 80);
   for (const id of Object.keys(answers)) {
     if (questionIds.has(id)) continue;
-    orphans[id] = { ...orphans[id], answer: answers[id] };
+    const key = orphanKeyFor(id);
+    const existing = Object.hasOwn(orphans, key) ? orphans[key] : undefined;
+    orphans[key] = { ...existing, answer: answers[id] };
     delete answers[id];
     if (Object.hasOwn(notes, id)) {
-      orphans[id] = { ...orphans[id], note: notes[id] };
+      orphans[key] = { ...orphans[key], note: notes[id] };
       delete notes[id];
     }
   }
   for (const id of Object.keys(notes)) {
     if (questionIds.has(id)) continue;
-    orphans[id] = { ...orphans[id], note: notes[id] };
+    const key = orphanKeyFor(id);
+    const existing = Object.hasOwn(orphans, key) ? orphans[key] : undefined;
+    orphans[key] = { ...existing, note: notes[id] };
     delete notes[id];
   }
-  const moved = Object.keys(orphans).filter((id) => !(id in (assessment.orphans ?? {})));
+  const moved = Object.keys(orphans).filter((id) => !Object.hasOwn(priorOrphans, id));
   if (moved.length)
     notices.push({
       kind: "warn",

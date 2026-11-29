@@ -36,12 +36,26 @@ describe("reading Prowler output", () => {
 
   it("reads a Prowler v3 file by its older column names", () => {
     const v3 = [
-      "ACCOUNT_ID,ASSESSMENT_START_TIME,CHECK_ID,STATUS,MUTED,RESOURCE_ARN,FINDING_UNIQUE_ID,PROWLER_VERSION",
+      "ACCOUNT_ID,ASSESSMENT_START_TIME,CHECKID,STATUS,MUTED,RESOURCE_ARN,FINDING_UNIQUE_ID,PROWLER_VERSION",
       "123456789012,2026-10-08T22:00:00Z,s3_bucket_public_access,PASS,FALSE,arn:aws:s3:::b,uid-1,3.11.0",
     ].join("\n");
+    expect(aws.detect(v3)).toBe(true);
     const r = read(v3);
     expect(r).toMatchObject({ toolVersion: "3.11.0", domain: "123456789012" });
     expect(r.suggestions.flatMap((s) => s.evidence.checks).find((c) => c.id === "s3_bucket_public_access")?.examples).toEqual(["arn:aws:s3:::b"]);
+  });
+
+  it("handles malformed OCSF JSON and non-string OCSF fields cleanly", () => {
+    expect(() => read("not json at all")).toThrow(/isn't valid JSON/);
+    const oddOcsf = JSON.stringify([
+      {
+        metadata: { event_code: "s3_bucket_public_access", product: { version: 5 } },
+        status_code: 42,
+        resources: "not-an-array",
+        cloud: { account: { uid: 123456789012 } },
+      },
+    ]);
+    expect(evidenceFor("s3_bucket_public_access", oddOcsf).checks[0].status).toBe("review");
   });
 
   it("spots the delimiter and reads quoted fields", () => {
@@ -80,6 +94,15 @@ describe("telling AWS and Azure reports apart", () => {
     const bare = rows("s3_bucket_public_access", [["arn:aws:s3:::b", "PASS"]]);
     expect(aws.detect(bare)).toBe(true);
     expect(azure.detect(bare)).toBe(true);
+  });
+
+  it("does not misclassify an AWS CSV whose notes mention another provider in JSON", () => {
+    const csvWithJsonNote = [
+      'PROVIDER,CHECK_ID,STATUS,CHECK_TITLE',
+      'aws,s3_bucket_public_access,PASS,"note mentioning ""provider"": ""azure"""',
+    ].join("\n");
+    expect(aws.detect(csvWithJsonNote)).toBe(true);
+    expect(azure.detect(csvWithJsonNote)).toBe(false);
   });
 });
 

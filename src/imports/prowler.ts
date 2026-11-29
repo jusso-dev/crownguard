@@ -87,31 +87,39 @@ type OcsfFinding = {
   unmapped?: { muted?: unknown };
 };
 
+const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "");
+
 function readOcsf(text: string): Finding[] {
-  const parsed = JSON.parse(text) as OcsfFinding | OcsfFinding[];
-  const rows = Array.isArray(parsed) ? parsed : [parsed];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("this isn't Prowler JSON-OCSF output: it isn't valid JSON");
+  }
+  const rows = (Array.isArray(parsed) ? parsed : [parsed]) as OcsfFinding[];
   assertImportRows(rows.length, undefined, "Prowler scan");
-  if (!rows.length || rows.some((r) => !r?.metadata?.event_code))
+  if (!rows.length || rows.some((r) => !r || typeof r !== "object" || !str(r.metadata?.event_code).trim()))
     throw new Error("this isn't Prowler JSON-OCSF output: findings need metadata.event_code");
 
   // Prowler versions have put the muted flag in each of these places, and older ones only said so in the detail text.
   const muted = (r: OcsfFinding) =>
-    [r.muted, r.finding_info?.muted, r.unmapped?.muted].some((v) => yesNo(String(v)) === true) || /^muted\b/i.test(r.status_detail ?? "");
-  return rows.map((r) =>
-    toFinding(
+    [r.muted, r.finding_info?.muted, r.unmapped?.muted].some((v) => yesNo(String(v)) === true) || /^muted\b/i.test(str(r.status_detail));
+  return rows.map((r) => {
+    const firstResource = Array.isArray(r.resources) ? r.resources[0] : undefined;
+    return toFinding(
       {
-        check: r.metadata?.event_code ?? "",
-        title: r.finding_info?.title ?? "",
-        status: r.status_code ?? "",
-        account: r.cloud?.account?.uid ?? "",
-        accountName: r.cloud?.account?.name ?? "",
-        resource: r.resources?.[0]?.uid ?? r.resources?.[0]?.name ?? "",
-        at: r.time_dt ?? r.finding_info?.created_time_dt ?? "",
-        version: r.metadata?.product?.version ?? "",
+        check: str(r.metadata?.event_code),
+        title: str(r.finding_info?.title),
+        status: str(r.status_code),
+        account: str(r.cloud?.account?.uid),
+        accountName: str(r.cloud?.account?.name),
+        resource: str(firstResource?.uid) || str(firstResource?.name),
+        at: str(r.time_dt) || str(r.finding_info?.created_time_dt),
+        version: str(r.metadata?.product?.version),
       },
       muted(r),
-    ),
-  );
+    );
+  });
 }
 
 /**
@@ -149,10 +157,10 @@ function checkRow(id: string, findings: Finding[]): CheckRow {
 }
 
 const looksLikeCsv = (text: string) => {
-  const header = text.slice(0, 1000);
+  const header = text.replace(/^\uFEFF/, "").slice(0, 1000);
   // JSON names these fields too (an M365-Secure or OCSF file), but a CSV never opens with a brace or bracket.
   if (/^\s*[{[]/.test(header)) return false;
-  return /CHECK_ID/i.test(header) && /STATUS/i.test(header);
+  return /CHECK_?ID/i.test(header) && /STATUS/i.test(header);
 };
 const looksLikeOcsf = (text: string) => text.includes('"event_code"') && text.includes('"status_code"') && /prowler/i.test(text);
 
@@ -161,10 +169,12 @@ const looksLikeOcsf = (text: string) => text.includes('"event_code"') && text.in
  * importer then takes the file at face value rather than guessing.
  */
 function providerOf(text: string): string {
+  if (looksLikeCsv(text)) {
+    const { records } = readTable(parseCsv(text, { stopAfter: 2 }), { provider: ["PROVIDER"] });
+    return (records[0]?.provider ?? "").trim().toLowerCase();
+  }
   const ocsf = text.match(/"provider"\s*:\s*"(aws|azure|gcp|kubernetes)"/i);
-  if (ocsf) return ocsf[1].toLowerCase();
-  const { records } = readTable(parseCsv(text.split(/\r?\n/).slice(0, 2).join("\n")), { provider: ["PROVIDER"] });
-  return (records[0]?.provider ?? "").trim().toLowerCase();
+  return ocsf ? ocsf[1].toLowerCase() : "";
 }
 
 /** One importer per platform: same file formats, different mapping and questions. Azure questions live on `microsoft`. */
