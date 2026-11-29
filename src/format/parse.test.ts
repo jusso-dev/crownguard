@@ -292,12 +292,25 @@ describe("the saved file format", () => {
     expect(opened.notices.some((n) => n.text.includes("toString"))).toBe(true);
   });
 
-  it("keeps over-long orphaned question ids schema-valid when round-tripped", () => {
-    const longId = `OLD-${"X".repeat(120)}`;
-    const a = { ...emptyAssessment(), answers: { [longId]: "no" as const } };
+  it("keeps over-long orphaned question ids schema-valid and collision-free when round-tripped", () => {
+    const prefix = `OLD-${"X".repeat(76)}`;
+    const idA = `${prefix}-A`;
+    const idB = `${prefix}-B`;
+    const a = {
+      ...emptyAssessment(),
+      orphans: { [prefix]: { answer: "yes" as const, note: "existing orphan" } },
+      answers: { [idA]: "no" as const, [idB]: "partial" as const },
+      notes: { [idA]: "note A", [idB]: "note B" },
+    };
     const opened = parseAssessment(JSON.parse(toSaveFile(a)), { questionIds });
     expect(opened.kind).toBe("ok");
     if (opened.kind !== "ok") return;
+    const orphans = opened.assessment.orphans!;
+    expect(Object.keys(orphans)).toHaveLength(3);
+    expect(orphans[prefix]).toEqual({ answer: "yes", note: "existing orphan" });
+    const values = Object.values(orphans) as Array<{ answer?: string; note?: string; originalId?: string }>;
+    expect(values).toContainEqual({ answer: "no", note: "note A", originalId: idA });
+    expect(values).toContainEqual({ answer: "partial", note: "note B", originalId: idB });
     expect(assessmentSchema.safeParse(JSON.parse(toSaveFile(opened.assessment))).success).toBe(true);
   });
 

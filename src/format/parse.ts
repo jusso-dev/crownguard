@@ -92,12 +92,26 @@ function finish(
   const orphans: Record<string, OrphanAnswer> = { ...priorOrphans };
   const answers = { ...assessment.answers };
   const notes = { ...assessment.notes };
-  const orphanKeyFor = (id: string) => id.slice(0, 80);
+  const used = new Set(Object.keys(orphans));
+  const mapped = new Map<string, string>();
+  const orphanKeyFor = (id: string) => {
+    if (id.length <= 80) return id;
+    const hit = mapped.get(id);
+    if (hit) return hit;
+    let key = id.slice(0, 80);
+    for (let n = 2; used.has(key); n++) {
+      const suffix = `-${n}`;
+      key = `${id.slice(0, 80 - suffix.length)}${suffix}`;
+    }
+    used.add(key);
+    mapped.set(id, key);
+    return key;
+  };
   for (const id of Object.keys(answers)) {
     if (questionIds.has(id)) continue;
     const key = orphanKeyFor(id);
     const existing = Object.hasOwn(orphans, key) ? orphans[key] : undefined;
-    orphans[key] = { ...existing, answer: answers[id] };
+    orphans[key] = { ...existing, answer: answers[id], ...(key !== id ? { originalId: id } : {}) };
     delete answers[id];
     if (Object.hasOwn(notes, id)) {
       orphans[key] = { ...orphans[key], note: notes[id] };
@@ -108,7 +122,7 @@ function finish(
     if (questionIds.has(id)) continue;
     const key = orphanKeyFor(id);
     const existing = Object.hasOwn(orphans, key) ? orphans[key] : undefined;
-    orphans[key] = { ...existing, note: notes[id] };
+    orphans[key] = { ...existing, note: notes[id], ...(key !== id ? { originalId: id } : {}) };
     delete notes[id];
   }
   const moved = Object.keys(orphans).filter((id) => !Object.hasOwn(priorOrphans, id));

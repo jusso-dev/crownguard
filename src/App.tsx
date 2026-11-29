@@ -103,11 +103,12 @@ function SaveStatus({
   fileSave?: { file: string; at: string; downloaded: boolean };
 }) {
   const protection = useSyncExternalStore(subscribeProtection, protectionSnapshot);
+  const writeFailed = useSyncExternalStore(subscribeProtection, storageWriteFailed);
   const updatedAt = useStore((s) => s.assessment.updatedAt);
   const now = useNow(fileSave ? 5_000 : 30_000);
   // A failed autosave comes first: a file saved a minute ago doesn't hold the edits made since. The desktop store reports
   // its own error; the browser's quota failure is only known to persistence.
-  const autosaveError = platform.autosaveError() ?? (storageWriteFailed() ? "Browser storage is full or unavailable." : undefined);
+  const autosaveError = platform.autosaveError() ?? (writeFailed ? "Browser storage is full or unavailable." : undefined);
   if (protection === "pending") return <span role="status">Updating protection…</span>;
   if (protection === "error") return <span role="status">Local protection incomplete. Check passphrase settings; keep your passphrases.</span>;
   if (autosaveError)
@@ -371,14 +372,19 @@ export function App() {
   const [screen, setScreen] = useState<"start" | "resume" | "wizard">("start");
   const [fileSave, setFileSave] = useState<{ file: string; at: string; downloaded: boolean }>();
   const [saver] = useState(() => platform.createFileSaver());
-  /** `assessment.updatedAt` at the last successful file save; undefined when unsaved or edited since. */
-  const lastSavedUpdatedAt = useRef<string | undefined>(undefined);
+  /** Assessment object at the last successful file save; undefined when unsaved or edited since. */
+  const lastSavedAssessment = useRef<Assessment | undefined>(undefined);
   /** Bumps on every file open so stale async platform loads or decryptions cannot land over a newer open. */
   const openSeq = useRef(0);
   /** The encrypted file waiting for its passphrase, so a later save can go back to it. */
   const pendingFile = useRef<OpenedFile | undefined>(undefined);
-  /** File handed by the OS while progress is locked behind a passphrase; held until unlocked or cleared. */
+  /** File handed by the OS while progress is locked behind a passphrase; held in a ref so unlock reads the latest value. */
+  const deferredSystemFileRef = useRef<OpenedFile | undefined>(undefined);
   const [deferredSystemFile, setDeferredSystemFile] = useState<OpenedFile | undefined>(undefined);
+  const queueDeferredSystemFile = (file: OpenedFile | undefined) => {
+    deferredSystemFileRef.current = file;
+    setDeferredSystemFile(file);
+  };
   const readOnly = useStore((s) => s.readOnly);
   const View = views[stepsOf(mode)[step]];
   useEnsurePlatforms(assessment.platforms);
@@ -443,7 +449,7 @@ export function App() {
       setNotice({ kind: "error", text: `Couldn't save ${result.file}: ${result.error}. Choose Save file to pick another location.` });
       return;
     }
-    lastSavedUpdatedAt.current = a.updatedAt;
+    lastSavedAssessment.current = a;
     setFileSave({ file: result.file, at: new Date().toISOString(), downloaded: result.kind === "downloaded" });
   }, [saver]);
 
@@ -467,7 +473,7 @@ export function App() {
       if (!isEphemeralMode()) return;
       const current = useStore.getState().assessment;
       if (!hasProgress(current)) return;
-      if (lastSavedUpdatedAt.current !== undefined && lastSavedUpdatedAt.current === current.updatedAt) return;
+      if (lastSavedAssessment.current === current) return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -491,7 +497,7 @@ export function App() {
         useStore.getState().setReadOnly(true);
         load(a);
         saver.reset();
-        lastSavedUpdatedAt.current = undefined;
+        lastSavedAssessment.current = undefined;
         setFileSave(undefined);
         setScreen("wizard");
         setNotice({
@@ -526,7 +532,7 @@ export function App() {
     if (passphrase !== undefined) setSessionPassphrase(passphrase);
     load(parsed.assessment);
     saver.reset();
-    lastSavedUpdatedAt.current = undefined;
+    lastSavedAssessment.current = undefined;
     // On desktop, Save (Ctrl/⌘ S) now goes back to the file that was opened.
     if (file) saver.adopt(file);
     setFileSave(undefined);
@@ -620,10 +626,10 @@ export function App() {
     openSeq.current++;
     forgetProgress();
     saver.reset();
-    lastSavedUpdatedAt.current = undefined;
+    lastSavedAssessment.current = undefined;
     setFileSave(undefined);
     setLocked(false);
-    setDeferredSystemFile(undefined);
+    queueDeferredSystemFile(undefined);
     setScreen(next);
     setNotice(undefined);
   }
@@ -668,7 +674,7 @@ export function App() {
   // Never overwrite a locked encrypted assessment while the Unlock screen is showing; defer until unlocked.
   const openFromSystem = useEffectEvent((file: OpenedFile) => {
     if (locked || hasLockedEnvelope()) {
-      setDeferredSystemFile(file);
+      queueDeferredSystemFile(file);
       return;
     }
     onOpened(file);
@@ -692,8 +698,8 @@ export function App() {
           )}
           <UnlockCard
             onUnlocked={() => {
-              const queued = deferredSystemFile;
-              setDeferredSystemFile(undefined);
+              const queued = deferredSystemFileRef.current;
+              queueDeferredSystemFile(undefined);
               setLocked(false);
               setEphemeral(isEphemeralMode());
               setScreen("resume");
@@ -701,7 +707,7 @@ export function App() {
               if (queued) onOpened(queued);
             }}
             onForget={() => {
-              const queued = deferredSystemFile;
+              const queued = deferredSystemFileRef.current;
               closeAssessment("start");
               if (queued) onOpened(queued);
             }}

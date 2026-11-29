@@ -13,8 +13,9 @@ describe("color", () => {
     const fixed = readableOn("#ffd400");
     expect(contrast(fixed, "#ffffff")).toBeGreaterThanOrEqual(4.5);
     expect(readableOn("#003366")).toBe("#003366");
+    expect(readableOn(" #036 ")).toBe("#003366");
     expect(tooLightForText("#0B5D4B")).toBe(false);
-    expect(tooLightForText("#036")).toBe(false);
+    expect(tooLightForText(" #036 ")).toBe(false);
     expect(tooLightForText("#FFD400")).toBe(true);
   });
 
