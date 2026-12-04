@@ -39,9 +39,9 @@
       ]
     },
     "gcp-bigquery": {
-      "latest": "2026-11-19T08:00:00.000Z",
+      "latest": "2026-11-25T08:00:00.000Z",
       "seen": [
-        "7c00b47e3544"
+        "dfd1833dec97"
       ]
     },
     "gcp-cloud-sql-mysql": {
@@ -108,9 +108,9 @@
       "seen": []
     },
     "prowler-releases": {
-      "latest": "2026-11-19T11:13:35.000Z",
+      "latest": "2026-12-04T10:50:23.000Z",
       "seen": [
-        "16129e11e6cb"
+        "38cb3b7b8f10"
       ]
     },
     "scubagoggles-releases": {
@@ -120,13 +120,15 @@
       ]
     },
     "soc-cmm-community": {
-      "latest": "2026-09-03T12:56:46.000Z",
-      "seen": []
+      "latest": "2026-11-27T16:14:52.000Z",
+      "seen": [
+        "da79792a314b"
+      ]
     },
     "workspace-updates": {
-      "latest": "2026-11-05T17:30:01.617Z",
+      "latest": "2026-11-24T17:02:59.959Z",
       "seen": [
-        "7aefb4a06991"
+        "d2575cc658bf"
       ]
     }
   },
@@ -767,6 +769,11 @@
       "https://learn.microsoft.com/en-us/copilot/plan/copilot-subprocessor-overview",
       "https://learn.microsoft.com/en-us/copilot/plan/gov-overview"
     ],
+    "https://learn.microsoft.com/en-us/copilot/toc.json#Plan > Security": [
+      "https://learn.microsoft.com/en-us/copilot/plan/copilot-prompt-defense-in-depth",
+      "https://learn.microsoft.com/en-us/copilot/plan/secure-govern-copilot-foundational-deployment-guidance",
+      "https://learn.microsoft.com/en-us/copilot/plan/security-microsoft-copilot"
+    ],
     "https://learn.microsoft.com/en-us/defender-business/toc.json#Microsoft Defender for Business > Overview": [
       "https://learn.microsoft.com/en-us/defender-business/mdb-overview",
       "https://learn.microsoft.com/en-us/defender-business/mdb-requirements",
@@ -1011,6 +1018,7 @@
       "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/beforeunloadeventcancelbypreventdefaultenabled",
       "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/bingadssuppression",
       "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/blockthirdpartycookies",
+      "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/blueprintgwaavailability",
       "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/browseraddprofileenabled",
       "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/browsercodeintegritysetting",
       "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/browserguestmodeenabled",
@@ -1762,6 +1770,7 @@
       "https://learn.microsoft.com/en-us/intune/device-security/security-baselines/stig-audit-baseline"
     ],
     "https://learn.microsoft.com/en-us/microsoft-365-apps/admin-center/toc.json#Microsoft 365 Apps admin center": [
+      "https://learn.microsoft.com/en-us/microsoft-365-apps/admin-center/microsoft-365-apps-update-recovery",
       "https://learn.microsoft.com/en-us/microsoft-365-apps/admin-center/overview",
       "https://learn.microsoft.com/en-us/microsoft-365-apps/admin-center/overview-cloud-policy",
       "https://learn.microsoft.com/en-us/microsoft-365-apps/admin-center/overview-office-customization-tool",
@@ -1836,6 +1845,10 @@
       "https://learn.microsoft.com/en-us/microsoft-agent-365/admin/sync-agent-activity-azure-monitor",
       "https://learn.microsoft.com/en-us/microsoft-agent-365/admin/total-agent-count"
     ],
+    "https://learn.microsoft.com/en-us/microsoft-agent-365/toc.json#Discover and monitor agents > Agent registry": [
+      "https://learn.microsoft.com/en-us/microsoft-agent-365/admin/agent-registry-overview",
+      "https://learn.microsoft.com/en-us/microsoft-agent-365/admin/total-agent-count"
+    ],
     "https://learn.microsoft.com/en-us/microsoft-copilot-studio/toc.json#Administration > Govern at scale": [
       "https://learn.microsoft.com/en-us/microsoft-copilot-studio/admin-agent-inventory",
       "https://learn.microsoft.com/en-us/microsoft-copilot-studio/admin-sharing-controls-limits",
@@ -1871,6 +1884,7 @@
       "https://learn.microsoft.com/en-us/microsoftteams/manage-apps",
       "https://learn.microsoft.com/en-us/microsoftteams/manage-consent-app-permissions",
       "https://learn.microsoft.com/en-us/microsoftteams/pre-and-post-migration",
+      "https://learn.microsoft.com/en-us/microsoftteams/preapproval-rsc-permissions",
       "https://learn.microsoft.com/en-us/microsoftteams/teams-analytics-and-reports/app-usage-report",
       "https://learn.microsoft.com/en-us/microsoftteams/uam-tac-mac"
     ],
@@ -2583,6 +2597,7 @@
       "https://learn.microsoft.com/en-us/sharepoint/site-policy-comparison"
     ],
     "https://learn.microsoft.com/en-us/sharepoint/toc.json#SharePoint and OneDrive > SharePoint Advanced Management > Prevent oversharing > Data access governance reports": [
+      "https://learn.microsoft.com/en-us/sharepoint/access-denied-report-for-sharepoint-policies",
       "https://learn.microsoft.com/en-us/sharepoint/data-access-governance-detailed-eeeu-everyone-permissions-report",
       "https://learn.microsoft.com/en-us/sharepoint/data-access-governance-everyone-except-external-user-report",
       "https://learn.microsoft.com/en-us/sharepoint/data-access-governance-reports",
@@ -4127,7 +4142,7 @@
           "words": 123
         }
       ],
-      "status": "ok",
+      "status": "unmonitored",
       "terms": [],
       "title": "Essentials for enterprise IT OSCAL releases",
       "updated": "2026-10-09",
@@ -4830,7 +4845,7 @@
           "words": 182
         }
       ],
-      "status": "ok",
+      "status": "unmonitored",
       "terms": [],
       "title": "Information security manual",
       "url": "https://www.cyber.gov.au/ism",
@@ -5242,7 +5257,7 @@
       "words": 3516
     },
     "asd-patching": {
-      "contentHash": "601a6463333df306",
+      "contentHash": "cf93ceb60546d431",
       "httpStatus": 200,
       "passed": [],
       "sections": [
@@ -5253,8 +5268,8 @@
         },
         {
           "h": "Introduction",
-          "hash": "a3bb517f0fc1",
-          "words": 67
+          "hash": "06f36d9af68d",
+          "words": 27
         },
         {
           "h": "Applying patches",
@@ -5317,11 +5332,6 @@
           "words": 95
         },
         {
-          "h": "Further information",
-          "hash": "d6f77070f439",
-          "words": 40
-        },
-        {
           "h": "Contact details",
           "hash": "e79be5188b71",
           "words": 52
@@ -5332,7 +5342,7 @@
       "title": "Patching applications and operating systems",
       "updated": "2023-11-27",
       "url": "https://www.cyber.gov.au/publication/patching-applications-and-operating-systems",
-      "words": 1894
+      "words": 1812
     },
     "asd-report-incident": {
       "contentHash": "ccd6a906943764f6",
@@ -5410,7 +5420,7 @@
           "words": 134
         }
       ],
-      "status": "ok",
+      "status": "unmonitored",
       "terms": [],
       "title": "Report a cyber security incident",
       "updated": "2026-06-17",
@@ -6760,7 +6770,7 @@
       "words": 248
     },
     "aws-backup-pricing": {
-      "contentHash": "951f922c577ba9bd",
+      "contentHash": "9dfdd66746b38714",
       "httpStatus": 200,
       "passed": [],
       "sections": [
@@ -6776,8 +6786,8 @@
         },
         {
           "h": "Backup storage pricing",
-          "hash": "0a662b0dcf3f",
-          "words": 480
+          "hash": "e6c79ec91db6",
+          "words": 532
         },
         {
           "h": "Restore pricing",
@@ -6791,8 +6801,13 @@
         },
         {
           "h": "Cross-Region data transfer pricing",
-          "hash": "b405d1d3c7c0",
-          "words": 242
+          "hash": "75926f8f4ef9",
+          "words": 281
+        },
+        {
+          "h": "Appliance management and local backup pricing",
+          "hash": "d6699acb9982",
+          "words": 106
         },
         {
           "h": "Backup search pricing",
@@ -6845,6 +6860,11 @@
           "words": 276
         },
         {
+          "h": "Example 6: Oracle, NAS, and VMware on-premises",
+          "hash": "a72310b54ffa",
+          "words": 361
+        },
+        {
           "h": "Additional pricing resources",
           "hash": "121299d62878",
           "words": 18
@@ -6853,9 +6873,9 @@
       "status": "ok",
       "terms": [],
       "title": "AWS Backup pricing",
-      "updated": "2026-11-20",
+      "updated": "2026-12-04",
       "url": "https://aws.amazon.com/backup/pricing/",
-      "words": 3312
+      "words": 3883
     },
     "aws-backup-restore-testing": {
       "contentHash": "c6033d5f8162b966",
@@ -7578,7 +7598,7 @@
           "words": 77
         }
       ],
-      "status": "ok",
+      "status": "unmonitored",
       "terms": [],
       "title": "AWS CloudTrail pricing",
       "updated": "2026-11-17",
@@ -13431,7 +13451,7 @@
           "words": 77
         }
       ],
-      "status": "ok",
+      "status": "unmonitored",
       "terms": [],
       "title": "Shared Responsibility Model",
       "updated": "2026-11-17",
@@ -13439,14 +13459,14 @@
       "words": 1130
     },
     "aws-ssm-document-sharing": {
-      "contentHash": "dc84f889f949137d",
+      "contentHash": "6b9da093a85f2dd7",
       "httpStatus": 200,
       "passed": [],
       "sections": [
         {
           "h": "(top)",
-          "hash": "4dea559cabb1",
-          "words": 341
+          "hash": "b2f23f796fef",
+          "words": 398
         },
         {
           "h": "Contents",
@@ -13500,13 +13520,13 @@
         },
         {
           "h": "Share an SSM document using account permissions",
-          "hash": "b1792d5173c0",
-          "words": 281
+          "hash": "9a81e1c71788",
+          "words": 305
         },
         {
           "h": "Share a document (console)",
-          "hash": "ce5be4ae9717",
-          "words": 82
+          "hash": "361a53e3f028",
+          "words": 179
         },
         {
           "h": "Share a document (command line)",
@@ -13515,8 +13535,8 @@
         },
         {
           "h": "Modify permissions for a shared SSM document",
-          "hash": "dccc2fe47e36",
-          "words": 233
+          "hash": "ffe1d359de47",
+          "words": 267
         },
         {
           "h": "Using shared SSM documents",
@@ -13533,7 +13553,7 @@
       "terms": [],
       "title": "Sharing SSM documents",
       "url": "https://docs.aws.amazon.com/systems-manager/latest/userguide/documents-ssm-sharing.html",
-      "words": 3713
+      "words": 3925
     },
     "aws-team-blog": {
       "contentHash": "30c2e2a097ceecff",
@@ -13772,34 +13792,196 @@
       "words": 440
     },
     "aws-wa-automate-deployment": {
-      "httpStatus": 404,
-      "status": "broken",
-      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/ops_dev_integ_auto_integ_deploy.html"
+      "contentHash": "1f82459472e5e1b0",
+      "httpStatus": 200,
+      "passed": [],
+      "sections": [
+        {
+          "h": "(top)",
+          "hash": "615fa1626574",
+          "words": 304
+        },
+        {
+          "h": "Implementation guidance",
+          "hash": "5acd2bee80b9",
+          "words": 396
+        },
+        {
+          "h": "Implementation steps",
+          "hash": "f9634042bdc3",
+          "words": 253
+        },
+        {
+          "h": "Resources",
+          "hash": "709884ceab05",
+          "words": 62
+        }
+      ],
+      "status": "ok",
+      "terms": [],
+      "title": "OPS03-BP04 Fully automate integration and deployment",
+      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/ops03-bp04.html",
+      "words": 1020
     },
     "aws-wa-automate-security-controls": {
-      "httpStatus": 404,
-      "status": "broken",
-      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/sec_securely_operate_automate_security_controls.html"
-    },
-    "aws-wa-correlate-alerts": {
-      "httpStatus": 404,
-      "status": "broken",
-      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/sec_detect_investigate_events_security_alerts.html"
+      "contentHash": "900b81c68aadc9e6",
+      "httpStatus": 200,
+      "passed": [],
+      "sections": [
+        {
+          "h": "(top)",
+          "hash": "9ba23d5f3102",
+          "words": 226
+        },
+        {
+          "h": "Implementation guidance",
+          "hash": "bc2097b2d37c",
+          "words": 413
+        },
+        {
+          "h": "Implementation steps",
+          "hash": "1be9e5aea8b7",
+          "words": 211
+        },
+        {
+          "h": "Resources",
+          "hash": "5124ff8a9dc7",
+          "words": 107
+        }
+      ],
+      "status": "ok",
+      "terms": [],
+      "title": "SEC01-BP05 Automate deployment of standard security controls",
+      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/sec01-bp05.html",
+      "words": 962
     },
     "aws-wa-emergency-access": {
-      "httpStatus": 404,
-      "status": "broken",
-      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/sec_permissions_emergency_process.html"
+      "contentHash": "4af8e65db621e544",
+      "httpStatus": 200,
+      "passed": [],
+      "sections": [
+        {
+          "h": "(top)",
+          "hash": "48a79bff3ded",
+          "words": 375
+        },
+        {
+          "h": "Implementation guidance",
+          "hash": "f754062b033d",
+          "words": 624
+        },
+        {
+          "h": "Implementation steps",
+          "hash": "0bb3c3c68f8a",
+          "words": 440
+        },
+        {
+          "h": "Resources",
+          "hash": "0d8766bb0e47",
+          "words": 82
+        }
+      ],
+      "status": "ok",
+      "terms": [],
+      "title": "FND05-BP02 Establish emergency access mechanisms",
+      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/fnd05-bp02.html",
+      "words": 1526
     },
     "aws-wa-ir-playbooks": {
-      "httpStatus": 404,
-      "status": "broken",
-      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/sec_incident_response_playbooks.html"
+      "contentHash": "22441be333af55b8",
+      "httpStatus": 200,
+      "passed": [],
+      "sections": [
+        {
+          "h": "(top)",
+          "hash": "e63535b1db6a",
+          "words": 244
+        },
+        {
+          "h": "Implementation guidance",
+          "hash": "72bca254f28c",
+          "words": 256
+        },
+        {
+          "h": "Implementation steps",
+          "hash": "d86824a51a82",
+          "words": 166
+        },
+        {
+          "h": "Resources",
+          "hash": "3796a0d3c094",
+          "words": 51
+        }
+      ],
+      "status": "ok",
+      "terms": [],
+      "title": "SEC10-BP03 Develop and test security incident response playbooks",
+      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/sec10-bp03.html",
+      "words": 722
     },
     "aws-wa-learning-from-incidents": {
-      "httpStatus": 404,
-      "status": "broken",
-      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/sec_incident_response_establish_incident_framework.html"
+      "contentHash": "44e83b0e05586207",
+      "httpStatus": 200,
+      "passed": [],
+      "sections": [
+        {
+          "h": "(top)",
+          "hash": "9f9ece01f2f7",
+          "words": 215
+        },
+        {
+          "h": "Implementation guidance",
+          "hash": "9277655a4595",
+          "words": 231
+        },
+        {
+          "h": "Implementation steps",
+          "hash": "6f7842cac1bd",
+          "words": 186
+        },
+        {
+          "h": "Resources",
+          "hash": "dbc5eec0a895",
+          "words": 46
+        }
+      ],
+      "status": "ok",
+      "terms": [],
+      "title": "SEC10-BP05 Establish a framework for learning from incidents",
+      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/sec10-bp05.html",
+      "words": 683
+    },
+    "aws-wa-log-locations": {
+      "contentHash": "b34a7eb52eefe0a6",
+      "httpStatus": 200,
+      "passed": [],
+      "sections": [
+        {
+          "h": "(top)",
+          "hash": "1c0873bd910d",
+          "words": 308
+        },
+        {
+          "h": "Implementation guidance",
+          "hash": "30cb91a4126a",
+          "words": 698
+        },
+        {
+          "h": "Implementation steps",
+          "hash": "b0d53626cec9",
+          "words": 569
+        },
+        {
+          "h": "Resources",
+          "hash": "f71b7acb69ac",
+          "words": 132
+        }
+      ],
+      "status": "ok",
+      "terms": [],
+      "title": "FND05-BP04 Configure standardized locations for logs, traces, and metrics",
+      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/fnd05-bp04.html",
+      "words": 1712
     },
     "aws-waf": {
       "contentHash": "a3b2bd08845ed146",
@@ -13841,7 +14023,7 @@
       "words": 326
     },
     "aws-waf-pricing": {
-      "contentHash": "cf7de45e5c9fd866",
+      "contentHash": "9f75d6c369fde042",
       "httpStatus": 200,
       "passed": [],
       "sections": [
@@ -13851,89 +14033,104 @@
           "words": 54
         },
         {
-          "h": "AWS Web Application Firewall Pricing",
-          "hash": "1b42a3341898",
-          "words": 256
+          "h": "AWS WAF pricing is changing on February 1, 2027",
+          "hash": "f8890bba2eee",
+          "words": 60
         },
         {
-          "h": "AWS Pricing Calculator",
-          "hash": "2f7290f840f1",
-          "words": 668
+          "h": "AWS Web Application Firewall Pricing",
+          "hash": "b9e79d25ccd3",
+          "words": 329
+        },
+        {
+          "h": "What base protection includes",
+          "hash": "38d73fc2b450",
+          "words": 181
         },
         {
           "h": "Managed rule groups from AWS Marketplace",
-          "hash": "6ea51d13af04",
-          "words": 42
-        },
-        {
-          "h": "Case A: No managed rule group and 19 rules written by you",
-          "hash": "933df3dc5875",
+          "hash": "a7157f82d416",
           "words": 40
         },
         {
-          "h": "Case B: One managed rule group from AWS Marketplace seller and 9 rules written by you",
-          "hash": "57025ac7bcca",
-          "words": 106
-        },
-        {
-          "h": "Case C: One rule group containing 5 rules and 9 rules written by you",
-          "hash": "776760adb23d",
-          "words": 45
-        },
-        {
-          "h": "Case D: Bot Control enabled on web ACL and 7 rules written by you",
-          "hash": "655c2eefbd84",
-          "words": 75
-        },
-        {
-          "h": "Case E: Common Bot Control with scope down statement enabled on WebACL and 7 rules written by you",
-          "hash": "d0e220034fe2",
-          "words": 104
-        },
-        {
-          "h": "Case F: Targeted Bot Control enabled on 3 WebACLs and 21 rules written by you processing 35 million requests",
-          "hash": "3ce0da0fd8e5",
-          "words": 81
-        },
-        {
-          "h": "Case G: Web ACL with CAPTCHA enabled and containing 4 rules inspecting 100M requests",
-          "hash": "25ff9a8404ed",
-          "words": 133
-        },
-        {
-          "h": "Case H: Web ACL with 1500 WCUs inspecting 100M and 1M requests with 16KB and 32KB body size, respectively",
-          "hash": "b197c0467053",
-          "words": 74
-        },
-        {
-          "h": "Case I: Web ACL with 2000 WCUs inspecting 100 million requests, with a default request body inspection limit of 16KB",
-          "hash": "a85c65cd4fc9",
+          "h": "AWS Shield Advanced customers",
+          "hash": "219ae211acd4",
           "words": 51
         },
         {
-          "h": "Case J: Web ACL with account takeover prevention applied on login pages and account creation fraud prevention on registration page, with 3 rules written by you at 1500 WCU and 16kb body inspection, sending 40M requests",
-          "hash": "9cdf93cf5864",
-          "words": 116
+          "h": "Amazon CloudFront flat-rate pricing plans",
+          "hash": "a3d6b7de9ba7",
+          "words": 127
         },
         {
-          "h": "Case K: Web ACL with only Account creation fraud prevention on registration page, with 3 rules written by you at 1500 WCU and 16kb body inspection, sending 5M requests",
-          "hash": "32d0edbae6d9",
-          "words": 88
+          "h": "What premium protection includes",
+          "hash": "d428109ef15c",
+          "words": 105
         },
         {
-          "h": "Case L: Web ACL with only Account takeover prevention applied on sign-in pages, with 3 rules written by you at 1500 WCU and 16kb body inspection, sending 15M requests",
-          "hash": "a8fd58a6ee3e",
-          "words": 91
+          "h": "AWS Web Application Firewall Pricing",
+          "hash": "41398fadc3ea",
+          "words": 338
         },
         {
-          "h": "Case M: Web ACL created using Application Load Balancer’s 1-click experience, which adds 3 managed rule groups, sending 10M requests",
-          "hash": "b20a30e85504",
-          "words": 46
+          "h": "Managed rule groups from AWS Marketplace",
+          "hash": "60dd838fc888",
+          "words": 108
+        },
+        {
+          "h": "Managed rule groups from AWS Marketplace",
+          "hash": "8caaae54cc7c",
+          "words": 94
+        },
+        {
+          "h": "Managed rule groups from AWS Marketplace",
+          "hash": "9d9e1044bc07",
+          "words": 30
+        },
+        {
+          "h": "Managed rule groups from AWS Marketplace",
+          "hash": "aa25e2fa81e0",
+          "words": 292
+        },
+        {
+          "h": "AWS Pricing Calculator",
+          "hash": "088afe71d2cb",
+          "words": 45
+        },
+        {
+          "h": "Example 1: One web ACL with 19 rules written by you",
+          "hash": "ac1cef9ef3c3",
+          "words": 54
+        },
+        {
+          "h": "Example 2: Bot Control common protection and 7 rules written by you",
+          "hash": "3abfc6920a9e",
+          "words": 58
+        },
+        {
+          "h": "Example 3: Bot Control targeted protection on 3 web ACLs, and how rule order affects charges",
+          "hash": "71d4da6cfdbe",
+          "words": 131
+        },
+        {
+          "h": "Example 4: Fraud Control ATP on login pages and ACFP on registration pages",
+          "hash": "9ee70e932474",
+          "words": 84
+        },
+        {
+          "h": "Example 5: One managed rule group from an AWS Marketplace seller and 9 rules written by you",
+          "hash": "9997e5beec65",
+          "words": 81
+        },
+        {
+          "h": "Example 6: One web ACL associated with 50 Application Load Balancers",
+          "hash": "fbbd3a719b72",
+          "words": 44
         },
         {
           "h": "Additional pricing resources",
-          "hash": "c570c811e08f",
-          "words": 21
+          "hash": "fd766a2ed44c",
+          "words": 33
         },
         {
           "h": "AWS WAF Pricing FAQs",
@@ -13941,52 +14138,52 @@
           "words": 0
         },
         {
+          "h": "When does the new pricing take effect?",
+          "hash": "5ea8e8418b26",
+          "words": 37
+        },
+        {
+          "h": "Will my bill go up or down?",
+          "hash": "6b4ced500f2a",
+          "words": 40
+        },
+        {
+          "h": "I have a private pricing agreement. Does this affect me?",
+          "hash": "21348b82c4d9",
+          "words": 12
+        },
+        {
           "h": "What counts as a \"request\" in AWS WAF pricing?",
-          "hash": "5d7f9afebe4f",
-          "words": 54
+          "hash": "50617c70d736",
+          "words": 15
         },
         {
           "h": "Does AWS WAF charge for blocked requests?",
-          "hash": "898b727fcf4d",
-          "words": 45
+          "hash": "3a54d121b01d",
+          "words": 20
         },
         {
-          "h": "Is billing calculated hourly or monthly for WebACLs and rules?",
-          "hash": "4a4d483cac55",
-          "words": 52
+          "h": "How is the protected resource charge calculated?",
+          "hash": "245856163dcd",
+          "words": 26
         },
         {
-          "h": "Are there additional AWS WAF costs to consider when protecting multiple domains?",
-          "hash": "e53aa4a80041",
-          "words": 96
+          "h": "Does the number of web ACLs or rules affect my charges?",
+          "hash": "bf2fe8646767",
+          "words": 28
         },
         {
-          "h": "Does AWS WAF offer a free tier?",
-          "hash": "05681287db4f",
-          "words": 70
-        },
-        {
-          "h": "How can I estimate my AWS WAF monthly cost?",
-          "hash": "1c514af62e9e",
-          "words": 52
-        },
-        {
-          "h": "Are pricing programs available for AWS WAF, AWS WAF Common and Targeted Bots, and AWS WAF Fraud Protection?",
-          "hash": "5f55fa8647ff",
-          "words": 17
-        },
-        {
-          "h": "What's the difference in cost between Common and Targeted Bot Control?",
-          "hash": "b50986ec46cb",
-          "words": 110
+          "h": "How do I reduce premium request charges?",
+          "hash": "79ad1824214e",
+          "words": 28
         }
       ],
       "status": "ok",
       "terms": [],
       "title": "AWS WAF Pricing",
-      "updated": "2026-11-20",
+      "updated": "2026-12-04",
       "url": "https://aws.amazon.com/waf/pricing/",
-      "words": 2951
+      "words": 2766
     },
     "aws-windows-ami-reference": {
       "contentHash": "b11a9851c0156ee1",
@@ -14430,7 +14627,7 @@
       "words": 1564
     },
     "chrome-user-browser-policies": {
-      "contentHash": "fca391c82d31ed22",
+      "contentHash": "363083971e9e3167",
       "httpStatus": 200,
       "passed": [],
       "sections": [
@@ -14536,8 +14733,8 @@
         },
         {
           "h": "Startup",
-          "hash": "a7e902d55b9c",
-          "words": 1311
+          "hash": "0fa1fe57aecc",
+          "words": 1492
         },
         {
           "h": "Import settings",
@@ -14646,8 +14843,8 @@
         },
         {
           "h": "Generative AI",
-          "hash": "e420bb84f7fa",
-          "words": 1672
+          "hash": "fd47f363d81b",
+          "words": 1902
         },
         {
           "h": "Chrome updates",
@@ -14713,7 +14910,7 @@
       ],
       "title": "Set Chrome policies for users or browsers",
       "url": "https://support.google.com/chrome/a/answer/2657289",
-      "words": 66555
+      "words": 66966
     },
     "chrome-version-report": {
       "contentHash": "f8656eb271bbd906",
@@ -21700,14 +21897,14 @@
       "words": 488
     },
     "gcp-scc-tiers": {
-      "contentHash": "5a1978c02a3ec1e8",
+      "contentHash": "cdcf6b8f50e1226d",
       "httpStatus": 200,
       "passed": [],
       "sections": [
         {
           "h": "(top)",
-          "hash": "5a1978c02a3e",
-          "words": 2137
+          "hash": "cdcf6b8f50e1",
+          "words": 2187
         }
       ],
       "status": "ok",
@@ -21719,7 +21916,7 @@
       ],
       "title": "Security Command Center service tiers",
       "url": "https://docs.cloud.google.com/security-command-center/docs/service-tiers",
-      "words": 2137
+      "words": 2187
     },
     "gcp-scc-vulnerability-assessment": {
       "contentHash": "de20ddf1d1fbf105",
@@ -21931,95 +22128,86 @@
       "words": 1235
     },
     "gcp-secops-overview": {
-      "contentHash": "b2a4b101d3301944",
+      "contentHash": "c5bfbc716440c988",
       "httpStatus": 200,
       "passed": [],
       "sections": [
         {
           "h": "(top)",
-          "hash": "888d9915ba71",
-          "words": 264
-        },
-        {
-          "h": "Data collection",
-          "hash": "7c84b3eacd2f",
-          "words": 108
-        },
-        {
-          "h": "Threat analysis",
-          "hash": "dd07e6bd6570",
-          "words": 44
-        },
-        {
-          "h": "Security and compliance",
-          "hash": "43ebc01000bf",
-          "words": 50
+          "hash": "f53fc764314c",
+          "words": 208
         },
         {
           "h": "Summary of Google SecOps features",
-          "hash": "9a8a9799d515",
-          "words": 11
+          "hash": "30ef6358c3d8",
+          "words": 23
         },
         {
-          "h": "Search",
-          "hash": "50be78df250d",
-          "words": 75
-        },
-        {
-          "h": "Case management",
-          "hash": "1d39fe02f4d6",
-          "words": 24
-        },
-        {
-          "h": "Playbook designer",
-          "hash": "ba79df04a63a",
-          "words": 49
-        },
-        {
-          "h": "Graph investigator",
-          "hash": "49429ba30735",
-          "words": 21
-        },
-        {
-          "h": "Dashboard and reporting",
-          "hash": "fa95a50281c7",
-          "words": 26
-        },
-        {
-          "h": "Integrated development environment (IDE)",
-          "hash": "4d3ea14a61ca",
-          "words": 31
-        },
-        {
-          "h": "Investigative views",
-          "hash": "7ce6599486f3",
-          "words": 63
-        },
-        {
-          "h": "Highlighted information",
-          "hash": "0dc074c2007b",
-          "words": 65
+          "h": "Data collection",
+          "hash": "57ee80cd5cbd",
+          "words": 153
         },
         {
           "h": "Detection engine",
-          "hash": "b2edac2722d2",
-          "words": 43
+          "hash": "9ab502730f6b",
+          "words": 67
+        },
+        {
+          "h": "Threat intelligence and risk analytics",
+          "hash": "1a9f8e061947",
+          "words": 83
+        },
+        {
+          "h": "Search",
+          "hash": "291f9ef37773",
+          "words": 187
+        },
+        {
+          "h": "Case management and agentic investigations",
+          "hash": "b76273ec1ca2",
+          "words": 160
+        },
+        {
+          "h": "Entity Graph and Entity Explorer",
+          "hash": "d3ed7c22c75f",
+          "words": 50
+        },
+        {
+          "h": "Playbooks and automation",
+          "hash": "f7913f0852b8",
+          "words": 58
+        },
+        {
+          "h": "Content Hub and integrated development environment (IDE)",
+          "hash": "eb6e9218ec41",
+          "words": 37
+        },
+        {
+          "h": "AI-assisted security operations",
+          "hash": "372363ee92a3",
+          "words": 169
+        },
+        {
+          "h": "Dashboards, reporting, and data export",
+          "hash": "590182b4b20b",
+          "words": 51
         },
         {
           "h": "Access control",
-          "hash": "59b5809e4703",
-          "words": 48
+          "hash": "44e023f9d908",
+          "words": 41
+        },
+        {
+          "h": "Security and compliance",
+          "hash": "bc0007009e97",
+          "words": 53
         }
       ],
       "status": "ok",
-      "terms": [
-        "discontinued",
-        "is deprecated",
-        "will be discontinued"
-      ],
+      "terms": [],
       "title": "Google SecOps overview",
       "url": "https://docs.cloud.google.com/chronicle/docs/secops/secops-overview",
-      "words": 956
+      "words": 1388
     },
     "gcp-secops-powershell": {
       "contentHash": "c4ab6106c38de846",
@@ -22259,7 +22447,7 @@
       "words": 66908
     },
     "gcp-security-bulletins": {
-      "contentHash": "ea58bf196f4cfe42",
+      "contentHash": "158cfe22753c456c",
       "httpStatus": 200,
       "passed": [],
       "sections": [
@@ -22269,14 +22457,24 @@
           "words": 22
         },
         {
+          "h": "GCP-2026-091",
+          "hash": "69d77218d71e",
+          "words": 2
+        },
+        {
+          "h": "Description",
+          "hash": "44a88ad6a6c4",
+          "words": 60
+        },
+        {
           "h": "GCP-2026-090",
           "hash": "200e5107b12b",
           "words": 2
         },
         {
           "h": "Description",
-          "hash": "4284bd36b5c3",
-          "words": 437
+          "hash": "d83d3c159b5a",
+          "words": 494
         },
         {
           "h": "GCP-2026-089",
@@ -22350,13 +22548,13 @@
         },
         {
           "h": "GCP-2026-082",
-          "hash": "95e86209900d",
+          "hash": "6084417aa29b",
           "words": 4
         },
         {
           "h": "Description",
-          "hash": "31c3b043c405",
-          "words": 894
+          "hash": "059990d43b50",
+          "words": 929
         },
         {
           "h": "GCP-2026-081",
@@ -22390,13 +22588,13 @@
         },
         {
           "h": "GCP-2026-078",
-          "hash": "10507a66f90d",
+          "hash": "0f71a3be9f67",
           "words": 4
         },
         {
           "h": "Description",
-          "hash": "a9b38a8d2c95",
-          "words": 147
+          "hash": "17e764daf777",
+          "words": 156
         },
         {
           "h": "GCP-2026-077",
@@ -25636,7 +25834,7 @@
       ],
       "title": "Security bulletins",
       "url": "https://docs.cloud.google.com/support/bulletins",
-      "words": 40114
+      "words": 40279
     },
     "gcp-security-foundations": {
       "contentHash": "62d293d8c3926b8d",
@@ -26190,7 +26388,7 @@
       "words": 1465
     },
     "gcp-vm-patch": {
-      "contentHash": "2ba3f966426a67ea",
+      "contentHash": "1be356e572d29ddd",
       "httpStatus": 200,
       "passed": [],
       "sections": [
@@ -26290,6 +26488,11 @@
           "words": 319
         },
         {
+          "h": "Data retention period for patch jobs",
+          "hash": "e5d7c5c145e9",
+          "words": 58
+        },
+        {
           "h": "Limitations",
           "hash": "3d77fb57697e",
           "words": 268
@@ -26304,7 +26507,7 @@
       "terms": [],
       "title": "About Patch",
       "url": "https://docs.cloud.google.com/compute/vm-manager/docs/patch",
-      "words": 2460
+      "words": 2524
     },
     "gcp-vpc-service-controls": {
       "contentHash": "fff91324e94ff110",
@@ -26552,7 +26755,7 @@
       "words": 1539
     },
     "gong": {
-      "contentHash": "a1a4931b7ed2f7bb",
+      "contentHash": "b4b9431e43268f84",
       "httpStatus": 200,
       "passed": [],
       "sections": [
@@ -26597,29 +26800,29 @@
           "words": 0
         },
         {
-          "h": "Home for the holidays: Data shows buyers check out sooner than you might think",
-          "hash": "df6618b5da95",
+          "h": "Four ways to use Agent Builder for customer retention and expansion",
+          "hash": "03cdb7f1025e",
+          "words": 31
+        },
+        {
+          "h": "The hidden security cost of shadow AI for revenue teams",
+          "hash": "7a7220e0c2ef",
           "words": 27
         },
         {
-          "h": "Three ways to use Agent Builder to accelerate pipeline generation",
-          "hash": "8cd2349931a8",
-          "words": 32
+          "h": "Move deals forward with connected revenue agents",
+          "hash": "8ca8719e137e",
+          "words": 26
         },
         {
-          "h": "The new talent playbook: How top sellers win in the AI era",
-          "hash": "16e975d99a6a",
-          "words": 19
+          "h": "Gong Playback 2026: The year in sales conversations",
+          "hash": "e74775bc7fe4",
+          "words": 28
         },
         {
-          "h": "Turn revenue signals into revenue action with Gong Agent Builder",
-          "hash": "7f135b484941",
-          "words": 35
-        },
-        {
-          "h": "The extra-hour effect: sales follow-up jumps nearly 4% after daylight saving fall back",
-          "hash": "2bcbfe52e465",
-          "words": 18
+          "h": "Home for the holidays: Data shows buyers check out sooner than you might think",
+          "hash": "df6618b5da95",
+          "words": 27
         }
       ],
       "status": "ok",
@@ -26628,7 +26831,7 @@
       ],
       "title": "More wins, less work.",
       "url": "https://www.gong.io/",
-      "words": 1373
+      "words": 1372
     },
     "google-gemini": {
       "contentHash": "b09e9ed38641c88b",
@@ -26636,9 +26839,9 @@
       "passed": [],
       "sections": [
         {
-          "h": "(top)",
-          "hash": "47ec73022351",
-          "words": 212
+          "h": "An overview of the Gemini app",
+          "hash": "14cfa7219b86",
+          "words": 206
         },
         {
           "h": "What Gemini is",
@@ -26748,7 +26951,7 @@
       ],
       "status": "ok",
       "terms": [],
-      "title": "An overview of the Gemini app",
+      "title": "What is Gemini and how it works",
       "url": "https://gemini.google/overview/",
       "words": 2383
     },
@@ -29089,7 +29292,7 @@
         "frontline standard"
       ],
       "title": "Create Context-Aware Access context conditions",
-      "url": "https://knowledge.workspace.google.com/admin/security/create-context-aware-access-levels",
+      "url": "https://knowledge.workspace.google.com/admin/security/create-context-aware-access-context-conditions",
       "words": 1617
     },
     "gws-calendar-sharing": {
@@ -34883,11 +35086,11 @@
       "words": 4949
     },
     "ms-ama-windows-client": {
-      "contentHash": "0ef5bf287541b294",
+      "contentHash": "01db14c41349a06d",
       "httpStatus": 200,
       "learn": {
         "branch": "main",
-        "commit": "255c206a0fea947dc6a38f27a621219899d88957",
+        "commit": "0a16bed21aeaa1facb47a609d21d20148bd20d53",
         "documentId": "744bf603-c4e7-5ffe-90ad-11735813335b",
         "path": "articles/azure-monitor/agents/azure-monitor-agent-windows-client.md",
         "repo": "MicrosoftDocs/azure-monitor-docs"
@@ -34896,28 +35099,28 @@
       "sections": [
         {
           "h": "(top)",
-          "hash": "08dcce40da16",
-          "words": 117
+          "hash": "1f5aeb5bff6c",
+          "words": 88
         },
         {
           "h": "Comparison with the virtual machine extension",
-          "hash": "ff07f695c458",
-          "words": 135
+          "hash": "fd41e592329f",
+          "words": 162
         },
         {
           "h": "Supported device types",
-          "hash": "85c7269a6c0f",
-          "words": 178
+          "hash": "67537005842a",
+          "words": 124
         },
         {
           "h": "Prerequisites",
-          "hash": "824f424112a6",
-          "words": 154
+          "hash": "5e227a3439bd",
+          "words": 140
         },
         {
           "h": "Limitations",
-          "hash": "2a957a420557",
-          "words": 136
+          "hash": "8cced16b97c3",
+          "words": 99
         },
         {
           "h": "Install the agent",
@@ -34926,8 +35129,8 @@
         },
         {
           "h": "Create and associate a monitored object",
-          "hash": "0be45790eb1e",
-          "words": 164
+          "hash": "3deb2446cf73",
+          "words": 133
         },
         {
           "h": "Permissions required",
@@ -34936,8 +35139,8 @@
         },
         {
           "h": "Step 1: Assign the Monitored Objects Contributor role to the operator",
-          "hash": "5877600b5379",
-          "words": 451
+          "hash": "e2ec3e3d42da",
+          "words": 462
         },
         {
           "h": "Step 2: Create a monitored object",
@@ -34971,8 +35174,8 @@
         },
         {
           "h": "Verify successful setup",
-          "hash": "60342a7cc513",
-          "words": 49
+          "hash": "ae9ace4d5d28",
+          "words": 39
         },
         {
           "h": "Manage the agent",
@@ -34991,7 +35194,7 @@
         },
         {
           "h": "Update the agent",
-          "hash": "6420360a66b3",
+          "hash": "025af0c03eb4",
           "words": 13
         },
         {
@@ -35001,8 +35204,8 @@
         },
         {
           "h": "View agent diagnostic logs",
-          "hash": "7de81a0bae3d",
-          "words": 97
+          "hash": "cd3797f69589",
+          "words": 83
         },
         {
           "h": "Resolve install and uninstall issues",
@@ -35033,9 +35236,9 @@
       "status": "ok",
       "terms": [],
       "title": "Set up the Azure Monitor Agent on Windows client devices",
-      "updated": "2026-09-04",
+      "updated": "2026-12-03",
       "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/agents/azure-monitor-agent-windows-client",
-      "words": 4441
+      "words": 4290
     },
     "ms-app-control": {
       "contentHash": "5a77b581a7acb3e4",
@@ -40197,7 +40400,6 @@
     },
     "ms-copilot-secure-govern": {
       "contentHash": "7daecacdadcaea9c",
-      "finalUrl": "https://learn.microsoft.com/en-us/copilot/plan/secure-govern-copilot-foundational-deployment-guidance",
       "httpStatus": 200,
       "learn": {
         "commit": "4d6f8e565e0819f384b73ef510c9110484b499a3",
@@ -40236,7 +40438,7 @@
       "terms": [],
       "title": "Secure and govern Microsoft Copilot: Foundational deployment guidance",
       "updated": "2026-11-13",
-      "url": "https://learn.microsoft.com/en-us/microsoft-365/copilot/secure-govern-copilot-foundational-deployment-guidance",
+      "url": "https://learn.microsoft.com/en-us/copilot/plan/secure-govern-copilot-foundational-deployment-guidance",
       "words": 321
     },
     "ms-copilot-studio": {
@@ -40360,7 +40562,7 @@
           "words": 123
         }
       ],
-      "status": "ok",
+      "status": "unmonitored",
       "terms": [],
       "title": "Microsoft Copilot Studio documentation",
       "updated": "2026-11-19",
@@ -42999,10 +43201,10 @@
       "words": 217
     },
     "ms-edge-relaunch-notification": {
-      "contentHash": "d9280766cb6efc59",
+      "contentHash": "ccccb2eb63223698",
       "httpStatus": 200,
       "learn": {
-        "commit": "5185adf728f8ab244d2d90aa42806054cc63cee2",
+        "commit": "e2e2030bd9f80923816e674f3f85c8d700c70fbd",
         "documentId": "eae861d5-7903-35bc-10f0-4a2ba40c7e58",
         "path": "edgeenterprise/microsoft-edge-policies/RelaunchNotification.md"
       },
@@ -43025,13 +43227,13 @@
         },
         {
           "h": "Description",
-          "hash": "279f9e77b4ce",
-          "words": 168
+          "hash": "3e9aad4bec13",
+          "words": 277
         },
         {
           "h": "Policy options mapping:",
-          "hash": "68e0684f0004",
-          "words": 39
+          "hash": "736ec730a5aa",
+          "words": 57
         },
         {
           "h": "Supported features",
@@ -43072,9 +43274,9 @@
       "status": "ok",
       "terms": [],
       "title": "RelaunchNotification",
-      "updated": "2026-09-04",
+      "updated": "2026-12-02",
       "url": "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/RelaunchNotification",
-      "words": 374
+      "words": 501
     },
     "ms-edr-block-mode": {
       "contentHash": "2e89950dd83af8a6",
@@ -45304,11 +45506,11 @@
       "words": 268
     },
     "ms-graph-permissions-reference": {
-      "contentHash": "4690960a33c39630",
+      "contentHash": "3ad0eb9b1a4c9058",
       "httpStatus": 200,
       "learn": {
         "branch": "main",
-        "commit": "40bcf64081ef07151d2f13541d18af991232715c",
+        "commit": "7d5776ccbddad6eff3ce1f6d959f9cce04aa5a6e",
         "documentId": "9edcc46d-c145-fad7-a54c-52c21f05ab7c",
         "path": "concepts/permissions-reference.md",
         "repo": "microsoftgraph/microsoft-graph-docs-contrib"
@@ -45351,9 +45553,24 @@
           "words": 50
         },
         {
+          "h": "AdministrativeUnit.ReadBasic.All",
+          "hash": "60094d3c37cc",
+          "words": 61
+        },
+        {
           "h": "AdministrativeUnit.ReadWrite.All",
           "hash": "25fad6145cba",
           "words": 64
+        },
+        {
+          "h": "AdministrativeUnit.ReadWriteBasic.All",
+          "hash": "d15713ee3236",
+          "words": 69
+        },
+        {
+          "h": "AdministrativeUnitMember.ReadWrite.All",
+          "hash": "6543cb50068a",
+          "words": 54
         },
         {
           "h": "AgentCard.Read.All",
@@ -45627,13 +45844,23 @@
         },
         {
           "h": "AppCertTrustConfiguration.Read.All",
-          "hash": "dae42f48ec51",
-          "words": 46
+          "hash": "703a24acb3bf",
+          "words": 83
         },
         {
           "h": "AppCertTrustConfiguration.ReadWrite.All",
-          "hash": "20e8351ffb52",
-          "words": 52
+          "hash": "ba75b2bfc829",
+          "words": 95
+        },
+        {
+          "h": "AppFederatedCredentialIssuers.Read.All",
+          "hash": "fd0150456cd8",
+          "words": 87
+        },
+        {
+          "h": "AppFederatedCredentialIssuers.ReadWrite.All",
+          "hash": "30832db171a7",
+          "words": 101
         },
         {
           "h": "Application-RemoteDesktopConfig.ReadWrite.All",
@@ -45759,6 +45986,16 @@
           "h": "AuthenticationContext.ReadWrite.All",
           "hash": "d1e757688e17",
           "words": 63
+        },
+        {
+          "h": "AutomationRules.Read.All",
+          "hash": "363725dc3cec",
+          "words": 57
+        },
+        {
+          "h": "AutomationRules.ReadWrite.All",
+          "hash": "cfd3f254fd91",
+          "words": 65
         },
         {
           "h": "BackupRestore-Configuration.Read.All",
@@ -46011,6 +46248,11 @@
           "words": 49
         },
         {
+          "h": "CaseManagement.ConfigManage.All",
+          "hash": "96b8747b00f9",
+          "words": 61
+        },
+        {
           "h": "CaseManagement.Read.All",
           "hash": "3b7d17e8ec98",
           "words": 61
@@ -46196,6 +46438,11 @@
           "words": 60
         },
         {
+          "h": "CloudLicensing.ClaimLicenses.All",
+          "hash": "5a4a54f3331d",
+          "words": 34
+        },
+        {
           "h": "CloudPC.Read.All",
           "hash": "bec8eed3df08",
           "words": 47
@@ -46296,6 +46543,21 @@
           "words": 57
         },
         {
+          "h": "ContentHub-Catalog.Read.All",
+          "hash": "fcd417c00abd",
+          "words": 91
+        },
+        {
+          "h": "ContentHub-Installed.Read.All",
+          "hash": "14836360cf44",
+          "words": 113
+        },
+        {
+          "h": "ContentHub-Installed.ReadWrite.All",
+          "hash": "4b4afbe19b8a",
+          "words": 101
+        },
+        {
           "h": "Contracts.Read.All",
           "hash": "7e8abc058c5a",
           "words": 43
@@ -46304,6 +46566,51 @@
           "h": "CopilotConversation.Delete",
           "hash": "8a7e25dfb93f",
           "words": 29
+        },
+        {
+          "h": "CopilotCostManagement-Assignment.Read.All",
+          "hash": "aece334f9fcb",
+          "words": 97
+        },
+        {
+          "h": "CopilotCostManagement-Assignment.ReadWrite.All",
+          "hash": "0de3d0f6ab23",
+          "words": 151
+        },
+        {
+          "h": "CopilotCostManagement-CreditReq.Read.All",
+          "hash": "e3cce04dda45",
+          "words": 41
+        },
+        {
+          "h": "CopilotCostManagement-CreditReq.ReadWrite.All",
+          "hash": "9020a00351c0",
+          "words": 46
+        },
+        {
+          "h": "CopilotCostManagement-Policy.Read.All",
+          "hash": "8a37830600e5",
+          "words": 111
+        },
+        {
+          "h": "CopilotCostManagement-Policy.ReadWrite.All",
+          "hash": "a98d8795eace",
+          "words": 137
+        },
+        {
+          "h": "CopilotCostManagement-Reports.Read.All",
+          "hash": "aab646b06ac2",
+          "words": 137
+        },
+        {
+          "h": "CopilotCostManagement-UserData.Read.All",
+          "hash": "c88b418f0016",
+          "words": 71
+        },
+        {
+          "h": "CopilotCostManagement.Read.All",
+          "hash": "309dacbe78f9",
+          "words": 133
         },
         {
           "h": "CopilotPackages.Read.All",
@@ -46334,6 +46641,26 @@
           "h": "CopilotSettings-LimitedMode.ReadWrite",
           "hash": "da07a1d4904c",
           "words": 35
+        },
+        {
+          "h": "CrossTenantContentMigration.Read.All",
+          "hash": "48173ea41b2d",
+          "words": 65
+        },
+        {
+          "h": "CrossTenantContentMigration.ReadWrite.All",
+          "hash": "258e4ac48ef9",
+          "words": 73
+        },
+        {
+          "h": "CrossTenantIdentityMapping.Read.All",
+          "hash": "b1f4cdb6a810",
+          "words": 77
+        },
+        {
+          "h": "CrossTenantIdentityMapping.ReadWrite.All",
+          "hash": "173e0e845eef",
+          "words": 85
         },
         {
           "h": "CrossTenantInformation.ReadBasic.All",
@@ -46384,6 +46711,31 @@
           "h": "CustomDetection.ReadWrite.All",
           "hash": "7b9800e5ffa5",
           "words": 54
+        },
+        {
+          "h": "CustomObject.Read.All",
+          "hash": "441b98861960",
+          "words": 47
+        },
+        {
+          "h": "CustomObject.ReadWrite.All",
+          "hash": "52100d82bad4",
+          "words": 57
+        },
+        {
+          "h": "CustomObjectDefinition.Read.All",
+          "hash": "3887a56c3464",
+          "words": 49
+        },
+        {
+          "h": "CustomObjectDefinition.ReadBasic.All",
+          "hash": "db203d1e4dc8",
+          "words": 65
+        },
+        {
+          "h": "CustomObjectDefinition.ReadWrite.All",
+          "hash": "f73b8061c486",
+          "words": 57
         },
         {
           "h": "CustomSecAttributeAssignment.Read.All",
@@ -46832,13 +47184,13 @@
         },
         {
           "h": "EntitlementMgmt-SubjectAccess.ReadWrite",
-          "hash": "4a88c33a3e2e",
-          "words": 46
+          "hash": "c751ad5baaba",
+          "words": 43
         },
         {
           "h": "EntraBackup.Read.All",
-          "hash": "506e32baa03d",
-          "words": 71
+          "hash": "61aca317fa9f",
+          "words": 77
         },
         {
           "h": "EntraBackup.ReadWrite.Preview",
@@ -47026,6 +47378,11 @@
           "words": 64
         },
         {
+          "h": "Group-PreferredDataLocation.ReadWrite.All",
+          "hash": "acc9e6ca5706",
+          "words": 78
+        },
+        {
           "h": "Group-XTenantIdentitySync.Read.All",
           "hash": "73395d5f03ac",
           "words": 59
@@ -47046,6 +47403,11 @@
           "words": 232
         },
         {
+          "h": "Group.ReadBasic.All",
+          "hash": "4cc0ae9b9c1f",
+          "words": 59
+        },
+        {
           "h": "Group.ReadWrite.All",
           "hash": "5f13afe160dc",
           "words": 233
@@ -47054,6 +47416,11 @@
           "h": "GroupMember.Read.All",
           "hash": "03c450f49d2b",
           "words": 57
+        },
+        {
+          "h": "GroupMember.ReadBasic.All",
+          "hash": "c89f3cd6ad8f",
+          "words": 55
         },
         {
           "h": "GroupMember.ReadWrite.All",
@@ -47142,8 +47509,8 @@
         },
         {
           "h": "IdentityRiskEvent.ReadWrite.All",
-          "hash": "faef5171f3e2",
-          "words": 79
+          "hash": "e8deecd33cc9",
+          "words": 80
         },
         {
           "h": "IdentityRiskyAgent.Read.All",
@@ -47269,6 +47636,41 @@
           "h": "IndustryData.ReadBasic.All",
           "hash": "9ac9726cc212",
           "words": 57
+        },
+        {
+          "h": "InfoProtectABACPolicy.Read.All",
+          "hash": "1c2ff315d08d",
+          "words": 52
+        },
+        {
+          "h": "InfoProtectABACPolicy.ReadWrite.All",
+          "hash": "eb6df374e451",
+          "words": 60
+        },
+        {
+          "h": "InfoProtectAttributeAssignment.Read",
+          "hash": "805dd95a4f5e",
+          "words": 31
+        },
+        {
+          "h": "InfoProtectAttributeAssignment.Read.All",
+          "hash": "e2ac5a01160a",
+          "words": 52
+        },
+        {
+          "h": "InfoProtectAttributeAssignment.ReadWrite.All",
+          "hash": "5f542ec52790",
+          "words": 60
+        },
+        {
+          "h": "InfoProtectAttributeDefinition.Read.All",
+          "hash": "6ef19a53325e",
+          "words": 60
+        },
+        {
+          "h": "InfoProtectAttributeDefinition.ReadWrite.All",
+          "hash": "38d8774c1c2d",
+          "words": 68
         },
         {
           "h": "InformationProtectionConfig.Read",
@@ -47621,6 +48023,11 @@
           "words": 33
         },
         {
+          "h": "MCP.Server.Access",
+          "hash": "981f4938b577",
+          "words": 37
+        },
+        {
           "h": "Member.Read.Hidden",
           "hash": "41cbe43b12c0",
           "words": 68
@@ -47911,6 +48318,16 @@
           "words": 54
         },
         {
+          "h": "Perception.Manage.All",
+          "hash": "e7b50da3f364",
+          "words": 42
+        },
+        {
+          "h": "Perception.Read.All",
+          "hash": "1a5b0e94cf7a",
+          "words": 43
+        },
+        {
           "h": "Place.Read.All",
           "hash": "c2403965ae0b",
           "words": 66
@@ -47943,6 +48360,11 @@
         {
           "h": "Policy.Read.AuthenticationMethod",
           "hash": "88725a81c532",
+          "words": 50
+        },
+        {
+          "h": "Policy.Read.AuthFeatureToggle",
+          "hash": "d4d2db726c56",
           "words": 50
         },
         {
@@ -47981,6 +48403,11 @@
           "words": 51
         },
         {
+          "h": "Policy.Read.SecurityDefaults",
+          "hash": "841b7b51886f",
+          "words": 53
+        },
+        {
           "h": "Policy.ReadWrite.AccessReview",
           "hash": "64b8718003e2",
           "words": 69
@@ -47999,6 +48426,11 @@
           "h": "Policy.ReadWrite.AuthenticationMethod",
           "hash": "f77b6f0b903f",
           "words": 71
+        },
+        {
+          "h": "Policy.ReadWrite.AuthFeatureToggle",
+          "hash": "d664003e80da",
+          "words": 58
         },
         {
           "h": "Policy.ReadWrite.Authorization",
@@ -48416,6 +48848,51 @@
           "words": 73
         },
         {
+          "h": "Repository.Read.All",
+          "hash": "95bb9571cb90",
+          "words": 44
+        },
+        {
+          "h": "Repository.ReadWrite.All",
+          "hash": "7c83988c9d62",
+          "words": 38
+        },
+        {
+          "h": "ResourcePolicyAssignment.Read.All",
+          "hash": "5279ef7e8834",
+          "words": 47
+        },
+        {
+          "h": "ResourcePolicyAssignment.ReadWrite.All",
+          "hash": "a781aea332a6",
+          "words": 55
+        },
+        {
+          "h": "ResourcePolicyConfiguration.Read.All",
+          "hash": "e014f88af8c5",
+          "words": 63
+        },
+        {
+          "h": "ResourcePolicyConfiguration.ReadWrite.All",
+          "hash": "dd3bd226bec0",
+          "words": 87
+        },
+        {
+          "h": "ResourcePolicyDefinition.Read.All",
+          "hash": "04a3a57fd959",
+          "words": 47
+        },
+        {
+          "h": "ResourcePolicyDefinition.ReadWrite.All",
+          "hash": "d6522641fe00",
+          "words": 55
+        },
+        {
+          "h": "ResourcePolicyEvaluation.Read.All",
+          "hash": "11b1fdddf0bb",
+          "words": 41
+        },
+        {
           "h": "ResourceSpecificPermissionGrant.ReadForChat",
           "hash": "6a47ea651de0",
           "words": 36
@@ -48484,6 +48961,16 @@
           "h": "RoleEligibilitySchedule.Remove.Directory",
           "hash": "c308c9394d9a",
           "words": 68
+        },
+        {
+          "h": "RoleManagement-Authorization.Read.All",
+          "hash": "e76cdfcc7707",
+          "words": 67
+        },
+        {
+          "h": "RoleManagement-Authorization.ReadWrite.All",
+          "hash": "d09fac776b11",
+          "words": 91
         },
         {
           "h": "RoleManagement.Read.All",
@@ -48939,6 +49426,26 @@
           "h": "SynchronizationData-User.Upload.OwnedBy",
           "hash": "e1620fa5b8df",
           "words": 50
+        },
+        {
+          "h": "SynchronizationMetadata.Read.All",
+          "hash": "c82ef112ca23",
+          "words": 73
+        },
+        {
+          "h": "SynchronizationMetadata.Read.OwnedBy",
+          "hash": "8ed8df9deadd",
+          "words": 40
+        },
+        {
+          "h": "SynchronizationMetadata.ReadWrite.All",
+          "hash": "38aa8c2e7840",
+          "words": 85
+        },
+        {
+          "h": "SynchronizationMetadata.ReadWrite.OwnedBy",
+          "hash": "0ad9e065e445",
+          "words": 45
         },
         {
           "h": "Tasks.Read",
@@ -49562,8 +50069,13 @@
         },
         {
           "h": "ThreatHunting.Read.All",
-          "hash": "c9ede5ef7dd3",
-          "words": 41
+          "hash": "eedabe2ccf25",
+          "words": 63
+        },
+        {
+          "h": "ThreatHunting.ReadWrite.All",
+          "hash": "03a8b5ddc05c",
+          "words": 64
         },
         {
           "h": "ThreatIndicators.Read.All",
@@ -50071,6 +50583,11 @@
           "words": 115
         },
         {
+          "h": "UserCertificateIds.ReadWrite.All",
+          "hash": "bd425c733436",
+          "words": 53
+        },
+        {
           "h": "UserCloudClipboard.Read",
           "hash": "b81bc1cbf046",
           "words": 27
@@ -50181,6 +50698,16 @@
           "words": 67
         },
         {
+          "h": "Workbooks.Read.All",
+          "hash": "92b650648100",
+          "words": 41
+        },
+        {
+          "h": "Workbooks.ReadWrite.All",
+          "hash": "cac4307eaba0",
+          "words": 49
+        },
+        {
           "h": "WorkforceIntegration.Read.All",
           "hash": "d4d51e3a649c",
           "words": 48
@@ -50192,8 +50719,8 @@
         },
         {
           "h": "Resource-specific consent (RSC) permissions",
-          "hash": "66fe47cb121c",
-          "words": 1473
+          "hash": "b28d51366911",
+          "words": 1523
         },
         {
           "h": "Related content",
@@ -50208,9 +50735,9 @@
         "microsoft 365 copilot"
       ],
       "title": "Microsoft Graph permissions reference",
-      "updated": "2026-09-14",
+      "updated": "2026-12-02",
       "url": "https://learn.microsoft.com/en-us/graph/permissions-reference",
-      "words": 59356
+      "words": 63913
     },
     "ms-id-protection-policies": {
       "contentHash": "40a773c00238ccb3",
@@ -50740,10 +51267,10 @@
       "words": 847
     },
     "ms-intune-maa": {
-      "contentHash": "d8e24c4e2e337620",
+      "contentHash": "c4756e2bf08d5ee2",
       "httpStatus": 200,
       "learn": {
-        "commit": "003013a4bce89612c6e2cdf862e1050d4c700d3a",
+        "commit": "776ff16c195469549db383283a2e2bdf430438e7",
         "documentId": "d4342d05-a199-83c8-90d0-9835e0d6d794",
         "path": "intune/fundamentals/role-based-access-control/multi-admin-approval.md"
       },
@@ -50781,13 +51308,8 @@
         },
         {
           "h": "How Multi Admin Approval and Access policies work",
-          "hash": "d365a79c04a6",
-          "words": 308
-        },
-        {
-          "h": "Change Review Agent suggestions in Multi Admin Approval",
-          "hash": "e94f8f622204",
-          "words": 165
+          "hash": "8506eaa6a832",
+          "words": 388
         },
         {
           "h": "Create an access policy",
@@ -50823,9 +51345,9 @@
       "status": "ok",
       "terms": [],
       "title": "Use access policies to require multi admin approval",
-      "updated": "2026-07-31",
+      "updated": "2026-11-16",
       "url": "https://learn.microsoft.com/en-us/intune/fundamentals/role-based-access-control/multi-admin-approval",
-      "words": 2470
+      "words": 2377
     },
     "ms-intune-quality-updates": {
       "contentHash": "fef3fc1bef89c157",
@@ -56925,11 +57447,11 @@
       "words": 4057
     },
     "ms-pim-configure": {
-      "contentHash": "88ef8160523d0702",
+      "contentHash": "e77533d91f589c25",
       "httpStatus": 200,
       "learn": {
         "branch": "main",
-        "commit": "9764450f30ca8f611fe812280ea0b7f366d52350",
+        "commit": "ed413d0dcc91c1e431ab3aa164881e2070c0ca6d",
         "documentId": "d7338196-8434-f76e-ec0d-15bc85d51434",
         "path": "docs/id-governance/privileged-identity-management/pim-configure.md",
         "repo": "MicrosoftDocs/entra-docs"
@@ -56953,23 +57475,23 @@
         },
         {
           "h": "License requirements",
-          "hash": "48737109348d",
-          "words": 53
+          "hash": "7a5ae05119bb",
+          "words": 18
         },
         {
           "h": "What does it do?",
-          "hash": "8ddbaef3cb53",
-          "words": 136
+          "hash": "fc35b65ec550",
+          "words": 124
         },
         {
           "h": "Privileged access capabilities in preview",
-          "hash": "b48c31109216",
-          "words": 269
+          "hash": "c1e27a02aeeb",
+          "words": 266
         },
         {
           "h": "What can I do with it?",
-          "hash": "790f7ea628a9",
-          "words": 89
+          "hash": "fc2b194a7de8",
+          "words": 46
         },
         {
           "h": "Who can do what?",
@@ -56988,8 +57510,8 @@
         },
         {
           "h": "Assign",
-          "hash": "277321269d8e",
-          "words": 205
+          "hash": "57d65a5c46f5",
+          "words": 261
         },
         {
           "h": "Activate",
@@ -57039,13 +57561,12 @@
       ],
       "status": "ok",
       "terms": [
-        "entra id governance",
-        "entra id p2"
+        "entra id governance"
       ],
       "title": "What is Microsoft Entra Privileged Identity Management?",
-      "updated": "2026-11-17",
+      "updated": "2026-11-24",
       "url": "https://learn.microsoft.com/en-us/entra/id-governance/privileged-identity-management/pim-configure",
-      "words": 2117
+      "words": 2080
     },
     "ms-pim-resource-reviews": {
       "contentHash": "4fc51943cfd261cc",
@@ -61251,7 +61772,8 @@
         "2024-11-04",
         "2025-05-31",
         "2025-08-31",
-        "2025-09-30"
+        "2025-09-30",
+        "2026-11-30"
       ],
       "sections": [
         {
@@ -62511,7 +63033,6 @@
     },
     "openai-chatgpt": {
       "contentHash": "691d4a44f9ca2462",
-      "finalUrl": "https://chatgpt.com/business/enterprise/",
       "httpStatus": 200,
       "passed": [],
       "sections": [
@@ -62599,28 +63120,23 @@
       "status": "ok",
       "terms": [],
       "title": "Frontier AI built for enterprise",
-      "url": "https://openai.com/chatgpt/enterprise/",
+      "url": "https://chatgpt.com/business/enterprise/",
       "words": 473
     },
     "otter-ai": {
-      "contentHash": "79859d0ddd02341d",
+      "contentHash": "ceae5f20120b1669",
       "httpStatus": 200,
       "passed": [],
       "sections": [
         {
           "h": "(top)",
-          "hash": "20d5d3e87a5d",
-          "words": 92
+          "hash": "692a86d18603",
+          "words": 192
         },
         {
           "h": "Before, during, and after every meeting.",
-          "hash": "47e4dae9acb5",
-          "words": 151
-        },
-        {
-          "h": "Like having your own executive assistant",
-          "hash": "a01bc1cbb618",
-          "words": 172
+          "hash": "6bdebef44943",
+          "words": 183
         },
         {
           "h": "Whatever you do, Otter works for you",
@@ -62642,7 +63158,7 @@
       "terms": [],
       "title": "Your AI notetaker is now also your Conversational Knowledge Engine",
       "url": "https://otter.ai/",
-      "words": 1222
+      "words": 1176
     },
     "perplexity": {
       "contentHash": "b8f403968de35fac",
