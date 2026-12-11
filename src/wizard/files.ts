@@ -1,3 +1,5 @@
+import type { Mode } from "../format/vocab";
+
 /** A file name from free text, e.g. an organisation's name. */
 const slug = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "assessment";
@@ -7,10 +9,18 @@ const p2 = (n: number) => String(n).padStart(2, "0");
 const fileDate = (d: Date, withTime = false) =>
   `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}${withTime ? `-${p2(d.getHours())}${p2(d.getMinutes())}` : ""}`;
 
+const modeSuffix: Record<Mode, string> = {
+  full: "",
+  "ai-register": "-ai-register",
+  soc: "-soc-maturity",
+};
+
 /** The names crownguard gives the files it writes. */
 export const fileNames = {
-  assessment: (org: string, standalone: boolean) => `${slug(org)}${standalone ? "-ai-register" : ""}.crownguard.json`,
-  report: (org: string, standalone: boolean, at: Date) => (standalone ? `${slug(org)}-ai-register.pdf` : `${slug(org)}-crown-jewel-risk-${fileDate(at, true)}.pdf`),
+  assessment: (org: string, mode: Mode) => `${slug(org)}${modeSuffix[mode]}.crownguard.json`,
+  report: (org: string, mode: Mode, at: Date) =>
+    mode === "full" ? `${slug(org)}-crown-jewel-risk-${fileDate(at, true)}.pdf` : `${slug(org)}${modeSuffix[mode]}.pdf`,
+  socDocx: (org: string) => `${slug(org)}-soc-maturity-executive-report.docx`,
   register: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-ai-use-case-register-${fileDate(at)}.${ext}`,
 };
 

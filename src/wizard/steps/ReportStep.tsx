@@ -4,6 +4,8 @@ import { SOURCES_LAST_CHECKED } from "../../content/sourcesChecked";
 import { useEnsurePlatforms, useEnsureReportContent } from "../../content/useCatalogue";
 import { buildReport } from "../../report/model";
 import { formatAbn, isValidAbn } from "../../engine/abn";
+import { socMaturity } from "../../engine/soc";
+import { socProviders } from "../../format/vocab";
 import { platform } from "../../platform";
 import { fileNames, requestOpenFile } from "../files";
 import { useStore } from "../store";
@@ -18,12 +20,44 @@ export function ReportStep() {
   const setMode = useStore((s) => s.setMode);
   const ism = useIsmSummary();
   const [status, setStatus] = useState<"idle" | "working" | "done" | "error">("idle");
+  const [docxStatus, setDocxStatus] = useState<"idle" | "working" | "done" | "error">("idle");
   const [saved, setSaved] = useState<"downloaded" | "saved">("downloaded");
+  const [docxSaved, setDocxSaved] = useState<"downloaded" | "saved">("downloaded");
   const [error, setError] = useState<string>();
-  const standalone = modeOf(assessment) === "ai-register";
+  const [docxError, setDocxError] = useState<string>();
+  const mode = modeOf(assessment);
+  const standalone = mode !== "full";
   const platformsReady = useEnsurePlatforms(assessment.platforms);
   const reportReady = useEnsureReportContent();
   const model = standalone || !platformsReady || !reportReady ? undefined : buildReport(catalogue, assessment);
+  const socWorkbook = assessment.soc?.workbook;
+  const socResult = mode === "soc" && catalogue.soc ? socMaturity(catalogue.soc.model, catalogue.soc.questions, assessment.soc ?? { answers: {}, outOfScope: [] }) : undefined;
+
+  async function generateDocx() {
+    setDocxStatus("working");
+    setDocxError(undefined);
+    try {
+      const { buildSocDocx } = await import("../../report/socDocx");
+      const now = new Date();
+      const bytes = buildSocDocx(catalogue, assessment, now);
+      const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+      const result = await platform.saveAs(
+        fileNames.socDocx(assessment.org.name),
+        blob,
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      );
+      if (result === "cancelled" || result === "failed") {
+        setDocxStatus("idle");
+        return;
+      }
+      setDocxSaved(result);
+      setDocxStatus("done");
+    } catch (e) {
+      console.error(e);
+      setDocxError((e as Error).message);
+      setDocxStatus("error");
+    }
+  }
 
   async function generate() {
     setStatus("working");
@@ -32,8 +66,9 @@ export function ReportStep() {
       await Promise.all([ensurePlatforms(assessment.platforms), ensureReportContent()]);
       const { renderPdf } = await import("../../report/pdfClient");
       const now = new Date();
-      const blob = await renderPdf(standalone ? "ai-register" : "report", assessment, now);
-      const result = await platform.saveAs(fileNames.report(assessment.org.name, standalone, now), blob, "application/pdf");
+      const kind = mode === "full" ? "report" : mode;
+      const blob = await renderPdf(kind, assessment, now);
+      const result = await platform.saveAs(fileNames.report(assessment.org.name, mode, now), blob, "application/pdf");
       // On desktop the save dialog can be cancelled, or the write can fail (the user has already been told why).
       if (result === "cancelled" || result === "failed") {
         setStatus("idle");
@@ -50,11 +85,17 @@ export function ReportStep() {
 
   return (
     <>
-      {standalone ? (
+      {mode === "ai-register" ? (
         <StepHeader title="Download your register">
           The PDF is built in your browser. It holds your register in the DTA&apos;s Standard for accountability&apos;s
           minimum fields, readiness for each use case, the key dates and the sources. The CSV and XLSX on the AI register
           step carry the same rows for your own records.
+        </StepHeader>
+      ) : mode === "soc" ? (
+        <StepHeader title="Download your executive SOC report">
+          Build a branded executive PDF and an editable Word (.docx) report directly in your browser — including the
+          executive summary, domain radar, aspect profile, improvement priorities, capability gaps
+          {socWorkbook?.nistCsf ? `, ${socWorkbook.nistCsf.version} alignment` : ""} and assessor notes.
         </StepHeader>
       ) : (
         <StepHeader title="Download your report">
@@ -64,7 +105,7 @@ export function ReportStep() {
       )}
       <Card className="max-w-xl overflow-hidden p-0!">
         <div className="p-6">
-        {standalone ? (
+        {mode === "ai-register" ? (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-8 gap-y-2.5 text-sm [&_dd]:text-ink [&_dd]:tabular-nums">
             <dt className="text-muted">Organisation</dt><dd>{assessment.org.name}</dd>
             {assessment.org.abn && (
@@ -79,6 +120,50 @@ export function ReportStep() {
               {assessment.aiRegister?.entries.length ?? 0} recorded
               {assessment.aiRegister?.entries.some((e) => e.example) ? `, ${assessment.aiRegister.entries.filter((e) => e.example).length} example` : ""}
             </dd>
+            <dt className="text-muted">Marking</dt><dd>{assessment.branding.marking}</dd>
+            {SOURCES_LAST_CHECKED !== "unknown" && (
+              <>
+                <dt className="text-muted">Sources last checked</dt>
+                <dd>{SOURCES_LAST_CHECKED}</dd>
+              </>
+            )}
+          </dl>
+        ) : mode === "soc" ? (
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-8 gap-y-2.5 text-sm [&_dd]:text-ink [&_dd]:tabular-nums">
+            <dt className="text-muted">Organisation</dt><dd>{assessment.org.name}</dd>
+            {assessment.org.abn && (
+              <>
+                <dt className="text-muted">ABN</dt>
+                <dd className="font-mono">{isValidAbn(assessment.org.abn) ? formatAbn(assessment.org.abn) : "Invalid, not printed"}</dd>
+              </>
+            )}
+            <dt className="text-muted">Logo</dt><dd>{assessment.branding.logoDataUrl ? "Added" : "None (add one on the Organisation or Branding step)"}</dd>
+            {socWorkbook && (
+              <>
+                <dt className="text-muted">Source workbook</dt>
+                <dd>{socWorkbook.fileName}{socWorkbook.version ? ` (SOC-CMM v${socWorkbook.version})` : ""}</dd>
+              </>
+            )}
+            {assessment.soc?.provider && (
+              <>
+                <dt className="text-muted">Operating model</dt>
+                <dd>{socProviders[assessment.soc.provider]}</dd>
+              </>
+            )}
+            {!socWorkbook && (
+              <>
+                <dt className="text-muted">Questions answered</dt>
+                <dd>{socResult ? `${socResult.answered} of ${socResult.total}` : "…"}</dd>
+              </>
+            )}
+            <dt className="text-muted">{socWorkbook ? "Overall maturity" : "Indicative overall"}</dt>
+            <dd>{socResult ? (socResult.overall === null ? "Not assessed" : `${socResult.overall.toFixed(socWorkbook ? 2 : 1)} / 5`) : "…"}</dd>
+            {socWorkbook?.nistCsf && (
+              <>
+                <dt className="text-muted">Framework mapping</dt>
+                <dd>{socWorkbook.nistCsf.version} ({socWorkbook.nistCsf.functions.length} functions)</dd>
+              </>
+            )}
             <dt className="text-muted">Marking</dt><dd>{assessment.branding.marking}</dd>
             {SOURCES_LAST_CHECKED !== "unknown" && (
               <>
@@ -140,26 +225,45 @@ export function ReportStep() {
             </div>
           </div>
         )}
-        <Button
-          className="w-full py-2.5"
-          loading={status === "working"}
-          disabled={!standalone && !model}
-          onClick={() => void generate()}
-        >
-          {status === "working" ? "Building PDF…" : "Generate PDF report"}
-        </Button>
+        <div className="space-y-2.5">
+          <Button
+            className="w-full py-2.5"
+            loading={status === "working"}
+            disabled={!standalone && !model}
+            onClick={() => void generate()}
+          >
+            {status === "working" ? "Building PDF…" : "Generate PDF report"}
+          </Button>
+          {(mode === "soc" || Boolean(assessment.soc)) && (
+            <Button
+              variant="secondary"
+              className="w-full py-2.5"
+              loading={docxStatus === "working"}
+              onClick={() => void generateDocx()}
+            >
+              {docxStatus === "working" ? "Building DOCX…" : "Download executive DOCX report"}
+            </Button>
+          )}
+        </div>
         {status === "done" && (
           <p className="mt-3 text-sm text-ok" role="status">
             {saved === "saved" ? "Report saved." : "Report downloaded. Check your downloads folder."}
           </p>
         )}
+        {docxStatus === "done" && (
+          <p className="mt-2 text-sm text-ok" role="status">
+            {docxSaved === "saved" ? "Executive DOCX report saved." : "Executive DOCX report downloaded. Check your downloads folder."}
+          </p>
+        )}
         <p className="mt-3 text-xs text-muted">Each report is stamped with the date and time it was generated, and the time the answers were last changed.</p>
         {status === "error" && <p className="mt-3 text-sm text-danger" role="alert">Couldn't build the PDF: {error}</p>}
+        {docxStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the DOCX: {docxError}</p>}
         {standalone && (
           <div className="mt-5 border-t border-rule pt-4">
             <p className="max-w-[68ch] text-xs leading-relaxed text-muted">
-              The full crown-jewel assessment names the crown jewels these use cases can reach, checks the controls that
-              protect them and rates the risk. Everything in this register comes with you.
+              {mode === "soc"
+                ? "The full crown-jewel assessment adds your platforms, crown jewels, control posture and risk report alongside your SOC maturity results. Everything you answered comes with you."
+                : "The full crown-jewel assessment names the crown jewels these use cases can reach, checks the controls that protect them and rates the risk. Everything in this register comes with you."}
             </p>
             <Button
               variant="secondary"

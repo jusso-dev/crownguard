@@ -19,8 +19,10 @@ export function ReviewStep() {
   const ism = useIsmSummary();
   const ready = useEnsurePlatforms(assessment.platforms);
   useEnsureReportContent();
-  // The standalone register has no crown jewels to review: it gets the register's own summary instead.
-  if (modeOf(assessment) === "ai-register") return <AiRegisterReview />;
+  // Standalone flows have no crown jewels to review: each gets its own summary instead.
+  const mode = modeOf(assessment);
+  if (mode === "ai-register") return <AiRegisterReview />;
+  if (mode === "soc") return <SocReview />;
   if (!ready) return <StepHeader title="Review your risk">Loading assessment data…</StepHeader>;
   const risks = assessAll(catalogue, assessment);
   const posture = overallPosture(catalogue, assessment);
@@ -223,6 +225,131 @@ function AiRegisterCard() {
         </ul>
       )}
     </Card>
+  );
+}
+
+/** The standalone SOC maturity flow's review step: scores, domains against targets, NIST CSF alignment and top priorities. */
+function SocReview() {
+  const assessment = useStore((s) => s.assessment);
+  const setStep = useStore((s) => s.setStep);
+  const module = catalogue.soc;
+  if (!module) return <StepHeader title="Review your SOC maturity">This build doesn&apos;t include the SOC maturity content.</StepHeader>;
+  const soc = assessment.soc ?? { answers: {}, outOfScope: [] };
+  const wb = soc.workbook;
+  const digits = wb ? 2 : 1;
+  const fmt = (n: number | null) => (n === null ? "–" : n.toFixed(digits));
+  const r = socMaturity(module.model, module.questions, soc);
+  const assessed = r.domains.filter((d) => d.maturity !== null);
+  const onTarget = assessed.filter((d) => d.maturity! >= d.target.maturity).length;
+  const outOfScope = r.domains.reduce((n, d) => n + d.aspects.filter((a) => !a.inScope).length, 0);
+  const capDomains = r.domains.filter((d) => d.capability !== null);
+  const overallCap = capDomains.length
+    ? Math.round((capDomains.reduce((a, d) => a + d.capability!, 0) / capDomains.length) * 100) / 100
+    : null;
+
+  return (
+    <>
+      <StepHeader title="Review your SOC maturity">
+        {wb ? (
+          <>
+            Imported from <span className="font-mono text-xs">{wb.fileName}</span>
+            {wb.version ? ` (SOC-CMM® v${wb.version})` : ""}. Review the executive summary below, then add your logo
+            and branding on the next step to generate executive PDF and Word (.docx) reports.
+          </>
+        ) : (
+          <>
+            Indicative maturity across the five domains of the SOC-CMM® v2.4 model against your targets. Change any
+            answer on the SOC maturity step and this page updates.
+          </>
+        )}
+      </StepHeader>
+
+      <div className="grid overflow-hidden rounded-[var(--radius-card)] bg-graphite text-on-graphite sm:grid-cols-3" data-testid="soc-review-summary">
+        <Stat label={wb ? "Overall maturity" : "Indicative overall"} value={r.overall === null ? "–" : `${fmt(r.overall)} / 5`} hint={`Mean of assessed domains · target ${fmt(r.overallTarget)}`} />
+        <Stat label="Domains at target" value={`${onTarget} of ${assessed.length}`} hint={outOfScope ? `${outOfScope} aspect${outOfScope === 1 ? "" : "s"} left out of scoring` : "against each domain's maturity target"} />
+        {wb ? (
+          <Stat label="Overall capability" value={overallCap === null ? "–" : `${fmt(overallCap)} / 3`} hint={`${r.priorities.length} maturity gap${r.priorities.length === 1 ? "" : "s"} · ${r.capabilityGaps.length} capability gap${r.capabilityGaps.length === 1 ? "" : "s"}`} />
+        ) : (
+          <Stat label="Questions answered" value={`${r.answered} of ${r.total}`} hint={r.unknown ? `${r.unknown} unknown (scored 0)` : "none marked unknown"} />
+        )}
+      </div>
+
+      <Card className="mt-4" data-testid="soc-review-domains">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-base font-semibold">Maturity by domain</h2>
+          <button type="button" className="text-sm font-medium text-accent underline underline-offset-2" onClick={() => setStep(stepIndex("soc", "soc"))}>
+            {wb ? "Manage imported workbook" : "Edit SOC answers"}
+          </button>
+        </div>
+        <ul className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-5">
+          {r.domains.map((d) => (
+            <li key={d.id} className="text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="text-ink">{d.name}</span>
+                <span className="whitespace-nowrap font-mono text-xs tabular-nums text-muted">
+                  {d.maturity === null ? "not assessed" : `${fmt(d.maturity)} of 5`}
+                </span>
+              </div>
+              <div
+                className="relative mt-1.5 h-1 rounded-full bg-rule"
+                role="img"
+                aria-label={d.maturity === null ? `${d.name}: not assessed` : `${d.name}: maturity ${fmt(d.maturity)} of 5, target ${fmt(d.target.maturity)}`}
+              >
+                <div className="h-full rounded-full bg-ink-2" style={{ width: `${((d.maturity ?? 0) / 5) * 100}%` }} />
+                <div className="absolute -top-0.5 h-2 w-px bg-accent" style={{ left: `${(d.target.maturity / 5) * 100}%` }} />
+              </div>
+              <div className="mt-1 text-xs text-muted">
+                {d.maturity !== null && `${levelFor(module.model.scales.maturity, d.maturity).name} · `}target {fmt(d.target.maturity)}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      {wb?.nistCsf && wb.nistCsf.functions.length > 0 && (
+        <Card className="mt-4" data-testid="soc-review-csf">
+          <h2 className="mb-3 text-base font-semibold">{wb.nistCsf.version} alignment</h2>
+          <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-6">
+            {wb.nistCsf.functions.map((fn) => (
+              <li key={fn.name} className="text-sm">
+                <div className="font-medium text-ink">{fn.name}</div>
+                <div className="mt-0.5 font-mono text-xs tabular-nums text-muted">
+                  Mat {fn.maturity === null ? "N/A" : `${fmt(fn.maturity)}/5`} · Cap {fn.capability === null ? "N/A" : `${fmt(fn.capability)}/3`}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {r.priorities.length > 0 && (
+        <Card className="mt-4" data-testid="soc-review-priorities">
+          <h2 className="mb-3 text-base font-semibold">Top priorities to reach target</h2>
+          <ul className="space-y-3 text-sm">
+            {r.priorities.slice(0, 6).map((p) => (
+              <li key={p.aspect.id} className="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)] gap-3 max-sm:grid-cols-1">
+                <div>
+                  <div className="font-medium text-ink">{p.aspect.name}</div>
+                  <div className="font-mono text-[0.6875rem] text-muted">
+                    {p.domain} · {fmt(p.score)} / {fmt(p.target)}
+                  </div>
+                </div>
+                <div className="text-ink-2">
+                  {p.next ? (
+                    <>
+                      <span className="font-medium text-ink">Next ({p.next.level} {p.next.name}): </span>
+                      {p.next.description}
+                    </>
+                  ) : (
+                    "Below target"
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </>
   );
 }
 

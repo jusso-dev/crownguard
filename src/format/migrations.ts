@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION } from "./schema";
+import { SCHEMA_VERSION, socWorkbookSchema } from "./schema";
 
 interface Migration {
   from: number;
@@ -55,6 +55,26 @@ export const migrations: Migration[] = [
     // Schema 6 lets an evidence check id be up to 200 characters, where it was 80. Nothing to transform. The version
     // moves so a schema 5 build recognises the file as newer instead of treating it as damaged.
     up: (raw) => ({ ...raw, schemaVersion: 6 }),
+  },
+  {
+    from: 6,
+    to: 7,
+    // Schema 7 adds `"soc"` to the closed `mode` enum and typed `soc.workbook` for official SOC-CMM imports.
+    // If a v6 file happened to carry a custom extension under `soc.workbook`, preserve it under `soc.legacyWorkbook`
+    // so v7 validation never rejects a previously valid v6 file.
+    up: (raw) => {
+      const soc = raw.soc;
+      if (soc && typeof soc === "object" && !Array.isArray(soc) && "workbook" in soc) {
+        const s = soc as Record<string, unknown>;
+        if (s.workbook !== undefined && !socWorkbookSchema.safeParse(s.workbook).success) {
+          const nextSoc: Record<string, unknown> = { ...s };
+          delete nextSoc.workbook;
+          if (!("legacyWorkbook" in nextSoc)) nextSoc.legacyWorkbook = s.workbook;
+          return { ...raw, soc: nextSoc, schemaVersion: 7 };
+        }
+      }
+      return { ...raw, schemaVersion: 7 };
+    },
   },
 ];
 

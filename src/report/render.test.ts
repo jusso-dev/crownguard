@@ -358,3 +358,32 @@ describe("standalone AI register report", () => {
     expect(text).toContain("3 use cases in the register");
   }, 120_000);
 });
+
+describe("standalone SOC maturity report", () => {
+  it("renders the SOC-CMM results, attribution and notes, with none of the crown-jewel or AI register sections", async () => {
+    const a = emptyAssessment();
+    a.org = { name: "Riverbend Health", abn: "51824753556", sector: "Health", size: "200–999 staff", jurisdiction: "Australia", regulations: ["privacy-act"] };
+    a.branding = { ...a.branding, preparedBy: "Alex Chen, IT Manager", preparedFor: "Executive Leadership Team" };
+    a.mode = "soc";
+    a.soc = {
+      provider: "hybrid",
+      answers: { "SOC-BUS-001": 3, "SOC-PPL-001": 2, "SOC-TEC-001": 2 },
+      notes: { "SOC-BUS-001": "Charter reviewed by board." },
+      outOfScope: ["network-monitoring"],
+    };
+    const text = await pdfText(a, "soc");
+    for (const phrase of [
+      "SOC maturity assessment",
+      "Executive summary",
+      "About this assessment",
+      "SOC-CMM® v2.4 indicative self-assessment",
+      "SOC maturity (indicative)",
+      "partly in house and partly by a provider",
+      "Charter reviewed by board.",
+      "Answers as at:",
+    ])
+      expect(text, phrase).toContain(phrase);
+    for (const absent of ["Risk register", "Remediation roadmap", "Essential Eight", "Crown-jewel register", "Framework alignment", "AI use-case register"])
+      expect(text, `should not contain ${absent}`).not.toContain(absent);
+  }, 120_000);
+});

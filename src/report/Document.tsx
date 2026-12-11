@@ -5,7 +5,7 @@ import { phases, type RoadmapItem } from "../engine/roadmap";
 import type { Evidence } from "../format/schema";
 import { Bullets, ReportShell, Section } from "./layout";
 import { methodParagraphs } from "./method";
-import type { AiRegisterReportModel, Finding, ReportModel } from "./model";
+import type { AiRegisterReportModel, Finding, ReportModel, SocReportModel } from "./model";
 import { pct } from "../engine/percent";
 import { Badge, bandColors, caution, good, line, Meter, muted, severityColors, SourceList, StatTiles, Table, useTheme } from "./primitives";
 import { AiRegisterSection } from "./sections/AiRegister";
@@ -102,6 +102,28 @@ export function AiRegisterDocument({ model }: { model: AiRegisterReportModel }) 
     <ReportShell header={model.header} title="AI use-case register" coverLine={`${r.entries.length} use case${plural(r.entries.length, "", "s")} in the register`}>
       <AboutRegister model={model} />
       <AiRegisterSection register={r} />
+    </ReportShell>
+  );
+}
+
+/**
+ * The standalone SOC maturity executive report: cover, executive summary (with profile when imported from an official
+ * SOC-CMM workbook), full SOC-CMM profile/radar/priorities/NIST CSF alignment, and methodology/attribution.
+ */
+export function SocDocument({ model }: { model: SocReportModel }) {
+  const { soc } = model;
+  const precise = Boolean(soc.workbook);
+  const digits = precise ? 2 : 1;
+  const label = soc.workbook
+    ? `SOC-CMM® v${soc.version} executive assessment report`
+    : `SOC-CMM® v${soc.version} indicative self-assessment`;
+  const scoreLine =
+    soc.result.overall === null ? label : `${label} · ${soc.result.overall.toFixed(digits)} / 5 overall`;
+  return (
+    <ReportShell header={model.header} title="SOC maturity assessment" coverLine={scoreLine}>
+      <SocExecutiveSummary model={model} />
+      <SocSection soc={soc} />
+      <AboutSoc model={model} />
     </ReportShell>
   );
 }
@@ -663,6 +685,110 @@ function AboutRegister({ model }: { model: AiRegisterReportModel }) {
         It is an indicative self-check, not a policy compliance finding and not an assessment by the DTA. The risk
         ratings are copied from the organisation&apos;s own AI impact assessment; crownguard records them and
         doesn&apos;t work them out.
+      </Text>
+      <Text style={s.h2}>Sources</Text>
+      <SourceList sources={model.sources} />
+    </Section>
+  );
+}
+
+function SocExecutiveSummary({ model }: { model: SocReportModel }) {
+  const { s } = useTheme();
+  const { header: h, soc } = model;
+  const wb = soc.workbook;
+  const digits = wb ? 2 : 1;
+  const fmt = (n: number | null) => (n === null ? "–" : n.toFixed(digits));
+  const assessed = soc.result.domains.filter((d) => d.maturity !== null);
+  const sorted = [...assessed].sort((a, b) => (b.maturity ?? 0) - (a.maturity ?? 0));
+  const strongest = sorted[0];
+  const weakest = sorted.at(-1);
+  const topPriorities = soc.result.priorities.slice(0, 3);
+  const profileRows = wb?.profile
+    ? ([
+        ["Assessment date", wb.profile.assessmentDate],
+        ["Assessors", wb.profile.assessors],
+        ["Department(s)", wb.profile.departments],
+        ["Assessment type / style", [wb.profile.assessmentType, wb.profile.assessmentStyle].filter(Boolean).join(" · ") || undefined],
+        ["Sector / org size", [wb.profile.sector, wb.profile.businessSize].filter(Boolean).join(" · ") || undefined],
+        ["SOC model / size", [wb.profile.organisationalModel, wb.profile.socSize].filter(Boolean).join(" · ") || undefined],
+        ["Years operating / region", [wb.profile.yearsOperating ? `${wb.profile.yearsOperating} yr(s)` : undefined, wb.profile.region, wb.profile.geographicOperation].filter(Boolean).join(" · ") || undefined],
+        ["Objective", wb.profile.purpose],
+        ["Scope", wb.profile.scope],
+        ["General notes", wb.profile.notes],
+      ].filter(([, v]) => Boolean(v)) as [string, string][])
+    : [];
+
+  return (
+    <Section
+      id="soc-exec-summary"
+      title="Executive summary"
+      lead={`Security operations maturity and capability snapshot for ${h.org}, prepared from ${wb ? `the imported SOC-CMM® workbook (${wb.fileName})` : "crownguard's SOC-CMM®-aligned self-assessment"}.`}
+    >
+      <StatTiles
+        tiles={[
+          ["Overall maturity", soc.result.overall === null ? "–" : `${fmt(soc.result.overall)} / 5`, `Target ${fmt(soc.result.overallTarget)}`],
+          ["Overall capability", soc.overallCapability === null ? "–" : `${fmt(soc.overallCapability)} / 3`, soc.overallCapabilityTarget !== null ? `Target ${fmt(soc.overallCapabilityTarget)}` : "Technology & services"],
+          ["Domains at target", `${soc.onTarget} of ${soc.assessed}`, "Maturity vs domain target"],
+          ["Priority gaps", String(soc.result.priorities.length), `${soc.result.capabilityGaps.length} capability gap${plural(soc.result.capabilityGaps.length, "", "s")}`],
+        ]}
+      />
+
+      <Text style={s.h2}>Key takeaways</Text>
+      <Bullets
+        items={[
+          soc.result.overall !== null
+            ? `Overall SOC maturity stands at ${fmt(soc.result.overall)} / 5 against an average domain target of ${fmt(soc.result.overallTarget)} (${soc.onTarget} of ${soc.assessed} assessed domains currently meet or exceed target).`
+            : "No in-scope domains have recorded maturity scores yet.",
+          ...(strongest && weakest && strongest.id !== weakest.id
+            ? [`Strongest domain: ${strongest.name} (${fmt(strongest.maturity)} / 5). Lowest-scoring domain: ${weakest.name} (${fmt(weakest.maturity)} / 5, target ${fmt(weakest.target.maturity)}).`]
+            : []),
+          ...(soc.overallCapability !== null
+            ? [`Technology and services capability averages ${fmt(soc.overallCapability)} / 3${soc.overallCapabilityTarget !== null ? ` against a target of ${fmt(soc.overallCapabilityTarget)}` : ""}.`]
+            : []),
+          ...(topPriorities.length > 0
+            ? [`Immediate focus areas (largest maturity gaps): ${andList(topPriorities.map((p) => `${p.aspect.name} (${fmt(p.score)} vs ${fmt(p.target)})`))}.`]
+            : ["Every assessed in-scope aspect currently meets or exceeds its domain maturity target."]),
+        ]}
+      />
+
+      {profileRows.length > 0 && (
+        <>
+          <Text style={s.h2} minPresenceAhead={80}>Assessment and SOC profile</Text>
+          <Table
+            rows={profileRows}
+            columns={[
+              { header: "Field", width: "28%", render: ([k]) => <Text style={{ fontWeight: 600 }}>{k}</Text> },
+              { header: "Recorded detail", width: "72%", render: ([, v]) => v },
+            ]}
+          />
+        </>
+      )}
+    </Section>
+  );
+}
+
+function AboutSoc({ model }: { model: SocReportModel }) {
+  const { s } = useTheme();
+  const { header: h, soc } = model;
+  const wb = soc.workbook;
+  return (
+    <Section id="about-soc" title="About this assessment">
+      <Text style={s.p}>
+        {wb
+          ? `This executive report summarises the SOC-CMM®${wb.version ? ` v${wb.version}` : ""} assessment for ${h.org}, imported directly from ${wb.fileName} across ${soc.result.domains.length} domains and ${soc.aspects} aspects. Scores reflect the calculations recorded in the source workbook and are not an independent third-party audit or certification.`
+          : `This is an indicative self-assessment of security operations maturity for ${h.org}, structured on the five domains and ${soc.aspects} aspects of the SOC-CMM® v${soc.version} model. It was prepared with crownguard from answers recorded by the organisation itself. It is not a formal SOC-CMM assessment, an audit or a certification.`}
+      </Text>
+      <Text style={s.h2}>A point-in-time snapshot</Text>
+      <Text style={s.p}>
+        It reflects the {wb ? "workbook imported" : "answers recorded"} as at {stampText(h.answersAsAt)} and was generated on{" "}
+        {stampText(h.generatedAt)}. Operations, tooling, staffing and managed service contracts all change, so revisit
+        these ratings periodically and after major operational changes.
+      </Text>
+      <Text style={s.h2}>How scoring works</Text>
+      <Text style={s.p}>
+        Each in-scope aspect is rated 0 to 5 for maturity (0 Non-existent to 5 Optimising) and, for technology and
+        services, 0 to 3 for capability (0 Incomplete to 3 Defined). Aspects marked out of scope are excluded from
+        domain averages.
       </Text>
       <Text style={s.h2}>Sources</Text>
       <SourceList sources={model.sources} />

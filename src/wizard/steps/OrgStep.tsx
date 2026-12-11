@@ -3,6 +3,7 @@ import { abnDigits, formatAbn, isValidAbn } from "../../engine/abn";
 import { regulations, type Regulation } from "../../format/vocab";
 import { LogoField } from "../LogoField";
 import { requestOpenFile } from "../files";
+import { modeOf } from "../flow";
 import { useStore } from "../store";
 import { Button, CheckboxPill, Field, FieldGroup, inputClass, StepHeader } from "../ui";
 import { THIS } from "../where";
@@ -32,12 +33,27 @@ export function OrgStep() {
   const toggle = (r: Regulation, on: boolean) =>
     setOrg({ regulations: on ? [...org.regulations, r] : org.regulations.filter((x) => x !== r) });
 
+  const mode = modeOf(assessment);
   return (
     <>
       <StepHeader title="Your organisation">
-        Crown jewels are the systems and information whose loss, exposure or corruption would seriously hurt your
-        organisation. This assessment helps you name them, check how well your Microsoft, Google or AWS environment protects
-        them, and produce a report you can take to leadership. Nothing you enter leaves {THIS}.
+        {mode === "soc" ? (
+          <>
+            Name the organisation for the report cover and optionally add its ABN or logo. Next you&apos;ll rate your
+            security operations across the five domains of the SOC-CMM® v2.4 model. Nothing you enter leaves {THIS}.
+          </>
+        ) : mode === "ai-register" ? (
+          <>
+            Name the organisation for the register cover and optionally add its ABN or logo. Next you&apos;ll record your
+            AI use cases against the DTA&apos;s Standard for accountability. Nothing you enter leaves {THIS}.
+          </>
+        ) : (
+          <>
+            Crown jewels are the systems and information whose loss, exposure or corruption would seriously hurt your
+            organisation. This assessment helps you name them, check how well your Microsoft, Google or AWS environment protects
+            them, and produce a report you can take to leadership. Nothing you enter leaves {THIS}.
+          </>
+        )}
       </StepHeader>
       <div className="mb-8 flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 rounded-[var(--radius-control)] border border-rule bg-surface px-4 py-3 text-sm">
         <span className="text-ink-2">

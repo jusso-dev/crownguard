@@ -12,29 +12,43 @@ const providerLine: Record<SocProvider, string> = {
   none: "The organisation reported that it doesn't have a SOC.",
 };
 
-const one = (n: number | null) => (n === null ? "–" : n.toFixed(1));
+const fmtScore = (n: number | null, precise: boolean) => (n === null ? "–" : n.toFixed(precise ? 2 : 1));
+const round2 = (n: number) => Math.round(n * 100) / 100;
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-/** Optional SOC maturity results, reported apart from crown-jewel risk, with the CC BY-SA attribution. */
+/** SOC maturity results (self-assessed or imported from an official SOC-CMM workbook), with CC BY-SA attribution. */
 export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
   const { theme, s } = useTheme();
-  const { model, result, notes } = soc;
+  const { model, result, notes, workbook } = soc;
+  const precise = Boolean(workbook);
+  const one = (n: number | null) => fmtScore(n, precise);
+  const round = precise ? round2 : round1;
   const maturityName = (n: number) => levelFor(model.scales.maturity, n).name;
   return (
     <Section
       id="soc"
-      title="SOC maturity (indicative)"
-      lead={`An indicative self-assessment of the organisation's security operations, rated 0–5 for each of the ${soc.aspects} aspects in the ${model.domains.length} domains of the SOC-CMM® v${soc.version} model, with a 0–3 capability rating for technology and services. It is separate from the crown-jewel risk ratings and doesn't change them.`}
+      title={workbook ? "SOC-CMM maturity and capability profile" : "SOC maturity (indicative)"}
+      lead={
+        workbook
+          ? `Results imported from ${workbook.fileName}${workbook.version ? ` (SOC-CMM® v${workbook.version})` : ""}, covering ${soc.aspects} aspects across ${result.domains.length} domains (maturity 0–5, with capability 0–3 for technology and services).`
+          : `An indicative self-assessment of the organisation's security operations, rated 0–5 for each of the ${soc.aspects} aspects in the ${model.domains.length} domains of the SOC-CMM® v${soc.version} model, with a 0–3 capability rating for technology and services. It is separate from the crown-jewel risk ratings and doesn't change them.`
+      }
     >
       {soc.provider && <Text style={s.p}>{providerLine[soc.provider]}</Text>}
       <View style={{ flexDirection: "row", gap: 16, alignItems: "center", marginTop: 4 }}>
-        <SocRadar result={result} color={theme.heading} accent={theme.accent} />
+        <SocRadar result={result} color={theme.heading} accent={theme.accent} precise={precise} />
         <StatTiles
           column
           tiles={[
-            ["Indicative overall", result.overall === null ? "–" : `${one(result.overall)} / 5`, `Mean of the domains; target ${one(result.overallTarget)}`],
+            [workbook ? "Overall maturity" : "Indicative overall", result.overall === null ? "–" : `${one(result.overall)} / 5`, `Mean of the domains; target ${one(result.overallTarget)}`],
             ["Domains at or above target", `${soc.onTarget} of ${soc.assessed}`, soc.assessed < result.domains.length ? `${result.domains.length - soc.assessed} left out of scoring` : "maturity, against each domain's target"],
-            ["Questions answered", `${result.answered} of ${result.total}`, result.unknown ? `${result.unknown} unknown, scored 0` : "none unknown"],
+            workbook
+              ? [
+                  "Overall capability",
+                  soc.overallCapability === null ? "–" : `${one(soc.overallCapability)} / 3`,
+                  soc.overallCapabilityTarget !== null ? `Technology & services; target ${one(soc.overallCapabilityTarget)}` : "Technology & services",
+                ]
+              : ["Questions answered", `${result.answered} of ${result.total}`, result.unknown ? `${result.unknown} unknown, scored 0` : "none unknown"],
           ]}
         />
       </View>
@@ -48,7 +62,7 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
           { header: "Level", width: "19%", render: (d) => (d.maturity === null ? "–" : maturityName(d.maturity)) },
           { header: "Target", width: "9%", render: (d) => one(d.target.maturity) },
           // From the rounded figures beside it, so the row adds up.
-          { header: "Gap", width: "8%", render: (d) => (d.maturity === null ? "–" : one(Math.max(0, round1(d.target.maturity) - round1(d.maturity)))) },
+          { header: "Gap", width: "8%", render: (d) => (d.maturity === null ? "–" : one(Math.max(0, round(d.target.maturity) - round(d.maturity)))) },
           { header: "Capability", width: "22%", render: (d) => (d.target.capability === undefined ? "–" : d.capability === null ? "Not assessed" : `${one(d.capability)} / 3 (target ${one(d.target.capability)})`) },
           { header: "Aspects", width: "13%", render: (d) => `${d.aspects.filter((a) => a.inScope).length} of ${d.aspects.length} scored` },
         ]}
@@ -103,7 +117,7 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
                 </View>
               </View>
               {/* Notes can be long, so they sit outside the unbreakable block and may run across a page break. */}
-              <Note text={notes[p.question.id]} indent />
+              <Note text={p.question ? notes[p.question.id] : undefined} indent />
             </View>
           ))}
           {result.priorities.length > SOC_PRIORITIES_SHOWN && <Text style={s.small}>+ {result.priorities.length - SOC_PRIORITIES_SHOWN} more aspects below target, shown in the aspect profile.</Text>}
@@ -119,9 +133,52 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
                 <Text style={{ color: muted }}> ({p.domain}) · capability {one(p.score)} of 3, target {one(p.target)}. </Text>
                 {p.next && `Next: ${p.next.description}`}
               </Text>
-              <Note text={notes[p.question.id]} />
+              <Note text={p.question ? notes[p.question.id] : undefined} />
             </View>
           ))}
+        </>
+      )}
+
+      {workbook?.nistCsf && workbook.nistCsf.functions.length > 0 && (
+        <>
+          <Text style={s.h2} minPresenceAhead={80}>{workbook.nistCsf.version} alignment</Text>
+          <Text style={{ ...s.small, marginBottom: 6 }}>
+            Mapped maturity (0–5) and capability (0–3) scores calculated by the imported SOC-CMM workbook.
+          </Text>
+          <Table
+            repeatHeader
+            rows={workbook.nistCsf.functions.flatMap((fn) => [
+              { kind: "fn" as const, fn: fn.name, category: `${fn.name} (overall)`, maturity: fn.maturity, capability: fn.capability },
+              ...fn.categories.map((cat) => ({ kind: "cat" as const, fn: fn.name, category: cat.name, maturity: cat.maturity, capability: cat.capability })),
+            ])}
+            columns={[
+              {
+                header: "Function / Category",
+                width: "66%",
+                render: (row) => (
+                  <Text style={row.kind === "fn" ? { fontWeight: 600, color: theme.heading } : { paddingLeft: 8 }}>{row.category}</Text>
+                ),
+              },
+              { header: "Maturity", width: "17%", render: (row) => (row.maturity === null ? "N/A" : `${one(row.maturity)} / 5`) },
+              { header: "Capability", width: "17%", render: (row) => (row.capability === null ? "N/A" : `${one(row.capability)} / 3`) },
+            ]}
+          />
+        </>
+      )}
+
+      {soc.workbookComments.length > 0 && (
+        <>
+          <Text style={{ ...s.h3, color: theme.heading, marginTop: 8 }} minPresenceAhead={40}>Workbook observations and comments</Text>
+          {soc.workbookComments.slice(0, 40).map((c, idx) => (
+            <Text key={`${c.aspect}-${c.ref}-${idx}`} style={{ fontSize: 8.5, marginBottom: 3, lineHeight: 1.35 }}>
+              <Text style={{ fontWeight: 600 }}>{c.aspect}</Text>
+              <Text style={{ color: muted }}> ({c.domain}, {c.ref}): </Text>
+              {c.text}
+            </Text>
+          ))}
+          {soc.workbookComments.length > 40 && (
+            <Text style={s.small}>+ {soc.workbookComments.length - 40} more comments in the imported workbook.</Text>
+          )}
         </>
       )}
 
@@ -162,7 +219,7 @@ function Note({ text, indent }: { text: string | undefined; indent?: boolean }) 
 }
 
 /** Five-axis radar of domain maturity (0-5) against target. Capability is left off: it uses a different scale. */
-function SocRadar({ result, color, accent }: { result: SocResult; color: string; accent: string }) {
+function SocRadar({ result, color, accent, precise = false }: { result: SocResult; color: string; accent: string; precise?: boolean }) {
   const size = 210;
   const c = { x: size / 2, y: 104 };
   const R = 64;
@@ -201,7 +258,7 @@ function SocRadar({ result, color, accent }: { result: SocResult; color: string;
         return (
           <View key={d.id} style={{ position: "absolute", left: p.x - 40, top: p.y - 9, width: 80 }}>
             <Text style={{ fontSize: 7.5, fontWeight: 600, textAlign: "center" }}>{d.name}</Text>
-            <Text style={{ fontSize: 7, color: muted, textAlign: "center" }}>{d.maturity === null ? "not assessed" : d.maturity.toFixed(1)}</Text>
+            <Text style={{ fontSize: 7, color: muted, textAlign: "center" }}>{d.maturity === null ? "not assessed" : d.maturity.toFixed(precise ? 2 : 1)}</Text>
           </View>
         );
       })}

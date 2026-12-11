@@ -124,8 +124,18 @@ test("the register's dates and DTA share clock survive entry edits and a save an
   await expect(share).toContainText("counted from the register's creation");
   await expect(share).toContainText("overdue");
 
-  await dates.getByLabel("Last shared with the DTA").fill("2026-06-01");
-  await expect(share).toContainText("Next share with the DTA due 1 December 2026");
+  // Pick the 1st of the current UTC month so "6 months later" stays in the future regardless of when CI runs.
+  const now = new Date();
+  const sharedIso = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
+  const dueText = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 6, 1)).toLocaleDateString("en-AU", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+  await dates.getByLabel("Last shared with the DTA").fill(sharedIso);
+  await expect(share).toContainText(`Next share with the DTA due ${dueText}`);
   await expect(share).toContainText("counted from the last share");
   await expect(share).not.toContainText("overdue");
 
@@ -139,7 +149,7 @@ test("the register's dates and DTA share clock survive entry edits and a save an
   await question.getByRole("radio", { name: "N/A", exact: true }).click();
   await question.getByLabel(/Why doesn't this apply/).fill("Covered by the service owner.");
   await expect(dates.getByLabel("Register created")).toHaveValue("2025-12-01");
-  await expect(share).toContainText("Next share with the DTA due 1 December 2026");
+  await expect(share).toContainText(`Next share with the DTA due ${dueText}`);
 
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save file" }).click();
@@ -151,7 +161,7 @@ test("the register's dates and DTA share clock survive entry edits and a save an
 
   const reopened = page.getByTestId("ai-register-dates");
   await expect(reopened.getByLabel("Register created")).toHaveValue("2025-12-01");
-  await expect(reopened.getByLabel("Last shared with the DTA")).toHaveValue("2026-06-01");
+  await expect(reopened.getByLabel("Last shared with the DTA")).toHaveValue(sharedIso);
   await expect(reopened.getByLabel("Worked-out dates confirmed by")).toHaveValue("the accountable official");
   await expect(reopened.getByLabel("and confirmed on")).toHaveValue("2026-09-15");
   await expect(page.locator("[data-ai-entry]").getByLabel("Use case name")).toHaveValue("Agency Copilot");

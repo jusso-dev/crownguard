@@ -1,14 +1,97 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { catalogue } from "../../content/catalogue";
 import type { SocQuestion } from "../../content/schema";
 import { isRating, levelFor, socMaturity } from "../../engine/soc";
 import { socProviders, socScaleTop, type SocAnswer, type SocProvider } from "../../format/vocab";
 import { NOTE_MAX } from "../../format/schema";
 import { useStore } from "../store";
+import { modeOf } from "../flow";
 import { Button, Card, FieldGroup, Progress, StepHeader, focusHeading, inputClass, radioKeys, radioTab } from "../ui";
 
-const fmt = (n: number | null) => (n === null ? "–" : n.toFixed(1));
+const fmt = (n: number | null, precise = false) => (n === null ? "–" : n.toFixed(precise ? 2 : 1));
 const halves = (from: number, to: number) => Array.from({ length: (to - from) * 2 + 1 }, (_, i) => from + i / 2);
+
+/** Import an official SOC-CMM Excel workbook (.xlsx) straight into the SOC maturity step. */
+function SocWorkbookImportCard({ compact = false }: { compact?: boolean }) {
+  const importSocWorkbook = useStore((s) => s.importSocWorkbook);
+  const input = useRef<HTMLInputElement>(null);
+  const generation = useRef(0);
+  useEffect(() => () => { generation.current++; }, []);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [status, setStatus] = useState<string>();
+
+  async function onFile(file: File) {
+    const request = ++generation.current;
+    const started = useStore.getState().assessment;
+    setBusy(true);
+    setError(undefined);
+    setStatus(undefined);
+    try {
+      const { assertXlsxBytes, importSocCmmWorkbook } = await import("../../imports/socCmm");
+      assertXlsxBytes(file.size);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (request !== generation.current) return;
+      const res = await importSocCmmWorkbook(bytes, file.name, catalogue.soc);
+      if (request !== generation.current) return;
+      if (started !== useStore.getState().assessment) {
+        setError("Couldn't import SOC-CMM workbook: the assessment changed while reading. Choose the workbook again.");
+        return;
+      }
+      importSocWorkbook(res);
+      setStatus(
+        `Imported ${res.inScopeCount} in-scope aspects from ${file.name}${res.workbook.version ? ` (SOC-CMM v${res.workbook.version})` : ""}${
+          res.allZero ? ". Note: all scores read as 0 — if this workbook was edited outside Excel, open and save it in Excel first so calculated values are stored." : "."
+        }`,
+      );
+    } catch (e) {
+      if (request !== generation.current) return;
+      setError(`Couldn't import SOC-CMM workbook: ${e instanceof Error ? e.message : String(e)}.`);
+    } finally {
+      if (request === generation.current) setBusy(false);
+    }
+  }
+
+  return (
+    <section className={compact ? "mb-6 rounded-[var(--radius-card)] border border-rule bg-surface" : "mt-4 rounded-[var(--radius-card)] border border-rule bg-surface"} aria-label="Import official SOC-CMM workbook">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-5">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-ink">Already completed the official SOC-CMM Excel workbook?</p>
+          <p className="mt-0.5 text-xs text-muted">
+            Import your <span className="font-mono">.xlsx</span> file (SOC-CMM v2.3 or v2.4, Basic or Advanced) to keep
+            its exact maturity, capability, target, NIST CSF and comment values for an executive PDF and Word (.docx)
+            report. Everything stays in your browser.
+          </p>
+        </div>
+        <Button variant="secondary" loading={busy} onClick={() => input.current?.click()}>
+          Import SOC-CMM (.xlsx)
+        </Button>
+        <input
+          ref={input}
+          type="file"
+          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          className="hidden"
+          data-testid="soc-xlsx-input"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void onFile(f);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      {error && (
+        <p role="alert" className="border-t border-rule px-4 py-2.5 text-sm text-danger sm:px-5">
+          {error}
+        </p>
+      )}
+      {status && (
+        <p role="status" className="border-t border-rule bg-ok-soft px-4 py-2.5 text-sm text-ok sm:px-5">
+          {status}
+        </p>
+      )}
+    </section>
+  );
+}
 
 export function SocStep() {
   const assessment = useStore((s) => s.assessment);
@@ -17,17 +100,28 @@ export function SocStep() {
   const setActive = useStore((s) => s.setSocSection);
   const heading = useRef<HTMLHeadingElement>(null);
   const module = catalogue.soc;
+  const standalone = modeOf(assessment) === "soc";
 
   if (!module) return <StepHeader title="How mature are your security operations?">This build of crownguard doesn't include the SOC maturity questions.</StepHeader>;
   const { model, questions } = module;
   const aspects = model.domains.reduce((n, d) => n + d.aspects.length, 0);
 
   const intro = (
-    <StepHeader title="How mature are your security operations?" step="Optional">
-      If you have a security operations centre (SOC), in house or through a managed provider, rate how mature it is across
-      the five domains of the SOC-CMM® v2.4 model: business, people, process, technology and services. This is a short,
-      indicative self-assessment aligned to that model, not a SOC-CMM assessment. The results get their own section in the
-      report and don&apos;t change your crown-jewel risk ratings.
+    <StepHeader title="How mature are your security operations?" {...(standalone ? {} : { step: "Optional" })}>
+      {standalone ? (
+        <>
+          Rate how mature your security operations centre (SOC) is — in house or through a managed provider — across the
+          five domains of the SOC-CMM® v2.4 model: business, people, process, technology and services. This is a short,
+          indicative self-assessment aligned to that model, not a formal SOC-CMM assessment.
+        </>
+      ) : (
+        <>
+          If you have a security operations centre (SOC), in house or through a managed provider, rate how mature it is across
+          the five domains of the SOC-CMM® v2.4 model: business, people, process, technology and services. This is a short,
+          indicative self-assessment aligned to that model, not a SOC-CMM assessment. The results get their own section in the
+          report and don&apos;t change your crown-jewel risk ratings.
+        </>
+      )}
     </StepHeader>
   );
 
@@ -38,8 +132,8 @@ export function SocStep() {
         <Card>
           <p className="max-w-[68ch] text-sm leading-relaxed text-ink-2">
             {questions.length} questions on {aspects} aspects in {model.domains.length} domains, about 30 to 45 minutes. Each
-            question describes what each level looks like, so you choose the description that best matches today. Skip this step
-            if you don&apos;t have a SOC or a managed detection and response service.
+            question describes what each level looks like, so you choose the description that best matches today.
+            {standalone ? "" : " Skip this step if you don't have a SOC or a managed detection and response service."}
           </p>
           <Button
             className="mt-4"
@@ -49,15 +143,103 @@ export function SocStep() {
               requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-soc-provider] [role="radio"][tabindex="0"]')?.focus());
             }}
           >
-            Include SOC maturity in this report
+            {standalone ? "Start SOC maturity assessment" : "Include SOC maturity in this report"}
           </Button>
         </Card>
+        <SocWorkbookImportCard />
         <Attribution />
       </>
     );
 
   const soc = assessment.soc;
   const result = socMaturity(model, questions, soc);
+
+  // When an official SOC-CMM workbook was imported, present its exact imported scores cleanly instead of the 37 manual questions.
+  if (soc.workbook) {
+    const wb = soc.workbook;
+    const commentTotal = wb.domains.reduce((n, d) => n + d.aspects.reduce((m, a) => m + (a.comments?.length ?? 0), 0), 0);
+    return (
+      <>
+        {intro}
+        <SocWorkbookImportCard compact />
+        <Card data-testid="soc-workbook-summary">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="mono-label text-accent">Imported SOC-CMM workbook</p>
+              <h2 className="mt-1 text-lg font-semibold text-ink">{wb.fileName}</h2>
+              <p className="mt-1 text-sm text-ink-2">
+                {wb.version ? `SOC-CMM® v${wb.version} · ` : ""}
+                Overall maturity <strong className="font-medium text-ink">{fmt(result.overall, true)} / 5</strong> (target{" "}
+                {fmt(result.overallTarget, true)}) · {result.domains.length} domains
+                {wb.nistCsf ? ` · ${wb.nistCsf.version} alignment included` : ""}
+                {commentTotal > 0 ? ` · ${commentTotal} assessor comment${commentTotal === 1 ? "" : "s"}` : ""}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  if (confirm("Switch from the imported workbook to crownguard's 37-question self-assessment? Rounded scores will stay pre-filled so you can edit them.")) {
+                    useStore.getState().clearSocWorkbook();
+                  }
+                }}
+              >
+                Switch to manual editing
+              </Button>
+              {!standalone && (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    if (confirm("Remove the imported SOC-CMM workbook from this assessment?")) setSocIncluded(false);
+                  }}
+                >
+                  Remove SOC maturity
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="mono-label text-left text-muted [&_th]:whitespace-nowrap [&_th]:pb-2.5 [&_th]:pr-4 [&_th]:font-medium">
+                <tr>
+                  <th>Domain</th>
+                  <th>Maturity</th>
+                  <th>Target</th>
+                  <th>Capability</th>
+                  <th>In scope</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-rule tabular-nums [&_td]:py-2.5 [&_td]:pr-4">
+                {result.domains.map((d) => (
+                  <tr key={d.id}>
+                    <td className="font-medium text-ink">{d.name}</td>
+                    <td>{d.maturity === null ? "Not assessed" : `${fmt(d.maturity, true)} / 5`}</td>
+                    <td>{fmt(d.target.maturity, true)}</td>
+                    <td>
+                      {d.target.capability === undefined
+                        ? "–"
+                        : d.capability === null
+                          ? "Not assessed"
+                          : `${fmt(d.capability, true)} / 3 (target ${fmt(d.target.capability, true)})`}
+                    </td>
+                    <td>
+                      {d.aspects.filter((a) => a.inScope).length} of {d.aspects.length}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+        <div className="mt-4">
+          <Provider value={soc.provider} />
+        </div>
+        <Attribution />
+      </>
+    );
+  }
+
   const domain = model.domains.find((d) => d.id === active) ?? model.domains[0];
   const index = model.domains.indexOf(domain);
   const domainResult = result.domains[index];
@@ -65,6 +247,7 @@ export function SocStep() {
   return (
     <>
       {intro}
+      <SocWorkbookImportCard compact />
       <Provider value={soc.provider} />
       <Targets />
 
@@ -155,14 +338,16 @@ export function SocStep() {
               Next domain: {model.domains[index + 1].name} →
             </Button>
           )}
-          <Button
-            variant="ghost"
-            onClick={() => {
-              if (confirm("Remove the SOC maturity answers from this assessment?")) setSocIncluded(false);
-            }}
-          >
-            Remove SOC maturity
-          </Button>
+          {!standalone && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                if (confirm("Remove the SOC maturity answers from this assessment?")) setSocIncluded(false);
+              }}
+            >
+              Remove SOC maturity
+            </Button>
+          )}
         </div>
       </section>
       <Attribution />

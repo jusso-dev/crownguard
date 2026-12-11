@@ -30,7 +30,7 @@ async function probe(filePath: string, code: string, forbidden?: string, otherRu
 const layers = ["format", "lib", "theme", "content", "engine", "imports", "platform", "report", "wizard", "cli"];
 const permitted = [
   "1000000000", "0100000000", "0010000000", "1001000000", "1001100000",
-  "1001110000", "1000001000", "1011100100", "1111111110", "1101110101",
+  "1101110000", "1000001000", "1111100100", "1111111110", "1101110101",
 ];
 describe("source dependency policy through repository ESLint config", () => {
   for (const suffix of ["ts", "test.ts"]) {

@@ -27,7 +27,7 @@ import type { SocProvider, Answer } from "../format/vocab";
 import { idcfRows, jewelDsl, systemCell, type IdcfCell, type IdcfRow, type JewelDsl } from "../engine/idcf";
 import { ismBaselineReport, type IsmBaselineSummary } from "../engine/ism";
 import { essentials as essentialsResult, transitionGaps, type DomainResult, type EssentialsResult, type TransitionGap } from "../engine/essentials";
-import type { Assessment, Evidence, ImportRecord } from "../format/schema";
+import type { Assessment, Evidence, ImportRecord, SocWorkbookImport } from "../format/schema";
 import { readableOn, textOn, tint } from "../theme/color";
 
 export interface ReportTheme {
@@ -82,6 +82,36 @@ export type AiRegisterSlice = AiRegisterSummary & {
   dateConfirmation?: { by: string; on?: string };
 };
 
+/** The SOC maturity report slice, shared by the full report and the standalone SOC PDF. */
+export interface SocSlice {
+  model: SocModel;
+  questions: SocQuestion[];
+  result: SocResult;
+  provider?: SocProvider;
+  /** The SOC-CMM model version the structure follows, e.g. "2.4". */
+  version: string;
+  aspects: number;
+  /** Domains with an aspect in scope, and how many of those reach their maturity target. */
+  assessed: number;
+  onTarget: number;
+  /** Questions unanswered or answered Unknown, all scored 0. */
+  unsure: number;
+  /** Each question's note, trimmed, when it has one. */
+  notes: Record<string, string>;
+  /** Notes not already shown beside a printed priority or capability gap, in question order. */
+  otherNotes: { id: string; aspect: string; kind: SocQuestion["kind"]; note: string }[];
+  /** Official SOC-CMM workbook metadata, exact NIST CSF scores and comments, when imported from `.xlsx`. */
+  workbook?: SocWorkbookImport;
+  /** Mean capability across assessed capability domains (Technology & Services), 0-3. */
+  overallCapability: number | null;
+  overallCapabilityTarget: number | null;
+  /** Per-aspect comments extracted from an imported SOC-CMM workbook. */
+  workbookComments: { domain: string; aspect: string; ref: string; text: string }[];
+  /** The SOC-CMM page the structure comes from, and the licence deed, for attribution links. */
+  source?: Source;
+  licence?: Source;
+}
+
 /** The SOC priorities printed in full. Notes on the rest are listed with the other assessor notes. */
 export const SOC_PRIORITIES_SHOWN = 8;
 
@@ -130,27 +160,7 @@ export interface ReportModel {
     unclassified: boolean;
   };
   /** The optional SOC maturity self-assessment, when included and the module's content is present. */
-  soc?: {
-    model: SocModel;
-    questions: SocQuestion[];
-    result: SocResult;
-    provider?: SocProvider;
-    /** The SOC-CMM model version the structure follows, e.g. "2.4". */
-    version: string;
-    aspects: number;
-    /** Domains with an aspect in scope, and how many of those reach their maturity target. */
-    assessed: number;
-    onTarget: number;
-    /** Questions unanswered or answered Unknown, all scored 0. */
-    unsure: number;
-    /** Each question's note, trimmed, when it has one. */
-    notes: Record<string, string>;
-    /** Notes not already shown beside a printed priority or capability gap, in question order. */
-    otherNotes: { id: string; aspect: string; kind: SocQuestion["kind"]; note: string }[];
-    /** The SOC-CMM page the structure comes from, and the licence deed, for attribution links. */
-    source?: Source;
-    licence?: Source;
-  };
+  soc?: SocSlice;
   /** The optional AI use-case register, when included and the module's content is present. */
   aiRegister?: AiRegisterSlice;
   risks: (JewelRisk & { assetTypeName: string })[];
@@ -193,6 +203,16 @@ export interface AiRegisterReportModel {
   sources: Source[];
 }
 
+/**
+ * The standalone SOC maturity report: the SOC-CMM self-assessment and its sources, with none of the crown-jewel
+ * scoring — `buildSocReport` never calls the crown-jewel engine.
+ */
+export interface SocReportModel {
+  header: DocumentHeader;
+  soc: SocSlice;
+  sources: Source[];
+}
+
 const headerOf = (a: Assessment, generatedAt: Date): DocumentHeader => ({
   org: a.org.name,
   abn: a.org.abn && isValidAbn(a.org.abn) ? formatAbn(a.org.abn) : undefined,
@@ -213,6 +233,56 @@ const sourcesOf = (catalogue: Catalogue, ids: Iterable<string>): Source[] =>
     .map((id) => catalogue.sources.get(id))
     .filter((s): s is Source => !!s)
     .sort((a, b) => a.publisher.localeCompare(b.publisher) || a.title.localeCompare(b.title));
+
+function socSliceOf(catalogue: Catalogue, model: SocModel, socQuestions: SocQuestion[], input: NonNullable<Assessment["soc"]>): SocSlice {
+  const result = socMaturity(model, socQuestions, input);
+  const notes = Object.fromEntries(
+    Object.entries(input.notes ?? {})
+      .map(([id, note]) => [id, note.trim()] as const)
+      .filter(([, note]) => note),
+  );
+  const shown = new Set(
+    [...result.priorities.slice(0, SOC_PRIORITIES_SHOWN), ...result.capabilityGaps]
+      .map((p) => p.question?.id)
+      .filter((id): id is string => !!id),
+  );
+  const aspects = result.domains.flatMap((d) => d.aspects);
+  const assessed = result.domains.filter((d) => d.maturity !== null);
+  const capDomains = result.domains.filter((d) => d.capability !== null);
+  const capTargets = result.domains.map((d) => d.target.capability).filter((v): v is number => v !== undefined);
+  const mean2 = (ns: number[]) => (ns.length ? Math.round((ns.reduce((a, b) => a + b, 0) / ns.length + Number.EPSILON) * 100) / 100 : null);
+  const workbook = input.workbook;
+  const workbookComments =
+    workbook?.domains.flatMap((d) =>
+      d.aspects.flatMap((a) =>
+        (a.comments ?? []).map((c) => ({ domain: d.name, aspect: a.name, ref: c.ref, text: c.text })),
+      ),
+    ) ?? [];
+  const versionMatch = workbook?.version?.match(/\d+\.\d+(?:\.\d+)?/);
+  return {
+    model,
+    questions: socQuestions,
+    result,
+    provider: input.provider,
+    version: versionMatch?.[0] ?? model.basisVersion.split(".").slice(0, 2).join("."),
+    aspects: aspects.length,
+    assessed: assessed.length,
+    onTarget: assessed.filter((d) => d.maturity! >= d.target.maturity).length,
+    unsure: result.total - result.answered + result.unknown,
+    notes,
+    otherNotes: workbook
+      ? []
+      : socQuestions
+          .filter((q) => notes[q.id] && !shown.has(q.id))
+          .map((q) => ({ id: q.id, aspect: aspects.find((a) => a.id === q.aspect)?.name ?? q.aspect, kind: q.kind, note: notes[q.id] })),
+    workbook,
+    overallCapability: mean2(capDomains.map((d) => d.capability!)),
+    overallCapabilityTarget: mean2(capTargets),
+    workbookComments,
+    source: catalogue.sources.get(model.source),
+    licence: catalogue.sources.get(model.licenceSource),
+  };
+}
 
 function aiRegisterOf(catalogue: Catalogue, assessment: Assessment, model: AiRegisterModel, risks: JewelRisk[], generatedAt: Date): AiRegisterSlice {
   const confirmed = assessment.aiRegister?.dateConfirmation;
@@ -289,34 +359,8 @@ export function buildReport(catalogue: Catalogue, assessment: Assessment, genera
   const soc = socModule
     ? (() => {
         const { model, questions: socQuestions } = socModule;
-        const input = assessment.soc!;
         for (const id of [model.source, model.licenceSource, ...model.sources]) sourceIds.add(id);
-        const result = socMaturity(model, socQuestions, input);
-        const notes = Object.fromEntries(
-          Object.entries(input.notes ?? {})
-            .map(([id, note]) => [id, note.trim()] as const)
-            .filter(([, note]) => note),
-        );
-        const shown = new Set([...result.priorities.slice(0, SOC_PRIORITIES_SHOWN), ...result.capabilityGaps].map((p) => p.question.id));
-        const aspects = model.domains.flatMap((d) => d.aspects);
-        const assessed = result.domains.filter((d) => d.maturity !== null);
-        return {
-          model,
-          questions: socQuestions,
-          result,
-          provider: input.provider,
-          version: model.basisVersion.split(".").slice(0, 2).join("."),
-          aspects: aspects.length,
-          assessed: assessed.length,
-          onTarget: assessed.filter((d) => d.maturity! >= d.target.maturity).length,
-          unsure: result.total - result.answered + result.unknown,
-          notes,
-          otherNotes: socQuestions
-            .filter((q) => notes[q.id] && !shown.has(q.id))
-            .map((q) => ({ id: q.id, aspect: aspects.find((a) => a.id === q.aspect)?.name ?? q.aspect, kind: q.kind, note: notes[q.id] })),
-          source: catalogue.sources.get(model.source),
-          licence: catalogue.sources.get(model.licenceSource),
-        };
+        return socSliceOf(catalogue, model, socQuestions, assessment.soc!);
       })()
     : undefined;
 
@@ -486,5 +530,21 @@ export function buildAiRegisterReport(catalogue: Catalogue, assessment: Assessme
     header: headerOf(assessment, generatedAt),
     aiRegister: aiRegisterOf(catalogue, assessment, aiModule.model, [], generatedAt),
     sources: sourcesOf(catalogue, aiRegisterSources(aiModule)),
+  };
+}
+
+/**
+ * The model behind the standalone `SocDocument`: the SOC-CMM self-assessment and its sources, without touching
+ * platforms or crown jewels.
+ */
+export function buildSocReport(catalogue: Catalogue, assessment: Assessment, generatedAt = new Date()): SocReportModel {
+  const socModule = catalogue.soc;
+  if (!socModule) throw new Error("this build of crownguard doesn't include the SOC maturity content");
+  const { model, questions } = socModule;
+  const input = assessment.soc ?? { answers: {}, outOfScope: [] };
+  return {
+    header: headerOf(assessment, generatedAt),
+    soc: socSliceOf(catalogue, model, questions, input),
+    sources: sourcesOf(catalogue, [model.source, model.licenceSource, ...model.sources]),
   };
 }
