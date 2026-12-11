@@ -831,7 +831,8 @@ export function App() {
     const seq = ++openSeq.current;
     setNotice(undefined);
     try {
-      const { importSocCmmWorkbook } = await import("./imports/socCmm");
+      const { assertXlsxBytes, importSocCmmWorkbook } = await import("./imports/socCmm");
+      assertXlsxBytes(file.size);
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (seq !== openSeq.current) return;
       const res = await importSocCmmWorkbook(bytes, file.name, catalogue.soc);
@@ -1123,6 +1124,7 @@ export function App() {
             onImportSocCmm={(file) => void onStartFromSocCmm(file)}
             onOpenFile={() => openPicker()}
             onPick={(choice) => {
+              openSeq.current++;
               startQuick(choice);
               setEphemeral(isEphemeralMode());
               setScreen("wizard");

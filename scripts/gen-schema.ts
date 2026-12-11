@@ -23,7 +23,7 @@ export function schemaDocument(): Record<string, unknown> {
     title: "crownguard assessment",
     description:
       "A .crownguard.json file: one crown-jewel risk assessment saved from https://jusso-dev.github.io/crownguard/. " +
-      "Fields the app does not know about are allowed and are carried through a re-save unchanged.",
+      "Extension fields on extensible objects (top level, soc, aiRegister and its entries) are allowed and carried through a re-save unchanged; nested structured records are closed.",
   };
 }
 

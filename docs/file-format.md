@@ -64,7 +64,15 @@ Anything else in the file is allowed and is carried through unchanged.
 
 ## Changelog
 
-### 6 (current)
+### 7 (current)
+
+- Added `"soc"` to `mode` for the standalone five-step SOC maturity flow and optional `soc.workbook` for exact scores,
+  targets, profile details, NIST CSF alignment and comments imported from an official SOC-CMM `.xlsx` workbook.
+  The version moved because `mode` is a closed list (so schema 6 builds recognise a standalone SOC file as newer
+  instead of damaged). If a schema 6 file stored an unrelated custom extension under `soc.workbook`, the `6 → 7`
+  migration moves it to `soc.legacyWorkbook` so it survives unchanged.
+
+### 6
 
 - An evidence check id may now be up to 200 characters, where it was 80. Two check ids Prowler (AWS) reports are 83
   characters: an earlier build wrote them into the file but then refused to reopen it. A schema 5 file holding a longer

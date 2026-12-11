@@ -123,4 +123,42 @@ describe("executive SOC Word (.docx) report", () => {
       expect(text, expected).toContain(expected);
     }
   });
+
+  it("labels unassessed in-scope aspects as Not assessed and includes notes on priority questions", () => {
+    const a = emptyAssessment();
+    a.mode = "soc";
+    a.org.name = "Riverbend Health";
+    a.soc = {
+      answers: { "SOC-BUS-001": 0 },
+      notes: { "SOC-BUS-001": "Priority note on business drivers." },
+      outOfScope: [],
+    };
+    const manualText = new TextDecoder().decode(buildSocDocx(catalogue, a));
+    expect(manualText).toContain("Priority note on business drivers.");
+
+    const blankWorkbook = emptyAssessment();
+    blankWorkbook.mode = "soc";
+    blankWorkbook.org.name = "Riverbend Health";
+    blankWorkbook.soc = {
+      answers: {},
+      outOfScope: [],
+      workbook: {
+        fileName: "partial.xlsx",
+        importedAt: "2026-10-09T10:00:00.000Z",
+        domains: [
+          {
+            id: "business",
+            name: "Business",
+            maturity: null,
+            targetMaturity: 3,
+            capability: null,
+            aspects: [{ id: "business-drivers", name: "Business Drivers", maturity: null, capability: null, inScope: true }],
+          },
+        ],
+      },
+    };
+    const blankText = new TextDecoder().decode(buildSocDocx(catalogue, blankWorkbook));
+    expect(blankText).toContain("Not assessed");
+    expect(blankText).not.toContain("On target");
+  });
 });

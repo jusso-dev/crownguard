@@ -306,13 +306,12 @@ crownguard is designed for sensitive security assessments where data cannot leav
     attestation (`actions/attest-build-provenance`) tying the deployed static bundle to the exact commit on `main`.
 - **Verify it yourself in 30 seconds:**
   1. Open `https://jusso-dev.github.io/crownguard/` and open your browser's **DevTools → Network** tab.
-  2. Pick your quick assessment (so its platform question bundle loads), then **disconnect from the internet** or
-     switch on **Offline** mode in DevTools.
-  3. Import a scan or SOC-CMM `.xlsx` workbook, complete the assessment, and generate your PDF or `.docx` report —
-     zero outbound requests will leave your machine.
-  - For fully air-gapped environments (no initial page load from GitHub Pages), use the offline
-    [Desktop app](#desktop-app), the self-contained [Terminal app](#in-the-terminal), or run `pnpm build && pnpm preview`
-    on your own machine or intranet.
+  2. Complete an assessment, import a scan or SOC-CMM `.xlsx` workbook, and generate your PDF or `.docx` report —
+     watch the Network tab: only same-origin static JS chunks (`aws-*.js`, `socCmm-*.js`, `socDocx-*.js`, `pdf.worker-*.js`)
+     are ever requested on first use, and **zero** requests carry your data or leave the site's origin.
+  3. To verify offline execution once those lazy chunks are loaded (or in an air-gapped environment), toggle **Offline**
+     in DevTools after the chunks load — or use the offline [Desktop app](#desktop-app), the self-contained
+     [Terminal app](#in-the-terminal), or `pnpm build && pnpm preview` on your own machine or intranet.
 
 ### Privacy in the browser
 

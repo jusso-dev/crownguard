@@ -3,7 +3,8 @@ import { catalogue } from "../content/catalogue";
 import { socMaturity } from "../engine/soc";
 import { emptyAssessment } from "../format/empty";
 import { assessmentSchema } from "../format/schema";
-import { buildXlsx } from "../lib/xlsx";
+import { parseAssessment } from "../format/parse";
+import { buildXlsx, zipStore } from "../lib/xlsx";
 import { readXlsxWorkbook } from "../lib/xlsxRead";
 import { importSocCmmWorkbook } from "./socCmm";
 
@@ -206,5 +207,51 @@ describe("official SOC-CMM workbook importer", () => {
   it("round-trips our own buildXlsx output cleanly through readXlsxWorkbook", async () => {
     const wb = await readXlsxWorkbook(makeSocCmmWorkbook());
     expect(wb.sheetNames).toContain("Results - OVR");
+  });
+
+  it("handles self-closing empty <row/> elements without consuming the next row", async () => {
+    const enc = new TextEncoder();
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>';
+    const bytes = zipStore([
+      {
+        name: "xl/workbook.xml",
+        data: enc.encode(`${xml}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S1" sheetId="1" r:id="rId1"/></sheets></workbook>`),
+      },
+      {
+        name: "xl/_rels/workbook.xml.rels",
+        data: enc.encode(`${xml}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`),
+      },
+      {
+        name: "xl/worksheets/sheet1.xml",
+        data: enc.encode(`${xml}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="3"/><row r="4"><c r="B4" t="inlineStr"><is><t>Hello</t></is></c></row></sheetData></worksheet>`),
+      },
+    ]);
+    const wb = await readXlsxWorkbook(bytes);
+    const sheet = await wb.readSheet("S1");
+    expect(sheet?.rows).toEqual([{ row: 4, cells: { B: "Hello" } }]);
+    expect(sheet?.cell("B4")).toBe("Hello");
+  });
+
+  it("rejects workbooks whose aspect counts exceed the schema limit", async () => {
+    const tooManyRows = [
+      sparseRow({ 1: "Domain", 3: "Aspect", 7: "Maturity Score", 9: "Maturity Target" }),
+      ...Array.from({ length: 31 }, (_, i) => sparseRow(i === 0 ? { 1: "Business", 3: "1. Aspect 1", 7: "2.0" } : { 3: `${i + 1}. Aspect ${i + 1}`, 7: "2.0" })),
+      sparseRow({ 2: "overall", 3: "Business", 7: "2.0", 9: "3.0" }),
+    ];
+    await expect(importSocCmmWorkbook(buildXlsx([{ name: "Results - OVR", rows: tooManyRows }]), "huge.xlsx")).rejects.toThrow(/exceeds supported limits/);
+  });
+
+  it("preserves a conflicting v6 soc.workbook extension under soc.legacyWorkbook on migration", () => {
+    const v6 = {
+      ...emptyAssessment(),
+      schemaVersion: 6,
+      soc: { answers: {}, outOfScope: [], workbook: { externalId: "123" } },
+    };
+    const parsed = parseAssessment(v6);
+    expect(parsed.kind).toBe("ok");
+    if (parsed.kind === "ok") {
+      expect(parsed.assessment.soc?.workbook).toBeUndefined();
+      expect((parsed.assessment.soc as Record<string, unknown>)?.legacyWorkbook).toEqual({ externalId: "123" });
+    }
   });
 });

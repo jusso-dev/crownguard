@@ -75,7 +75,7 @@ const L = evidenceLimits;
 const orphans = z.record(z.string().max(80), z.looseObject({ answer: answer.optional(), note: note.optional() }));
 
 /** Structured results imported directly from an official SOC-CMM Excel workbook (.xlsx). */
-const socWorkbookSchema = z.object({
+export const socWorkbookSchema = z.object({
   fileName: z.string().max(240),
   importedAt: z.string().max(60),
   version: z.string().max(120).optional(),

@@ -4,9 +4,9 @@
  * sheets' completeness & comments sections directly in the browser without uploading anything.
  */
 import type { SocModel, SocQuestion } from "../content/schema";
-import type { SocWorkbookImport } from "../format/schema";
+import { formatIssues, socWorkbookSchema, type SocWorkbookImport } from "../format/schema";
 import type { SocAnswer, SocProvider, SocRating } from "../format/vocab";
-import { readXlsxWorkbook, type XlsxSheet, type XlsxWorkbook } from "../lib/xlsxRead";
+import { assertXlsxBytes, readXlsxWorkbook, type XlsxSheet, type XlsxWorkbook } from "../lib/xlsxRead";
 
 const two = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -407,6 +407,8 @@ export interface SocCmmImportResult {
   commentCount: number;
 }
 
+export { assertXlsxBytes };
+
 /** Parse an official SOC-CMM `.xlsx` workbook into Crownguard's SOC structure. */
 export async function importSocCmmWorkbook(
   bytes: Uint8Array,
@@ -414,6 +416,7 @@ export async function importSocCmmWorkbook(
   socModule?: { model: SocModel; questions: SocQuestion[] },
   now = new Date(),
 ): Promise<SocCmmImportResult> {
+  assertXlsxBytes(bytes.byteLength);
   const wb = await readXlsxWorkbook(bytes);
   const ovrName = wb.sheetNames.find((n) => n.trim().toLowerCase() === "results - ovr");
   if (!ovrName) {
@@ -438,7 +441,7 @@ export async function importSocCmmWorkbook(
 
   const profile = readProfile(pro);
   const version = readVersion(intro);
-  const workbook: SocWorkbookImport = {
+  const rawWorkbook: SocWorkbookImport = {
     fileName: fileName.slice(0, 240),
     importedAt: now.toISOString(),
     ...(version ? { version } : {}),
@@ -446,6 +449,12 @@ export async function importSocCmmWorkbook(
     domains,
     ...(nistCsf ? { nistCsf } : {}),
   };
+  const checked = socWorkbookSchema.safeParse(rawWorkbook);
+  if (!checked.success) {
+    const details = formatIssues(checked.error.issues, 3).join("; ");
+    throw new Error(`workbook structure exceeds supported limits (${details})`);
+  }
+  const workbook = checked.data;
 
   // Derive mapped answers/outOfScope/notes for Crownguard's standard SOC fields as well.
   const answers: Record<string, SocAnswer> = {};

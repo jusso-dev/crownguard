@@ -392,10 +392,19 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
             { text: "Complete" },
           ],
           ...d.aspects.map((a): CellSpec[] => {
+            const unassessed = a.inScope && a.maturity === null && a.capability === null;
             const below = a.inScope && a.maturity !== null && a.maturity < d.target.maturity;
             const capBelow = a.inScope && d.target.capability !== undefined && a.capability !== null && a.capability < d.target.capability;
-            const status = !a.inScope ? "Out of scope" : below ? "Below target" : capBelow ? "Capability gap" : "On target";
-            const statusColor = !a.inScope ? "64748B" : below || capBelow ? "B45309" : "15803D";
+            const status = !a.inScope
+              ? "Out of scope"
+              : unassessed
+                ? "Not assessed"
+                : below
+                  ? "Below target"
+                  : capBelow
+                    ? "Capability gap"
+                    : "On target";
+            const statusColor = !a.inScope || unassessed ? "64748B" : below || capBelow ? "B45309" : "15803D";
             const comp = completenessByAspect.get(`${d.id}:${a.id}`);
             return [
               { text: a.name, bold: a.inScope },
@@ -482,7 +491,15 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
   }
 
   // ── 6. Assessor Observations & Comments ─────────────────────────────────────────────────────
-  if (soc.workbookComments.length > 0 || soc.otherNotes.length > 0) {
+  const allQuestionNotes = !wb
+    ? soc.questions
+        .filter((q) => soc.notes[q.id])
+        .map((q) => {
+          const aspectName = soc.model.domains.flatMap((d) => d.aspects).find((a) => a.id === q.aspect)?.name ?? q.aspect;
+          return { id: q.id, aspect: aspectName, kind: q.kind, note: soc.notes[q.id] };
+        })
+    : [];
+  if (soc.workbookComments.length > 0 || allQuestionNotes.length > 0) {
     parts.push(para(run(`${nextSection++}. Assessor Observations & Notes`), { style: "Heading1" }));
     if (soc.workbookComments.length > 0) {
       parts.push(
@@ -490,7 +507,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
           [2200, 900, 6538],
           [
             [{ text: "Aspect & Domain" }, { text: "Ref" }, { text: "Comment / Rationale" }],
-            ...soc.workbookComments.slice(0, 60).map((c): CellSpec[] => [
+            ...soc.workbookComments.map((c): CellSpec[] => [
               { text: c.aspect, bold: true, subtext: c.domain },
               { text: c.ref, color: "475569" },
               { text: c.text },
@@ -500,7 +517,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
         ),
       );
     }
-    for (const n of soc.otherNotes) {
+    for (const n of allQuestionNotes) {
       parts.push(bullet(`${n.note}`, `${n.aspect} (${n.kind}): `));
     }
   }

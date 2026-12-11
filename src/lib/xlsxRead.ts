@@ -36,10 +36,17 @@ function findEocd(view: DataView, bytes: Uint8Array): number {
   return -1;
 }
 
-function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
-  if (bytes.length > XLSX_LIMITS.maxArchiveBytes) {
-    throw new Error(`file is too large (${(bytes.length / (1024 * 1024)).toFixed(1)} MB; limit is ${XLSX_LIMITS.maxArchiveBytes / (1024 * 1024)} MB)`);
+const INFLATE_CHUNK_BYTES = 16 * 1024;
+
+/** Check a `.xlsx` file's byte length before reading it into memory. */
+export function assertXlsxBytes(byteLength: number): void {
+  if (byteLength > XLSX_LIMITS.maxArchiveBytes) {
+    throw new Error(`file is too large (${(byteLength / (1024 * 1024)).toFixed(1)} MB; limit is ${XLSX_LIMITS.maxArchiveBytes / (1024 * 1024)} MB)`);
   }
+}
+
+function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
+  assertXlsxBytes(bytes.length);
   if (bytes.length < 22) throw new Error("file is not a valid .xlsx workbook");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(0, true) !== 0x04034b50) {
@@ -109,17 +116,31 @@ function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
   return entries;
 }
 
-async function inflateRawBounded(compressed: Uint8Array, limit: number): Promise<Uint8Array> {
+async function inflateRawBounded(
+  compressed: Uint8Array,
+  entryLimit: number,
+  chargeTotal: (delta: number) => void,
+): Promise<Uint8Array> {
   if (typeof DecompressionStream === "undefined") {
     throw new Error("this browser doesn't support DecompressionStream to read .xlsx files");
   }
   const ds = new DecompressionStream("deflate-raw");
   const writer = ds.writable.getWriter();
-  // Write in the background while reading so backpressure can never deadlock on large entries.
-  const writing = writer
-    .write(compressed as Uint8Array<ArrayBuffer>)
-    .then(() => writer.close())
-    .catch(() => undefined);
+  let aborted = false;
+
+  // Feed small compressed chunks while draining decompressed output concurrently so a zip bomb aborts
+  // early instead of expanding the entire entry in a single transform call.
+  const writing = (async () => {
+    try {
+      for (let off = 0; off < compressed.byteLength; off += INFLATE_CHUNK_BYTES) {
+        if (aborted) break;
+        await writer.write(compressed.subarray(off, Math.min(off + INFLATE_CHUNK_BYTES, compressed.byteLength)) as Uint8Array<ArrayBuffer>);
+      }
+      if (!aborted) await writer.close();
+    } catch {
+      // Stream cancelled or aborted by the reader; surfaced by the reader loop.
+    }
+  })();
 
   const reader = ds.readable.getReader();
   const chunks: Uint8Array[] = [];
@@ -129,13 +150,22 @@ async function inflateRawBounded(compressed: Uint8Array, limit: number): Promise
       const { value, done } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > limit) {
+      if (total > entryLimit) {
+        aborted = true;
         await reader.cancel();
-        throw new Error(`workbook part exceeds the ${Math.round(limit / (1024 * 1024))} MB safety limit`);
+        throw new Error(`workbook part exceeds the ${Math.round(entryLimit / (1024 * 1024))} MB safety limit`);
+      }
+      try {
+        chargeTotal(value.byteLength);
+      } catch (err) {
+        aborted = true;
+        await reader.cancel();
+        throw err;
       }
       chunks.push(value);
     }
   } finally {
+    aborted = true;
     await writing;
   }
   const out = new Uint8Array(total);
@@ -204,7 +234,7 @@ const CELL_REF_RE = /^([A-Z]+)(\d+)$/;
 function parseWorksheet(name: string, xml: string, sharedStrings: readonly string[]): XlsxSheet {
   const rows: XlsxRow[] = [];
   const byRef = new Map<string, string>();
-  const rowRe = /<row\b([^>]*)>([\s\S]*?)<\/row>/g;
+  const rowRe = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g;
   const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
   let rm: RegExpExecArray | null;
   let implicitRow = 0;
@@ -214,6 +244,7 @@ function parseWorksheet(name: string, xml: string, sharedStrings: readonly strin
     const rowNum = rAttrs.r ? parseInt(rAttrs.r, 10) : implicitRow + 1;
     implicitRow = rowNum;
     const body = rm[2];
+    if (!body) continue;
     const cells: Record<string, string> = {};
     let cm: RegExpExecArray | null;
     cellRe.lastIndex = 0;
@@ -278,6 +309,12 @@ export async function readXlsxWorkbook(bytes: Uint8Array): Promise<XlsxWorkbook>
   const entries = readZipDirectory(bytes);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let totalRead = 0;
+  const chargeTotal = (delta: number) => {
+    totalRead += delta;
+    if (totalRead > XLSX_LIMITS.maxTotalReadBytes) {
+      throw new Error("workbook exceeds the total uncompressed safety limit");
+    }
+  };
 
   async function readEntryText(path: string): Promise<string | undefined> {
     const entry = entries.get(path);
@@ -296,20 +333,16 @@ export async function readXlsxWorkbook(bytes: Uint8Array): Promise<XlsxWorkbook>
     if (dataEnd > bytes.length) throw new Error(`workbook part '${path}' is truncated`);
     const slice = bytes.subarray(dataStart, dataEnd);
 
-    const remaining = XLSX_LIMITS.maxTotalReadBytes - totalRead;
-    if (remaining <= 0) throw new Error("workbook exceeds the total uncompressed safety limit");
-    const limit = Math.min(XLSX_LIMITS.maxEntryBytes, remaining);
-
     let inflated: Uint8Array;
     if (entry.method === 0) {
-      if (slice.byteLength > limit) throw new Error(`workbook part '${path}' exceeds the safety limit`);
+      if (slice.byteLength > XLSX_LIMITS.maxEntryBytes) throw new Error(`workbook part '${path}' exceeds the safety limit`);
+      chargeTotal(slice.byteLength);
       inflated = slice;
     } else if (entry.method === 8) {
-      inflated = await inflateRawBounded(slice, limit);
+      inflated = await inflateRawBounded(slice, XLSX_LIMITS.maxEntryBytes, chargeTotal);
     } else {
       throw new Error(`workbook uses unsupported zip compression method ${entry.method}`);
     }
-    totalRead += inflated.byteLength;
     return dec.decode(inflated);
   }
 

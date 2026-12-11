@@ -159,12 +159,12 @@ export const useStore = create<State>()(
           update((a) => ({
             org: {
               ...a.org,
-              ...(a.org.name.trim() ? {} : imported.suggestedOrgName ? { name: imported.suggestedOrgName } : {}),
-              ...(a.org.sector ? {} : imported.suggestedSector ? { sector: imported.suggestedSector } : {}),
+              ...(a.org.name.trim() ? {} : imported.suggestedOrgName ? { name: imported.suggestedOrgName.slice(0, 200) } : {}),
+              ...(a.org.sector ? {} : imported.suggestedSector ? { sector: imported.suggestedSector.slice(0, 200) } : {}),
             },
             branding: {
               ...a.branding,
-              ...(a.branding.preparedBy ? {} : imported.suggestedPreparedBy ? { preparedBy: imported.suggestedPreparedBy } : {}),
+              ...(a.branding.preparedBy ? {} : imported.suggestedPreparedBy ? { preparedBy: imported.suggestedPreparedBy.slice(0, 200) } : {}),
             },
             soc: {
               answers: imported.answers,

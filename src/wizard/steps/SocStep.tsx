@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { catalogue } from "../../content/catalogue";
 import type { SocQuestion } from "../../content/schema";
 import { isRating, levelFor, socMaturity } from "../../engine/soc";
@@ -15,18 +15,29 @@ const halves = (from: number, to: number) => Array.from({ length: (to - from) * 
 function SocWorkbookImportCard({ compact = false }: { compact?: boolean }) {
   const importSocWorkbook = useStore((s) => s.importSocWorkbook);
   const input = useRef<HTMLInputElement>(null);
+  const generation = useRef(0);
+  useEffect(() => () => { generation.current++; }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [status, setStatus] = useState<string>();
 
   async function onFile(file: File) {
+    const request = ++generation.current;
+    const started = useStore.getState().assessment;
     setBusy(true);
     setError(undefined);
     setStatus(undefined);
     try {
-      const { importSocCmmWorkbook } = await import("../../imports/socCmm");
+      const { assertXlsxBytes, importSocCmmWorkbook } = await import("../../imports/socCmm");
+      assertXlsxBytes(file.size);
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (request !== generation.current) return;
       const res = await importSocCmmWorkbook(bytes, file.name, catalogue.soc);
+      if (request !== generation.current) return;
+      if (started !== useStore.getState().assessment) {
+        setError("Couldn't import SOC-CMM workbook: the assessment changed while reading. Choose the workbook again.");
+        return;
+      }
       importSocWorkbook(res);
       setStatus(
         `Imported ${res.inScopeCount} in-scope aspects from ${file.name}${res.workbook.version ? ` (SOC-CMM v${res.workbook.version})` : ""}${
@@ -34,9 +45,10 @@ function SocWorkbookImportCard({ compact = false }: { compact?: boolean }) {
         }`,
       );
     } catch (e) {
+      if (request !== generation.current) return;
       setError(`Couldn't import SOC-CMM workbook: ${e instanceof Error ? e.message : String(e)}.`);
     } finally {
-      setBusy(false);
+      if (request === generation.current) setBusy(false);
     }
   }
 
