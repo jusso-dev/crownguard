@@ -11,11 +11,11 @@ import { readContentFiles } from "../src/content/disk";
 
 const assets = repoPath("dist", "assets");
 
-/** Baselines recorded after the #13 split (bytes, gzip level 9). Update when intentionally growing. */
+/** Baselines recorded after adding the simplified Home Screen, SOC-CMM .xlsx importer and executive .docx generator (bytes, gzip level 9). Update when intentionally growing. */
 const BASELINE = {
-  entryGzip: 231_200,
+  entryGzip: 255_000,
   largestLazyGzip: 568_600, // pdf.worker (react-pdf + yoga)
-  totalJsGzip: 1_478_000,
+  totalJsGzip: 1_640_000,
 };
 
 const LIMIT = {

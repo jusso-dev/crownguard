@@ -6,6 +6,7 @@ import { exampleEntries } from "../engine/aiExamples";
 import { newUseCase } from "../engine/aiRegister";
 import { NOTE_MAX, type AiUseCase, type Assessment, type Branding, type CrownJewel, type OrgProfile } from "../format/schema";
 import { applyScan as mergeScan } from "../imports/apply";
+import type { SocCmmImportResult } from "../imports/socCmm";
 import type { ScanResult } from "../imports/types";
 import { autosaveKeys, isDesktop, platform } from "../platform";
 import { emptyAssessment } from "../format/empty";
@@ -29,7 +30,12 @@ export function storageAvailable(): boolean {
 
 /** Whether there's a started assessment worth offering to resume. */
 export const hasProgress = (a: Assessment) =>
-  a.org.name.trim() !== "" || a.jewels.length > 0 || Object.keys(a.answers).length > 0 || (a.aiRegister?.entries.length ?? 0) > 0;
+  a.org.name.trim() !== "" ||
+  a.jewels.length > 0 ||
+  Object.keys(a.answers).length > 0 ||
+  Object.keys(a.soc?.answers ?? {}).length > 0 ||
+  Boolean(a.soc?.workbook) ||
+  (a.aiRegister?.entries.length ?? 0) > 0;
 
 const soc = (a: Assessment): NonNullable<Assessment["soc"]> => a.soc ?? { answers: {}, outOfScope: [] };
 
@@ -48,8 +54,8 @@ interface State {
   assessment: Assessment;
   setStep: (step: number) => void;
   /**
-   * Switch between the full assessment and the standalone AI register, at the step given (default: the start).
-   * Everything already recorded is kept, so a standalone register can become a full assessment later.
+   * Switch between the full assessment and a standalone flow (AI register or SOC maturity), at the step given
+   * (default: the start). Everything already recorded is kept, so a standalone flow can become a full assessment later.
    */
   setMode: (mode: Mode, step?: number) => void;
   setSection: (section: string) => void;
@@ -67,6 +73,10 @@ interface State {
   /** Override a domain's target; undefined goes back to the model's default. */
   setSocTarget: (domainId: string, kind: "maturity" | "capability", value: number | undefined) => void;
   setSocProvider: (provider: SocProvider | undefined) => void;
+  /** Apply an imported official SOC-CMM Excel workbook to the assessment. */
+  importSocWorkbook: (imported: SocCmmImportResult) => void;
+  /** Remove the imported SOC-CMM workbook while leaving manual answers editable. */
+  clearSocWorkbook: () => void;
   setNote: (questionId: string, note: string) => void;
   /** Turn the optional AI use-case register on or off. Turning it off keeps nothing. */
   setAiIncluded: (included: boolean) => void;
@@ -118,7 +128,7 @@ export const useStore = create<State>()(
         setMode: (mode, step) =>
           update((a) => ({
             // "full" is the default and is left out of saved files, so older crownguards open them without a warning.
-            ...(mode === "ai-register" ? { mode } : { mode: undefined }),
+            ...(mode === "full" ? { mode: undefined } : { mode }),
             ...at(a, { step: clampStep(step ?? 0, mode) }),
           })),
         setSection: (section) => update((a) => at(a, { section })),
@@ -145,6 +155,32 @@ export const useStore = create<State>()(
             return { soc: { ...soc(a), targets: { ...a.soc?.targets, [domain]: target } } };
           }),
         setSocProvider: (provider) => update((a) => ({ soc: { ...soc(a), provider } })),
+        importSocWorkbook: (imported) =>
+          update((a) => ({
+            org: {
+              ...a.org,
+              ...(a.org.name.trim() ? {} : imported.suggestedOrgName ? { name: imported.suggestedOrgName } : {}),
+              ...(a.org.sector ? {} : imported.suggestedSector ? { sector: imported.suggestedSector } : {}),
+            },
+            branding: {
+              ...a.branding,
+              ...(a.branding.preparedBy ? {} : imported.suggestedPreparedBy ? { preparedBy: imported.suggestedPreparedBy } : {}),
+            },
+            soc: {
+              answers: imported.answers,
+              notes: Object.keys(imported.notes).length ? imported.notes : undefined,
+              outOfScope: imported.outOfScope,
+              provider: imported.provider ?? a.soc?.provider,
+              workbook: imported.workbook,
+            },
+          })),
+        clearSocWorkbook: () =>
+          update((a) => {
+            if (!a.soc) return {};
+            const { workbook: _omit, ...rest } = a.soc;
+            void _omit;
+            return { soc: rest };
+          }),
         setAiIncluded: (included) =>
           update((a) => ({
             // Turning the register on starts the DTA's six-monthly sharing clock, so the date it was created is

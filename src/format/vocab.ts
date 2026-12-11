@@ -29,10 +29,11 @@ export const andList = (items: string[]) => new Intl.ListFormat("en-AU", { type:
 export const answers = Object.keys(answerLabels) as Answer[];
 
 /**
- * Which flow an assessment runs in: the full crown-jewel assessment, or the standalone AI use-case register with its
- * own short wizard and its own PDF. Saved files from before this existed carry no `mode` and mean "full".
+ * Which flow an assessment runs in: the full crown-jewel assessment, the standalone AI use-case register, or the
+ * standalone SOC maturity self-assessment (each standalone flow has its own short wizard and PDF). Saved files from
+ * before this existed carry no `mode` and mean "full".
  */
-export const modes = ["full", "ai-register"] as const;
+export const modes = ["full", "ai-register", "soc"] as const;
 export type Mode = (typeof modes)[number];
 
 export const classifications = {

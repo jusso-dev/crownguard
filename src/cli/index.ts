@@ -354,11 +354,11 @@ async function cmdRender(argv: string[]): Promise<number> {
   });
   const [assessmentPath, outPdf] = positionals;
   if (!assessmentPath || !outPdf) {
-    err("usage: cg render <assessment> <out.pdf> [--kind full|ai-register]");
+    err("usage: cg render <assessment> <out.pdf> [--kind full|ai-register|soc]");
     return EXIT.INVALID;
   }
   const kind = values.kind ?? "full";
-  if (kind !== "full" && kind !== "ai-register") {
+  if (kind !== "full" && kind !== "ai-register" && kind !== "soc") {
     err(`unknown --kind '${kind}'`);
     return EXIT.INVALID;
   }
@@ -369,7 +369,11 @@ async function cmdRender(argv: string[]): Promise<number> {
     err("assessment has no AI register entries");
     return EXIT.INVALID;
   }
-  await renderPdfToFile(documentFor(catalogue, kind === "full" ? "report" : "ai-register", assessment), dest);
+  if (kind === "soc" && !assessment.soc) {
+    err("assessment has no SOC maturity answers");
+    return EXIT.INVALID;
+  }
+  await renderPdfToFile(documentFor(catalogue, kind === "full" ? "report" : kind, assessment), dest);
   err(`Wrote ${dest}`);
   out({ out: dest, kind });
   return EXIT.OK;

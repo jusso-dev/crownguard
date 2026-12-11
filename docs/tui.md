@@ -65,8 +65,8 @@ The scoring in `tui/src/engine.rs` is a port of `src/engine/`. The TypeScript en
 `pnpm tui:parity` scores the e2e fixtures and 300 random assessments with both and fails on any difference. CI runs it
 along with `cargo fmt`, `clippy` and `cargo test`. If you change the scoring rules, change both.
 
-The file format follows `src/format/schema.ts` (schema 6). Older files are brought up to schema 6 on open, as
+The file format follows `src/format/schema.ts` (schema 7). Older files are brought up to schema 7 on open, as
 `src/format/migrations.ts` does, and a test checks that what the terminal app saves passes the published JSON Schema
-in `public/schema/crownguard-assessment.v6.json`. When the web app moves to a new schema version, bump
+in `public/schema/crownguard-assessment.v7.json`. When the web app moves to a new schema version, bump
 `SCHEMA_VERSION` and `SCHEMA_URL` in `tui/src/assessment.rs` to match; until then the terminal app opens new files
 read-only.

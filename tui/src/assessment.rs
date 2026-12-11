@@ -1,4 +1,4 @@
-//! The `.crownguard.json` file, read and written in the same format as the web app (schema 6), so a file can move
+//! The `.crownguard.json` file, read and written in the same format as the web app (schema 7), so a file can move
 //! between the browser and the terminal. Fields the TUI doesn't edit (SOC answers, the AI register and its usage
 //! patterns, scan evidence, the ISM baseline, the ASD Essentials chapter, the logo, wizard progress and anything
 //! newer) are carried through a save untouched.
@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 /// File format version this build writes, as `SCHEMA_VERSION` in `src/format/schema.ts`.
-pub const SCHEMA_VERSION: u64 = 6;
-pub const SCHEMA_URL: &str = "https://jusso-dev.github.io/crownguard/schema/crownguard-assessment.v6.json";
+pub const SCHEMA_VERSION: u64 = 7;
+pub const SCHEMA_URL: &str = "https://jusso-dev.github.io/crownguard/schema/crownguard-assessment.v7.json";
 pub const NOTE_MAX: usize = 4000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -273,16 +273,24 @@ pub fn parse(text: &str) -> Result<(Assessment, Opened)> {
     if from > SCHEMA_VERSION {
         opened.read_only = true;
     } else if from < SCHEMA_VERSION {
-        // 1 → 2 drops the legacy `version` marker. Every later step (up to 5 → 6) only moves the version: 2 → 3 and
-        // 3 → 4 added optional fields, 4 → 5 widened the AI register's usage patterns and 5 → 6 longer evidence check ids.
+        // 1 → 2 drops the legacy `version` marker. Every later step (up to 6 → 7) only moves the version: 2 → 3 and
+        // 3 → 4 added optional fields, 4 → 5 widened the AI register's usage patterns, 5 → 6 lengthened evidence
+        // check ids, and 6 → 7 added the standalone SOC maturity mode.
         raw.remove("version");
         raw.insert("schemaVersion".into(), json!(SCHEMA_VERSION));
         opened.migrated_from = Some(from);
     }
-    if raw.get("mode").and_then(Value::as_str) == Some("ai-register") {
-        bail!(
-            "this is an AI-register-only assessment; the terminal app runs the full crown-jewel assessment, so open it in the web app"
-        );
+    if let Some(mode) = raw.get("mode").and_then(Value::as_str) {
+        if mode == "ai-register" {
+            bail!(
+                "this is an AI-register-only assessment; the terminal app runs the full crown-jewel assessment, so open it in the web app"
+            );
+        }
+        if mode == "soc" {
+            bail!(
+                "this is a SOC-maturity-only assessment; the terminal app runs the full crown-jewel assessment, so open it in the web app"
+            );
+        }
     }
     let assessment: Assessment =
         serde_json::from_value(Value::Object(raw)).map_err(|e| anyhow!("invalid assessment: {e}"))?;
@@ -392,11 +400,13 @@ mod tests {
     }
 
     #[test]
-    fn refuses_encrypted_and_ai_register_files() {
+    fn refuses_encrypted_and_standalone_mode_files() {
         assert!(parse(r#"{"crownguardEncrypted":1,"ciphertext":"x"}"#).is_err());
-        let mut v: Value = serde_json::from_str(&to_save_file(&Assessment::empty()).unwrap()).unwrap();
-        v["mode"] = json!("ai-register");
-        assert!(parse(&v.to_string()).is_err());
+        for mode in ["ai-register", "soc"] {
+            let mut v: Value = serde_json::from_str(&to_save_file(&Assessment::empty()).unwrap()).unwrap();
+            v["mode"] = json!(mode);
+            assert!(parse(&v.to_string()).is_err(), "{mode}");
+        }
     }
 
     /// Whatever the TUI writes must pass the JSON Schema the web app publishes for this format.
@@ -404,7 +414,7 @@ mod tests {
     fn saved_files_match_the_published_schema() {
         let schema_path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../public/schema/crownguard-assessment.v6.json"
+            "/../public/schema/crownguard-assessment.v7.json"
         );
         let schema: Value = serde_json::from_str(&fs::read_to_string(schema_path).unwrap()).unwrap();
         let validator = jsonschema::validator_for(&schema).unwrap();

@@ -14,9 +14,9 @@ const allowed = {
   theme: [],
   content: ["format"],
   engine: ["content", "format"],
-  imports: ["content", "engine", "format"],
+  imports: ["content", "engine", "format", "lib"],
   platform: ["format"],
-  report: ["content", "engine", "format", "theme"],
+  report: ["content", "engine", "format", "lib", "theme"],
   wizard: ["content", "engine", "format", "imports", "lib", "platform", "report", "theme"],
   cli: ["content", "engine", "format", "imports", "lib", "report"],
 };

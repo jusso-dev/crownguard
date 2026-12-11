@@ -56,6 +56,13 @@ export const migrations: Migration[] = [
     // moves so a schema 5 build recognises the file as newer instead of treating it as damaged.
     up: (raw) => ({ ...raw, schemaVersion: 6 }),
   },
+  {
+    from: 6,
+    to: 7,
+    // Schema 7 adds `"soc"` to the closed `mode` enum for the standalone SOC maturity assessment. Nothing to transform;
+    // the version moves so a schema 6 build sees a standalone SOC file as newer instead of damaged.
+    up: (raw) => ({ ...raw, schemaVersion: 7 }),
+  },
 ];
 
 /**

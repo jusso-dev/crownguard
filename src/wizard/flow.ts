@@ -24,8 +24,9 @@ const layouts: Record<Mode, readonly (readonly StepId[])[]> = {
     ["org", "environment", "jewels", "controls", "soc", "review", "branding", "report"],
     ["org", "environment", "jewels", "controls", "soc", "ai-register", "review", "branding", "report"],
   ],
-  // The standalone flow arrived with the full flow's layout 3, so its first list is numbered 3 as well.
+  // Standalone flows arrived at layout 3, so their lists sit at index 2.
   "ai-register": [[], [], ["org", "ai-register", "review", "branding", "report"]],
+  soc: [[], [], ["org", "soc", "review", "branding", "report"]],
 };
 
 /** The current layout number, written beside every saved position. */

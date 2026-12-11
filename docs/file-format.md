@@ -3,11 +3,12 @@
 A saved assessment is one JSON object. It is written by **Save file** (or Ctrl/⌘ S) and read by **Open file**. Nothing
 is sent anywhere: the file is the whole of your data, and you choose where it lives.
 
-- Published JSON Schema: [`public/schema/crownguard-assessment.v6.json`](../public/schema/crownguard-assessment.v6.json),
+- Published JSON Schema: [`public/schema/crownguard-assessment.v7.json`](../public/schema/crownguard-assessment.v7.json),
   generated from the same [Zod schema](../src/format/schema.ts) the app validates with.
 - Every saved file carries a `$schema` key pointing at it, so editors and other tools can pick it up automatically.
-- The [schema 5 document](../public/schema/crownguard-assessment.v5.json) remains published unchanged so existing
-  files' schema links keep working. Future format bumps retain previously published schemas.
+- Earlier schema documents (such as [schema 6](../public/schema/crownguard-assessment.v6.json) and
+  [schema 5](../public/schema/crownguard-assessment.v5.json)) remain published unchanged so existing files' schema links
+  keep working. Future format bumps retain previously published schemas.
 - Migrations live in [`src/format/migrations.ts`](../src/format/migrations.ts); one step per version, in order.
 
 ## Reading a file safely
@@ -38,8 +39,8 @@ moved aside rather than deleted, and the app offers a copy to download.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `$schema` | string | Written on save. Points at the published JSON Schema for this format. |
-| `schemaVersion` | integer | File format version. **6** is current. |
-| `mode` | string | `"ai-register"` for the standalone AI use-case register flow. Omitted, and meaning the full crown-jewel assessment, otherwise. |
+| `schemaVersion` | integer | File format version. **7** is current. |
+| `mode` | string | `"ai-register"` or `"soc"` for a standalone flow. Omitted, and meaning the full crown-jewel assessment, otherwise. |
 | `savedBy` | object | `{ app, appVersion, contentHash?, savedAt }`. Who wrote the file, and the digest of the questions they saved against. For support and debugging. |
 | `org` | object | Organisation profile: `name`, `abn?`, `sector`, `size`, `jurisdiction`, `regulations`. |
 | `platforms` | string[] | Platform ids in scope, e.g. `["microsoft"]`. |
@@ -126,6 +127,6 @@ tell a file saved yesterday from one saved a year earlier.
 
 If you write `.crownguard.json` files yourself (the Hermes `crown-jewel-risk-assessor` profile does):
 
-1. Set `schemaVersion: 6` and fill in `savedBy`.
+1. Set `schemaVersion: 7` and fill in `savedBy`.
 2. Validate against the published JSON Schema before writing.
 3. Don't drop fields you don't recognise. crownguard keeps them, so keep them too.

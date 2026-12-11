@@ -11,7 +11,7 @@ SharePoint site, the finance shared drive, Gemini or Copilot's reach into your d
 questions drawn from Microsoft, Google and AWS security guidance, and download a report themed with your organisation's
 logo and colours.
 
-Nothing you enter leaves your device. There is no backend, no account and no analytics.
+> **100% static site — runs locally and offline.** The hosted site is static HTML, JavaScript, CSS and self-hosted fonts served from GitHub Pages. There is **no backend, no API, no database, no login, no cookies and no analytics**. Every scan import, SOC-CMM `.xlsx` workbook import, PDF build and Word (`.docx`) export runs entirely inside your browser — nothing you enter leaves your device. [See how to verify it yourself →](#offline--static-site-guarantees)
 
 **Try it: https://jusso-dev.github.io/crownguard/**
 
@@ -62,12 +62,12 @@ Nothing you enter leaves your device. There is no backend, no account and no ana
   gaps in the physical, cyber and authorised-person protections the IDCF describes (the cyber part comes from
   indicative Essential Eight maturity, as the IDCF does), and checks each tagged crown jewel against its level. It
   never assigns levels for you or claims a level is met.
-- **Optional SOC maturity assessment.** If you have a security operations centre, in house or through a managed
-  provider, rate it on 37 plain-language questions structured on the five domains and 27 aspects of the
-  [SOC-CMM®](https://www.soc-cmm.com/products/soc-cmm) v2.4 model. Each question describes what levels 0 to 5 look
-  like (0 to 3 for technology and service capability), so a rating means the same thing every time. The report adds a
-  radar against targets, an aspect profile, and what the next level up looks like for the eight largest maturity gaps
-  and every capability gap. It is indicative, reported separately and never changes crown-jewel risk.
+- **SOC maturity assessment & SOC-CMM workbook import.** Start straight from the Home Screen (`#/soc`) to either
+  import a completed official [SOC-CMM®](https://www.soc-cmm.com/products/soc-cmm) Excel workbook (`.xlsx`, v2.3 or
+  v2.4, Basic or Advanced — preserving exact decimal scores, targets, scope, profile details, NIST CSF 2.0/1.1 alignment
+  and assessor comments) or complete Crownguard's 37-question self-assessment across the 5 domains and 27 aspects.
+  Download a branded **executive PDF** and an editable **Word (`.docx`) report**, both built locally in your browser,
+  or include SOC maturity as an optional section in the full crown-jewel report (kept separate from crown-jewel risk).
 - **Optional AI use-case register.** Record each AI use case or agent (Microsoft 365 Copilot, Copilot Studio agents,
   Gemini, ChatGPT and other public tools, third-party AI connectors and OAuth apps, and your own agents) with the
   minimum register fields in the Digital Transformation Agency's
@@ -283,6 +283,36 @@ under a sub-path (the Pages workflow uses `/crownguard/`). The Content Security 
 because GitHub Pages can't send custom headers; on a host that can, also send the headers defined in
 `vite.config.ts` (including `frame-ancestors 'none'` and `Cross-Origin-Opener-Policy`, which only work as headers).
 Copy-paste snippets: [docs/self-hosting.md](docs/self-hosting.md).
+
+## Offline & static-site guarantees
+
+crownguard is designed for sensitive security assessments where data cannot leave your machine:
+
+- **Pure static site — zero backend code.** The hosted site at `https://jusso-dev.github.io/crownguard/` is a static
+  bundle (`dist/`) deployed to GitHub Pages directly from `main` by [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+  There is no server, no API endpoint, no database, no account system, no cookies, and no telemetry or analytics script.
+- **Browser-enforced network lock-down (CSP).** Every production build embeds a strict Content Security Policy
+  ([`vite.config.ts`](vite.config.ts)) with `default-src 'self'`, `connect-src 'self' data: blob:`,
+  `img-src 'self' data: blob:`, `font-src 'self' data:`, `form-action 'none'`, `object-src 'none'`, and
+  `require-trusted-types-for 'script'`. All UI and PDF fonts are bundled and self-hosted — nothing is fetched from
+  external CDNs or font hosts.
+- **All processing happens in your browser.** Risk scoring, scan imports (M365-Secure, Prowler, ScubaGoggles),
+  official SOC-CMM `.xlsx` workbook parsing, PDF rendering, executive Word (`.docx`) generation, CSV/XLSX exports,
+  and optional passphrase encryption (`PBKDF2-SHA-256` + `AES-GCM` via WebCrypto) all execute locally in memory.
+- **Continuously verified in CI with build provenance.**
+  - Automated Playwright tests ([`e2e/privacy.spec.ts`](e2e/privacy.spec.ts)) monitor every network request across full
+    and standalone journeys and fail CI if any request leaves the app's origin or triggers a CSP / Trusted Types violation.
+  - Every GitHub Pages deploy is published only after all checks and E2E tests pass, with a signed build-provenance
+    attestation (`actions/attest-build-provenance`) tying the deployed static bundle to the exact commit on `main`.
+- **Verify it yourself in 30 seconds:**
+  1. Open `https://jusso-dev.github.io/crownguard/` and open your browser's **DevTools → Network** tab.
+  2. Pick your quick assessment (so its platform question bundle loads), then **disconnect from the internet** or
+     switch on **Offline** mode in DevTools.
+  3. Import a scan or SOC-CMM `.xlsx` workbook, complete the assessment, and generate your PDF or `.docx` report —
+     zero outbound requests will leave your machine.
+  - For fully air-gapped environments (no initial page load from GitHub Pages), use the offline
+    [Desktop app](#desktop-app), the self-contained [Terminal app](#in-the-terminal), or run `pnpm build && pnpm preview`
+    on your own machine or intranet.
 
 ### Privacy in the browser
 

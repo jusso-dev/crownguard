@@ -48,7 +48,7 @@ const answer = z.enum(answers);
  * File format version written into every saved assessment. Files that predate this carry `version: 1` instead and
  * are migrated up on open (see `migrations.ts`). A file with a higher number than this build knows is opened read-only.
  */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 /** Version of the app that wrote the file. */
 export const APP_VERSION = version;
@@ -74,6 +74,88 @@ const L = evidenceLimits;
 /** Answers and notes kept for questions this build no longer asks. */
 const orphans = z.record(z.string().max(80), z.looseObject({ answer: answer.optional(), note: note.optional() }));
 
+/** Structured results imported directly from an official SOC-CMM Excel workbook (.xlsx). */
+const socWorkbookSchema = z.object({
+  fileName: z.string().max(240),
+  importedAt: z.string().max(60),
+  version: z.string().max(120).optional(),
+  profile: z
+    .object({
+      assessmentDate: z.string().max(60).optional(),
+      assessors: z.string().max(400).optional(),
+      departments: z.string().max(400).optional(),
+      purpose: z.string().max(2000).optional(),
+      scope: z.string().max(2000).optional(),
+      assessmentType: z.string().max(120).optional(),
+      assessmentStyle: z.string().max(120).optional(),
+      businessSize: z.string().max(120).optional(),
+      sector: z.string().max(200).optional(),
+      yearsOperating: z.string().max(80).optional(),
+      socSize: z.string().max(120).optional(),
+      organisationalModel: z.string().max(200).optional(),
+      region: z.string().max(120).optional(),
+      geographicOperation: z.string().max(120).optional(),
+      notes: z.string().max(4000).optional(),
+    })
+    .optional(),
+  domains: z
+    .array(
+      z.object({
+        id: z.string().max(40),
+        name: z.string().max(80),
+        maturity: z.number().min(0).max(socScaleTop.maturity).nullable(),
+        targetMaturity: z.number().min(0).max(socScaleTop.maturity),
+        capability: z.number().min(0).max(socScaleTop.capability).nullable(),
+        targetCapability: z.number().min(0).max(socScaleTop.capability).optional(),
+        aspects: z
+          .array(
+            z.object({
+              id: z.string().max(80),
+              name: z.string().max(120),
+              maturity: z.number().min(0).max(socScaleTop.maturity).nullable(),
+              capability: z.number().min(0).max(socScaleTop.capability).nullable(),
+              inScope: z.boolean(),
+              completeness: z.number().min(0).max(1).optional(),
+              comments: z
+                .array(
+                  z.object({
+                    ref: z.string().max(40),
+                    text: z.string().max(1500),
+                  }),
+                )
+                .max(60)
+                .optional(),
+            }),
+          )
+          .max(30),
+      }),
+    )
+    .max(10),
+  nistCsf: z
+    .object({
+      version: z.string().max(40),
+      functions: z
+        .array(
+          z.object({
+            name: z.string().max(80),
+            maturity: z.number().min(0).max(socScaleTop.maturity).nullable(),
+            capability: z.number().min(0).max(socScaleTop.capability).nullable(),
+            categories: z
+              .array(
+                z.object({
+                  name: z.string().max(160),
+                  maturity: z.number().min(0).max(socScaleTop.maturity).nullable(),
+                  capability: z.number().min(0).max(socScaleTop.capability).nullable(),
+                }),
+              )
+              .max(20),
+          }),
+        )
+        .max(10),
+    })
+    .optional(),
+});
+
 /**
  * Validates imported `.crownguard.json` files before they touch app state.
  *
@@ -85,7 +167,7 @@ export const assessmentSchema = z.looseObject({
   // Legacy marker only. `schemaVersion` replaced it; the migration drops it.
   version: z.literal(1).optional(),
   schemaVersion: z.number().int().min(1).max(100_000).default(SCHEMA_VERSION),
-  // "ai-register" for the standalone AI use-case register flow. Absent, and meaning "full", in every older file.
+  // "ai-register" or "soc" for a standalone flow. Absent, and meaning "full", in every older file.
   mode: z.enum(modes).optional(),
   savedBy: z
     .looseObject({
@@ -198,6 +280,7 @@ export const assessmentSchema = z.looseObject({
         )
         .optional(),
       provider: z.enum(keys(socProviders)).optional(),
+      workbook: socWorkbookSchema.optional(),
     })
     .optional(),
   aiRegister: z
@@ -287,3 +370,5 @@ export type OrphanAnswer = NonNullable<Assessment["orphans"]>[string];
 export type AiUseCase = NonNullable<Assessment["aiRegister"]>["entries"][number];
 /** Per-domain overrides of the SOC model's default targets. */
 export type SocTargets = NonNullable<NonNullable<Assessment["soc"]>["targets"]>;
+/** Imported results from an official SOC-CMM Excel workbook (.xlsx). */
+export type SocWorkbookImport = NonNullable<NonNullable<Assessment["soc"]>["workbook"]>;

@@ -1,12 +1,14 @@
 import type { SocModel, SocQuestion } from "../content/schema";
 import { socScaleTop, type SocAnswer, type SocRating } from "../format/vocab";
-import type { SocTargets } from "../format/schema";
+import type { SocTargets, SocWorkbookImport } from "../format/schema";
 
 interface SocInput {
   answers: Record<string, SocAnswer>;
   /** Technology and service aspects left out of scoring. */
   outOfScope: string[];
   targets?: SocTargets;
+  /** Exact scores imported from an official SOC-CMM Excel workbook (.xlsx). */
+  workbook?: SocWorkbookImport;
 }
 
 interface SocAspectResult {
@@ -42,8 +44,8 @@ interface SocPriority {
   score: number;
   target: number;
   gap: number;
-  /** The aspect's lowest-rated question of this kind, and the description of the level above its rating. */
-  question: SocQuestion;
+  /** The aspect's lowest-rated question of this kind (when mapped to crownguard's catalogue), and the description of the next level. */
+  question?: SocQuestion;
   rating: SocAnswer | undefined;
   next?: { level: number; name: string; description: string };
 }
@@ -84,12 +86,102 @@ export function levelFor<L extends { level: number }>(scale: L[], score: number)
   return scale[Math.max(0, Math.min(scale.length - 1, Math.floor(score + 1e-9)))];
 }
 
+/** Build a `SocResult` directly from the exact decimal scores imported from an official SOC-CMM workbook. */
+function socFromWorkbook(model: SocModel, questions: SocQuestion[], wb: SocWorkbookImport): SocResult {
+  let answered = 0;
+  let total = 0;
+  const priorities: SocPriority[] = [];
+  const capabilityGaps: SocPriority[] = [];
+
+  const domains: SocDomainResult[] = wb.domains.map((d) => {
+    const hasCap = d.targetCapability !== undefined || d.capability !== null || d.aspects.some((a) => a.capability !== null);
+    const target = {
+      maturity: d.targetMaturity,
+      ...(hasCap ? { capability: d.targetCapability ?? model.targets.capability } : {}),
+    };
+    const aspects: SocAspectResult[] = d.aspects.map((a) => {
+      const qCount = a.inScope ? (hasCap && a.capability !== null ? 2 : 1) : 0;
+      const done = a.inScope ? (a.maturity !== null ? 1 : 0) + (hasCap && a.capability !== null ? 1 : 0) : 0;
+      if (a.inScope) {
+        total += qCount;
+        answered += done;
+      }
+      return {
+        id: a.id,
+        name: a.name,
+        domain: d.id,
+        inScope: a.inScope,
+        maturity: a.inScope ? a.maturity : null,
+        capability: a.inScope && hasCap ? a.capability : null,
+        answered: done,
+        unknown: 0,
+        total: qCount,
+      };
+    });
+
+    for (const aspect of aspects) {
+      const pushGap = (kind: SocQuestion["kind"], score: number | null, goal: number | undefined) => {
+        if (!aspect.inScope || score === null || goal === undefined || score >= goal) return;
+        const matched = questions.find((q) => q.aspect === aspect.id && q.kind === kind);
+        const top = socScaleTop[kind];
+        const nextLevel = Math.min(top, Math.floor(score + 1e-9) + 1);
+        const scale = kind === "maturity" ? model.scales.maturity : model.scales.capability;
+        (kind === "maturity" ? priorities : capabilityGaps).push({
+          aspect,
+          domain: d.name,
+          kind,
+          score,
+          target: goal,
+          gap: two(goal - score),
+          question: matched,
+          rating: Math.min(top, Math.round(score)) as SocRating,
+          next: {
+            level: nextLevel,
+            name: scale[nextLevel].name,
+            description: matched?.levels[nextLevel] ?? scale[nextLevel].description,
+          },
+        });
+      };
+      pushGap("maturity", aspect.maturity, target.maturity);
+      pushGap("capability", aspect.capability, target.capability);
+    }
+
+    const inScope = aspects.filter((a) => a.inScope);
+    const domainMat = d.maturity ?? mean(inScope.map((a) => a.maturity));
+    const domainCap = hasCap ? (d.capability ?? mean(inScope.map((a) => a.capability))) : null;
+    return {
+      id: d.id,
+      name: d.name,
+      maturity: inScope.length ? domainMat : null,
+      capability: inScope.length && hasCap ? domainCap : null,
+      target,
+      aspects,
+    };
+  });
+
+  const byGap = (x: SocPriority, y: SocPriority) => y.gap - x.gap;
+  const assessed = domains.filter((d) => d.maturity !== null);
+  return {
+    domains,
+    overall: mean(assessed.map((d) => d.maturity)),
+    overallTarget: mean((assessed.length ? assessed : domains).map((d) => d.target.maturity)) ?? model.targets.maturity,
+    answered,
+    unknown: 0,
+    total,
+    confidence: total ? two(answered / total) : 0,
+    priorities: priorities.sort(byGap),
+    capabilityGaps: capabilityGaps.sort(byGap),
+  };
+}
+
 /**
- * Indicative SOC maturity. Each aspect scores the mean of its question ratings (maturity 0-5, and capability 0-3 for
- * technology and services); a domain scores the unweighted mean of its in-scope aspects, as in SOC-CMM's basic tool.
- * Unknown and unanswered questions score 0, the same "uncertainty is not protection" rule the rest of crownguard uses.
+ * Indicative SOC maturity (or exact scores when an official SOC-CMM workbook was imported). Each aspect scores the
+ * mean of its question ratings (maturity 0-5, and capability 0-3 for technology and services); a domain scores the
+ * unweighted mean of its in-scope aspects, as in SOC-CMM's basic tool. Unknown and unanswered questions score 0, the
+ * same "uncertainty is not protection" rule the rest of crownguard uses.
  */
 export function socMaturity(model: SocModel, questions: SocQuestion[], input: SocInput): SocResult {
+  if (input.workbook) return socFromWorkbook(model, questions, input.workbook);
   const skipped = new Set(input.outOfScope);
   let answered = 0;
   let unknown = 0;

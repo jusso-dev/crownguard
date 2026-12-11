@@ -22,7 +22,7 @@ describe("save and resume", () => {
   });
 
   it("keeps a resumed step inside the step list", () => {
-    for (const mode of ["full", "ai-register"] as const) {
+    for (const mode of ["full", "ai-register", "soc"] as const) {
       const last = stepsFor(mode).length - 1;
       expect([undefined, -3, 2.7, 99].map((n) => clampStep(n, mode))).toEqual([0, 0, 2, last]);
     }
@@ -35,6 +35,7 @@ describe("save and resume", () => {
     expect(stepsFor()[currentStep(named)]).toBe("Crown jewels");
     expect(stepsFor()[currentStep({ ...named, jewels: [{ id: "j1" } as CrownJewel] })]).toBe("Report");
     expect(stepsFor("ai-register")[currentStep({ ...blank, mode: "ai-register" as const, org: named.org })]).toBe("Report");
+    expect(stepsFor("soc")[currentStep({ ...blank, mode: "soc" as const, org: named.org })]).toBe("Report");
     // load() stores the capped step, so Generate on Report can't be reached by editing the file.
     const { useStore } = await import("./store");
     useStore.getState().load(blank);
@@ -263,6 +264,68 @@ describe("the standalone AI register mode", () => {
     expect(hasProgress(useStore.getState().assessment)).toBe(false);
     s.addAiUseCase(catalogue.aiRegister!.model.kinds[0]);
     expect(hasProgress(useStore.getState().assessment)).toBe(true);
+  });
+});
+
+describe("the standalone SOC maturity mode", () => {
+  it("runs its own five-step list and reaches Report from an organisation name alone", async () => {
+    const { useStore } = await import("./store");
+    const s = useStore.getState();
+    s.reset();
+    s.setMode("soc", 0);
+    s.setSocIncluded(true);
+    expect(stepsFor("soc")).toEqual(["Organisation", "SOC maturity", "Review", "Branding", "Report"]);
+    expect(useStore.getState().assessment.mode).toBe("soc");
+    expect(hasProgress(useStore.getState().assessment)).toBe(false);
+    s.setSocAnswer("SOC-BUS-001", 3);
+    expect(hasProgress(useStore.getState().assessment)).toBe(true);
+  });
+
+  it("upgrading to a full assessment keeps every SOC answer, target, note and provider", async () => {
+    const { useStore } = await import("./store");
+    const s = useStore.getState();
+    s.reset();
+    s.setMode("soc", 0);
+    s.setSocIncluded(true);
+    s.setSocProvider("hybrid");
+    s.setSocAnswer("SOC-BUS-001", 3);
+    s.setSocNote("SOC-BUS-001", "Charter approved.");
+    s.setSocTarget("business", "maturity", 4);
+    s.setSocScope("network-monitoring", false);
+
+    s.setMode("full", stepIndex("full", "environment"));
+    const a = useStore.getState().assessment;
+    expect(a.mode).toBeUndefined();
+    expect(stepsFor()[a.progress!.step]).toBe("Environment");
+    expect(a.soc).toEqual({
+      provider: "hybrid",
+      answers: { "SOC-BUS-001": 3 },
+      notes: { "SOC-BUS-001": "Charter approved." },
+      targets: { business: { maturity: 4 } },
+      outOfScope: ["network-monitoring"],
+    });
+  });
+
+  it("carries mode: 'soc' through a save and reopen", async () => {
+    const { useStore } = await import("./store");
+    const { toSaveFile } = await import("../format/saveFile");
+    const { parseAssessment } = await import("../format/parse");
+    const s = useStore.getState();
+    s.reset();
+    s.setMode("soc", 1);
+    s.setOrg({ name: "Riverbend Health" });
+    s.setSocIncluded(true);
+    s.setSocAnswer("SOC-BUS-001", 2);
+    const raw = JSON.parse(toSaveFile(useStore.getState().assessment)) as Record<string, unknown>;
+    expect(raw.mode).toBe("soc");
+    expect(raw.schemaVersion).toBe(SCHEMA_VERSION);
+    const parsed = parseAssessment(raw);
+    expect(parsed.kind).toBe("ok");
+    if (parsed.kind === "ok") {
+      expect(parsed.assessment.mode).toBe("soc");
+      expect(parsed.assessment.progress?.step).toBe(1);
+      expect(parsed.assessment.soc?.answers["SOC-BUS-001"]).toBe(2);
+    }
   });
 });
 

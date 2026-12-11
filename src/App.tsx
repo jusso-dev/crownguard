@@ -2,11 +2,16 @@ import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useStat
 import { catalogue, contentHash, ensurePlatforms, allQuestionIds } from "./content/catalogue";
 import { useEnsurePlatforms } from "./content/useCatalogue";
 import { activeQuestions, effectiveAnswers } from "./engine/risk";
+import { socMaturity } from "./engine/soc";
 import type { Mode } from "./format/vocab";
+import { emptyAssessment } from "./format/empty";
+import { detectSchemaVersion } from "./format/migrations";
 import { SCHEMA_VERSION, type Assessment } from "./format/schema";
 import { afterStepChange } from "./wizard/a11y";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
+import { detectImporter, readScan } from "./imports";
+import { assertImportBytes } from "./imports/limits";
 import { backupIsEncrypted, isEphemeralMode, protectionSnapshot, recoveryDownload, rehydrateNotices, storageWriteFailed, subscribeProtection, unreadableBackup } from "./wizard/persistence";
 import {
   EphemeralToggle,
@@ -17,7 +22,7 @@ import {
 import { toEncryptedSaveFile, toSaveFile } from "./format/saveFile";
 import { getSessionPassphrase, hasLockedEnvelope, setSessionPassphrase } from "./wizard/sessionSecrets";
 import { hasProgress, storageAvailable, useReachable, useStep, useStore } from "./wizard/store";
-import { currentStep, modeOf, stepsFor, stepsOf, type StepId } from "./wizard/flow";
+import { currentStep, modeOf, stepIndex, stepsFor, stepsOf, type StepId } from "./wizard/flow";
 import { Button, Card, Field, inputClass } from "./wizard/ui";
 import { forgetProgress } from "./wizard/unlock";
 import { fileNames, OPEN_FILE_EVENT } from "./wizard/files";
@@ -50,23 +55,54 @@ const views: Record<StepId, () => React.JSX.Element | null> = {
   report: ReportStep,
 };
 
-const saveFileName = (a: Assessment) => fileNames.assessment(a.org.name, modeOf(a) === "ai-register");
+const saveFileName = (a: Assessment) => fileNames.assessment(a.org.name, modeOf(a));
 
-/** Start a fresh assessment in the flow given. The register itself is started on its step, as in the full assessment. */
+/** A quick-start choice from the Home Screen. */
+type QuickStart =
+  | { kind: "full" }
+  | { kind: "platform"; platform: string; modules?: string[] }
+  | { kind: "soc" }
+  | { kind: "ai-register" };
+
+/** Start a fresh assessment in the flow given. Standalone SOC turns SOC on immediately so its questions open right away. */
 function startAssessment(mode: Mode) {
   const s = useStore.getState();
   s.reset();
   s.setMode(mode, 0);
+  if (mode === "soc") s.setSocIncluded(true);
+}
+
+/** Start a quick assessment with a platform (and optional modules) pre-selected. */
+function startQuick(choice: QuickStart) {
+  if (choice.kind !== "platform") {
+    startAssessment(choice.kind);
+    return;
+  }
+  const s = useStore.getState();
+  s.reset();
+  s.setMode("full", 0);
+  const tier = catalogue.platforms.get(choice.platform)?.platform.licenceTiers[0]?.id;
+  s.update(() => ({
+    platforms: [choice.platform],
+    modules: choice.modules?.length ? { [choice.platform]: choice.modules } : {},
+    licence: tier ? { [choice.platform]: tier } : {},
+  }));
+  void ensurePlatforms([choice.platform]);
 }
 
 /**
- * The `#/ai-register` link: read once when the app loads, then cleared from the address bar so a refresh doesn't
- * fight saved progress. `true` means the link wants the standalone AI register flow.
+ * Deep links (`#/ai-register`, `#/soc`): read once when the app loads, then cleared from the address bar so a refresh
+ * doesn't fight saved progress.
  */
-const linkedAiRegister = (() => {
-  if (window.location.hash !== "#/ai-register") return false;
+const linkedStandalone: Exclude<Mode, "full"> | null = (() => {
+  const map: Record<string, Exclude<Mode, "full">> = {
+    "#/ai-register": "ai-register",
+    "#/soc": "soc",
+  };
+  const mode = map[window.location.hash];
+  if (!mode) return null;
   history.replaceState(null, "", window.location.pathname + window.location.search);
-  return true;
+  return mode;
 })();
 
 /** A message in the header bar. `details` are the individual problems; `actions` are what the user can do about it. */
@@ -155,21 +191,33 @@ function ResumeCard({
   onContinue,
   onSave,
   onNew,
-  onStartRegister,
+  linkedMode,
+  onStartLinked,
   onPrivacyChange,
 }: {
   onContinue: () => void;
   onSave: () => void;
   onNew: () => void;
-  onStartRegister?: () => void;
+  linkedMode?: Exclude<Mode, "full">;
+  onStartLinked?: () => void;
   onPrivacyChange?: () => void;
 }) {
   const a = useStore((s) => s.assessment);
   const now = useNow();
+  const mode = modeOf(a);
   const platformsReady = useEnsurePlatforms(a.platforms);
-  const questions = platformsReady ? activeQuestions(catalogue, a) : [];
+  const questions = mode === "full" && platformsReady ? activeQuestions(catalogue, a) : [];
   const answers = effectiveAnswers(a);
   const answered = questions.filter((q) => answers[q.id]).length;
+  const socResult = mode === "soc" && catalogue.soc ? socMaturity(catalogue.soc.model, catalogue.soc.questions, a.soc ?? { answers: {}, outOfScope: [] }) : undefined;
+  const progressRatio =
+    mode === "soc"
+      ? socResult && socResult.total > 0
+        ? socResult.answered / socResult.total
+        : null
+      : questions.length > 0
+        ? answered / questions.length
+        : null;
   const at = currentStep(a);
   return (
     <div className="mx-auto mt-4 max-w-xl overflow-hidden rounded-[var(--radius-card)] border border-rule bg-surface">
@@ -182,18 +230,32 @@ function ResumeCard({
           <dt className="text-muted">You were on</dt>
           <dd className="text-ink">
             <span className="mr-2 font-mono text-xs text-muted">{pad(at + 1)}</span>
-            <span>{stepsFor(modeOf(a))[at]}</span>
+            <span>{stepsFor(mode)[at]}</span>
           </dd>
-          <dt className="text-muted">Crown jewels</dt>
-          <dd className="tabular-nums text-ink">{a.jewels.length}</dd>
-          <dt className="text-muted">Questions answered</dt>
-          <dd className="tabular-nums text-ink">{answered} of {questions.length}</dd>
+          {mode === "soc" ? (
+            <>
+              <dt className="text-muted">SOC questions</dt>
+              <dd className="tabular-nums text-ink">{socResult ? `${socResult.answered} of ${socResult.total}` : "–"}</dd>
+            </>
+          ) : mode === "ai-register" ? (
+            <>
+              <dt className="text-muted">AI use cases</dt>
+              <dd className="tabular-nums text-ink">{a.aiRegister?.entries.length ?? 0}</dd>
+            </>
+          ) : (
+            <>
+              <dt className="text-muted">Crown jewels</dt>
+              <dd className="tabular-nums text-ink">{a.jewels.length}</dd>
+              <dt className="text-muted">Questions answered</dt>
+              <dd className="tabular-nums text-ink">{answered} of {questions.length}</dd>
+            </>
+          )}
           <dt className="text-muted">Last saved</dt>
           <dd className="text-ink">{relativeTime(a.updatedAt, now)}</dd>
         </dl>
-        {questions.length > 0 && (
+        {progressRatio !== null && (
           <div className="mt-5 h-1 overflow-hidden rounded-full bg-rule" aria-hidden>
-            <div className="h-full bg-accent" style={{ width: `${Math.round((answered / questions.length) * 100)}%` }} />
+            <div className="h-full bg-accent" style={{ width: `${Math.round(progressRatio * 100)}%` }} />
           </div>
         )}
       </div>
@@ -202,14 +264,15 @@ function ResumeCard({
         <Button variant="secondary" onClick={onSave}>Save file</Button>
         <Button variant="ghost" className="sm:ml-auto" onClick={onNew}>Start a new assessment</Button>
       </div>
-      {onStartRegister && (
+      {linkedMode && onStartLinked && (
         <div className="border-t border-rule bg-paper px-7 py-4 text-sm text-ink-2">
           <p>
-            You followed a link to the AI use-case register. Starting it gives you a fresh, standalone register and removes
-            this assessment from {THIS} — use <strong className="font-medium text-ink">Save file</strong> first to keep it.
+            You followed a link to the {linkedMode === "soc" ? "SOC maturity assessment" : "AI use-case register"}. Starting
+            it gives you a fresh, standalone assessment and removes this one from {THIS} — use{" "}
+            <strong className="font-medium text-ink">Save file</strong> first to keep it.
           </p>
-          <Button variant="secondary" className="mt-3" onClick={onStartRegister}>
-            Start an AI use-case register instead
+          <Button variant="secondary" className="mt-3" onClick={onStartLinked}>
+            {linkedMode === "soc" ? "Start a SOC maturity assessment instead" : "Start an AI use-case register instead"}
           </Button>
         </div>
       )}
@@ -225,46 +288,171 @@ function ResumeCard({
   );
 }
 
-/** The first-run choice: the full crown-jewel assessment, or the standalone AI use-case register. */
-function StartCard({ onPick, onPrivacyChange }: { onPick: (mode: Mode) => void; onPrivacyChange?: () => void }) {
+/** Quick-start options shown on the simplified Home Screen. */
+const quickStarts: readonly {
+  id: string;
+  tag: string;
+  title: string;
+  summary: string;
+  action: string;
+  choice: QuickStart;
+}[] = [
+  {
+    id: "aws",
+    tag: "Cloud",
+    title: "AWS",
+    summary: "AWS accounts, IAM, data stores, workloads, Bedrock AI and Prowler scans.",
+    action: "Start AWS assessment",
+    choice: { kind: "platform", platform: "aws" },
+  },
+  {
+    id: "azure-m365",
+    tag: "Cloud",
+    title: "Azure & Microsoft 365",
+    summary: "Entra ID, Microsoft 365 and Azure posture, with M365-Secure and Prowler imports.",
+    action: "Start Azure & M365",
+    choice: { kind: "platform", platform: "microsoft", modules: ["azure"] },
+  },
+  {
+    id: "google",
+    tag: "Cloud",
+    title: "Google Workspace",
+    summary: "Workspace, Drive, Gmail, Gemini and optional Google Cloud, with ScubaGoggles imports.",
+    action: "Start Google assessment",
+    choice: { kind: "platform", platform: "google" },
+  },
+  {
+    id: "soc",
+    tag: "Standalone",
+    title: "SOC maturity",
+    summary: "Import an official SOC-CMM (.xlsx) workbook or self-assess for executive PDF & DOCX reports.",
+    action: "SOC maturity only",
+    choice: { kind: "soc" },
+  },
+  {
+    id: "ai-register",
+    tag: "Standalone",
+    title: "AI use-case register",
+    summary: "DTA accountability register, readiness check, CSV/XLSX export and PDF.",
+    action: "AI use-case register only",
+    choice: { kind: "ai-register" },
+  },
+];
+
+/** The Home Screen: quick assessment shortcuts, scan import, full crown-jewel assessment and local privacy controls. */
+function StartCard({
+  onPick,
+  onImportScan,
+  onImportSocCmm,
+  onOpenFile,
+  onPrivacyChange,
+}: {
+  onPick: (choice: QuickStart) => void;
+  onImportScan: (file: File) => void;
+  onImportSocCmm: (file: File) => void;
+  onOpenFile: () => void;
+  onPrivacyChange?: () => void;
+}) {
+  const scanInput = useRef<HTMLInputElement>(null);
+  const socInput = useRef<HTMLInputElement>(null);
   return (
-    <div className="mx-auto mt-4 max-w-2xl">
+    <div className="mx-auto mt-4 max-w-3xl">
       <div className="overflow-hidden rounded-[var(--radius-card)] border border-rule bg-surface">
-        <div className="p-7">
+        <div className="p-6 sm:p-7">
           <p className="mono-label text-accent">Start</p>
           <h1 id="step-heading" tabIndex={-1} className="mt-2 text-[1.75rem] font-semibold leading-tight outline-none">
             What would you like to do?
           </h1>
-          <p className="mt-3 text-sm leading-relaxed text-ink-2">
-            Everything runs {HERE}, and nothing you enter is sent anywhere. You can switch from the register to
-            the full assessment later without losing anything.
+          <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-ink-2">
+            Pick a quick assessment below, import an official SOC-CMM workbook or cloud scan, or run the full
+            crown-jewel assessment. Everything runs {HERE} — nothing leaves your device.
           </p>
         </div>
-        <div className="grid gap-px border-t border-rule bg-rule sm:grid-cols-2">
-          <Card className="flex flex-col rounded-none! border-0!">
-            <p className="flex-1 text-sm leading-relaxed text-ink-2">
-              Name the crown jewels whose loss would hurt most, check how well your Microsoft, Google or AWS environment
-              protects them, and get a risk report. Includes the AI use-case register as an optional step.
+
+        <section aria-labelledby="quick-assessments-heading" className="border-t border-rule">
+          <div className="border-b border-rule bg-paper px-6 py-2.5 sm:px-7">
+            <h2 id="quick-assessments-heading" className="mono-label text-muted">
+              Quick assessments
+            </h2>
+          </div>
+          <div className="grid gap-px bg-rule sm:grid-cols-2 lg:grid-cols-3">
+            {quickStarts.map((item) => (
+              <Card key={item.id} className="flex flex-col rounded-none! border-0! p-5!">
+                <span className="mono-label text-muted">{item.tag}</span>
+                <h3 className="mt-1 font-display text-base font-semibold tracking-[-0.01em] text-ink">{item.title}</h3>
+                <p className="mt-1.5 flex-1 text-sm leading-relaxed text-ink-2">{item.summary}</p>
+                {item.id === "soc" ? (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button variant="secondary" onClick={() => socInput.current?.click()}>
+                      Import SOC-CMM (.xlsx)
+                    </Button>
+                    <Button variant="ghost" onClick={() => onPick(item.choice)}>
+                      {item.action}
+                    </Button>
+                    <input
+                      ref={socInput}
+                      type="file"
+                      accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                      className="hidden"
+                      data-testid="start-soc-xlsx-input"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) onImportSocCmm(f);
+                        e.target.value = "";
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <Button variant="secondary" className="mt-4 self-start" onClick={() => onPick(item.choice)}>
+                    {item.action}
+                  </Button>
+                )}
+              </Card>
+            ))}
+            <Card className="flex flex-col rounded-none! border-0! p-5!">
+              <span className="mono-label text-muted">Import</span>
+              <h3 className="mt-1 font-display text-base font-semibold tracking-[-0.01em] text-ink">Start from a scan</h3>
+              <p className="mt-1.5 flex-1 text-sm leading-relaxed text-ink-2">
+                Pre-fill answers from a Prowler (AWS/Azure), M365-Secure or ScubaGoggles export.
+              </p>
+              <Button variant="secondary" className="mt-4 self-start" onClick={() => scanInput.current?.click()}>
+                Import scan file
+              </Button>
+              <input
+                ref={scanInput}
+                type="file"
+                accept=".json,.csv,.xlsx,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                className="hidden"
+                data-testid="start-scan-input"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onImportScan(f);
+                  e.target.value = "";
+                }}
+              />
+            </Card>
+          </div>
+        </section>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-rule bg-paper px-6 py-5 sm:px-7">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-base font-semibold tracking-[-0.01em] text-ink">Full assessment</h2>
+            <p className="mt-1 max-w-[60ch] text-sm leading-relaxed text-ink-2">
+              Combine multiple platforms, crown jewels, controls, SOC maturity and the AI register in one branded PDF report.
             </p>
-            <Button className="mt-4 self-start" onClick={() => onPick("full")}>Full crown-jewel assessment</Button>
-          </Card>
-          <Card className="flex flex-col rounded-none! border-0!">
-            <p className="flex-1 text-sm leading-relaxed text-ink-2">
-              Record each AI use case against the DTA&apos;s Standard for accountability and get a register PDF, plus CSV
-              and XLSX for your own records. No platform, crown jewels or controls questions needed — only an
-              organisation name.
-            </p>
-            <Button className="mt-4 self-start" onClick={() => onPick("ai-register")}>AI use-case register only</Button>
-          </Card>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => onPick({ kind: "full" })}>Full crown-jewel assessment</Button>
+            <Button variant="secondary" onClick={onOpenFile}>
+              Open saved file
+            </Button>
+          </div>
         </div>
-        <div className="space-y-4 border-t border-rule bg-paper px-7 py-4">
+
+        <div className="space-y-4 border-t border-rule bg-surface px-6 py-4 sm:px-7">
           <PassphraseFields idPrefix="start" onApplied={() => onPrivacyChange?.()} />
           <EphemeralToggle onChange={() => onPrivacyChange?.()} />
         </div>
-        <p className="border-t border-rule px-7 py-3 text-xs leading-relaxed text-muted">
-          Not sure? Start with the AI use-case register — it&apos;s the shorter flow, and it can become a full
-          crown-jewel assessment later.
-        </p>
       </div>
     </div>
   );
@@ -416,10 +604,10 @@ export function App() {
         setScreen("start");
       } else if (hasProgress(a)) {
         setScreen("resume");
-      } else if (linkedAiRegister) {
+      } else if (linkedStandalone) {
         if (!linked.current) {
           linked.current = true;
-          startAssessment("ai-register");
+          startAssessment(linkedStandalone);
         }
         setScreen("wizard");
       } else {
@@ -638,11 +826,126 @@ export function App() {
     if (!hasProgress(assessment) || window.confirm(`Start a new assessment? The current one will be removed from ${THIS}. Choose Cancel, then Save file, if you want to keep it.`)) closeAssessment("start");
   }
 
-  /** The deep link on a resumed assessment: start the standalone register only after the user confirms it. */
-  function startLinkedRegister() {
-    if (window.confirm(`Start a fresh AI use-case register? The assessment saved in ${THIS} will be removed. Choose Cancel, then Save file, if you want to keep it.`)) {
+  /** Start a standalone SOC maturity assessment directly from an official SOC-CMM Excel workbook (.xlsx). */
+  async function onStartFromSocCmm(file: File) {
+    const seq = ++openSeq.current;
+    setNotice(undefined);
+    try {
+      const { importSocCmmWorkbook } = await import("./imports/socCmm");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (seq !== openSeq.current) return;
+      const res = await importSocCmmWorkbook(bytes, file.name, catalogue.soc);
+      if (seq !== openSeq.current) return;
+      const s = useStore.getState();
+      s.reset();
+      s.setMode("soc", 0);
+      s.importSocWorkbook(res);
+      const hasOrg = Boolean(useStore.getState().assessment.org.name.trim());
+      const land = hasOrg ? stepIndex("soc", "review") : 0;
+      s.setStep(land);
+      saver.reset();
+      lastSavedAssessment.current = undefined;
+      setFileSave(undefined);
+      setEphemeral(isEphemeralMode());
+      setScreen("wizard");
+      setNotice({
+        kind: res.allZero ? "warn" : "ok",
+        text: `Imported ${res.inScopeCount} in-scope aspects from ${file.name}${res.workbook.version ? ` (SOC-CMM v${res.workbook.version})` : ""}. ${
+          hasOrg
+            ? "Review the executive summary below, then export your branded PDF or Word (.docx) report."
+            : "Name your organisation (and optional logo), then review and export your executive PDF and Word (.docx) reports."
+        }`,
+        details: res.allZero
+          ? ["All in-scope scores in this workbook are 0. If answers were entered outside Excel, open and save the workbook in Excel so cached formula values are written."]
+          : undefined,
+      });
+    } catch (e) {
+      if (seq !== openSeq.current) return;
+      setNotice({ kind: "error", text: `Couldn't import SOC-CMM workbook: ${e instanceof Error ? e.message : String(e)}.` });
+    }
+  }
+
+  /** Start a fresh assessment directly from a scanner export (Prowler, M365-Secure, ScubaGoggles). */
+  async function onStartFromScan(file: File) {
+    if (/\.xlsx$/i.test(file.name)) {
+      await onStartFromSocCmm(file);
+      return;
+    }
+    const seq = ++openSeq.current;
+    setNotice(undefined);
+    try {
+      assertImportBytes(file.size);
+      const text = await file.text();
+      if (seq !== openSeq.current) return;
+      const found = detectImporter(text);
+      if (!found) {
+        // If someone picked a saved .crownguard.json or encrypted file here, open it seamlessly instead of failing.
+        try {
+          const parsed = JSON.parse(text) as unknown;
+          if (isEncryptedEnvelope(parsed) || detectSchemaVersion(parsed) !== undefined) {
+            onOpened({ name: file.name, text });
+            return;
+          }
+        } catch {
+          // Not JSON; fall through to the scan error message.
+        }
+        setNotice({
+          kind: "error",
+          text: "Couldn't import that scan: this file isn't a recognised Prowler (AWS/Azure), M365-Secure or ScubaGoggles export. To reopen a saved assessment, choose Open saved file.",
+        });
+        return;
+      }
+      await ensurePlatforms([found.platform]);
+      if (seq !== openSeq.current) return;
+      const tier = catalogue.platforms.get(found.platform)?.platform.licenceTiers[0]?.id;
+      const modules = found.requiresModule ? { [found.platform]: [found.requiresModule] } : {};
+      const draft: Assessment = {
+        ...emptyAssessment(),
+        platforms: [found.platform],
+        modules,
+        licence: tier ? { [found.platform]: tier } : {},
+      };
+      const result = readScan(catalogue, found, text, draft);
+      const orgName = (result.tenant || result.domain || "").trim().slice(0, 200);
+      const s = useStore.getState();
+      s.reset();
+      s.setMode("full", 0);
+      s.update((a) => ({
+        org: { ...a.org, name: orgName },
+        platforms: [found.platform],
+        modules,
+        licence: tier ? { [found.platform]: tier } : {},
+      }));
+      const applied = s.applyScan(result, { platform: found.platform, overwrite: true, licence: !!result.licence });
+      const land = orgName ? stepIndex("full", "jewels") : 0;
+      s.setStep(land);
+      saver.reset();
+      lastSavedAssessment.current = undefined;
+      setFileSave(undefined);
+      setEphemeral(isEphemeralMode());
+      setScreen("wizard");
+      setNotice({
+        kind: result.warnings?.length ? "warn" : "ok",
+        text: `Imported ${applied} answer${applied === 1 ? "" : "s"} from ${result.tool} (${result.tenant}). ${
+          land > 0
+            ? "Add your crown jewels to score risk, or go back to edit Organisation and Environment."
+            : "Name your organisation to continue."
+        }`,
+        details: result.warnings,
+      });
+    } catch (e) {
+      if (seq !== openSeq.current) return;
+      setNotice({ kind: "error", text: `Couldn't import that scan: ${e instanceof Error ? e.message : String(e)}.` });
+    }
+  }
+
+  /** The deep link on a resumed assessment: start the standalone flow only after the user confirms it. */
+  function startLinkedStandalone() {
+    if (!linkedStandalone) return;
+    const label = linkedStandalone === "soc" ? "SOC maturity assessment" : "AI use-case register";
+    if (window.confirm(`Start a fresh ${label}? The assessment saved in ${THIS} will be removed. Choose Cancel, then Save file, if you want to keep it.`)) {
       closeAssessment("wizard");
-      startAssessment("ai-register");
+      startAssessment(linkedStandalone);
     }
   }
 
@@ -809,15 +1112,18 @@ export function App() {
             onSave={() => void saveFile()}
             onNew={startNew}
             onPrivacyChange={() => setEphemeral(isEphemeralMode())}
-            {...(linkedAiRegister ? { onStartRegister: startLinkedRegister } : {})}
+            {...(linkedStandalone ? { linkedMode: linkedStandalone, onStartLinked: startLinkedStandalone } : {})}
           />
         </main>
       ) : screen === "start" ? (
         <main id="main-content" tabIndex={-1} className="px-4 py-10 outline-none sm:px-6">
           <StartCard
             onPrivacyChange={() => setEphemeral(isEphemeralMode())}
-            onPick={(m) => {
-              startAssessment(m);
+            onImportScan={(file) => void onStartFromScan(file)}
+            onImportSocCmm={(file) => void onStartFromSocCmm(file)}
+            onOpenFile={() => openPicker()}
+            onPick={(choice) => {
+              startQuick(choice);
               setEphemeral(isEphemeralMode());
               setScreen("wizard");
             }}
