@@ -3,8 +3,12 @@ name: Dependabot auto-merge
 # Enables squash auto-merge for Dependabot pull requests carrying patch updates or grouped minor dev-dependency updates.
 # Required CI checks still have to pass before GitHub merges the pull request. Major updates and minor runtime or
 # Actions updates stay open for review.
+#
+# Uses pull_request (GitHub's documented pattern for Dependabot auto-merge), not pull_request_target: since
+# 2 Dec 2026 GitHub blocks pull_request_target on public repos by default, which made every run end in
+# startup_failure (#111). Dependabot PRs come from this repository, so the job-level permissions below still apply.
 
-on: pull_request_target
+on: pull_request
 
 permissions: {}
 
