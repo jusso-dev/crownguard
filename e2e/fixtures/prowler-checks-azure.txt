@@ -1,5 +1,5 @@
-# Check ids in Prowler azure at tag 5.51.0 (2026-11-19), taken from the check directory names in
-# https://github.com/prowler-cloud/prowler/tree/5.51.0/prowler/providers/azure/services.
+# Check ids in Prowler azure at tag 5.55.0 (2026-12-11), taken from the check directory names in
+# https://github.com/prowler-cloud/prowler/tree/5.55.0/prowler/providers/azure/services.
 # One id per line. Regenerate when content/imports/prowler-azure.yaml moves to a newer Prowler.
 aisearch_service_not_publicly_accessible
 aiservices_account_diagnostic_logging_enabled
@@ -14,7 +14,9 @@ aiservices_deployment_content_filter_prompt_shield_enabled
 aks_cluster_auto_upgrade_enabled
 aks_cluster_azure_monitor_enabled
 aks_cluster_defender_enabled
+aks_cluster_kms_cmk_encryption_enabled
 aks_cluster_local_accounts_disabled
+aks_cluster_node_os_upgrade_channel_enabled
 aks_cluster_rbac_enabled
 aks_clusters_created_with_private_nodes
 aks_clusters_public_access_disabled
@@ -36,10 +38,12 @@ app_function_identity_is_configured
 app_function_identity_without_admin_privileges
 app_function_latest_runtime_version
 app_function_not_publicly_accessible
+app_function_remote_debugging_disabled
 app_function_vnet_integration_enabled
 app_http_logs_enabled
 app_minimum_tls_version_12
 app_register_with_identity
+app_remote_debugging_disabled
 appinsights_ensure_is_configured
 containerregistry_admin_user_disabled
 containerregistry_not_publicly_accessible
@@ -54,6 +58,7 @@ cosmosdb_account_use_private_endpoints
 databricks_workspace_cmk_encryption_enabled
 databricks_workspace_no_public_ip_enabled
 databricks_workspace_public_network_access_disabled
+databricks_workspace_uses_private_endpoint
 databricks_workspace_vnet_injection_enabled
 defender_additional_email_configured_with_a_security_contact
 defender_assessments_vm_endpoint_protection_installed
@@ -159,6 +164,7 @@ postgresql_flexible_server_log_checkpoints_on
 postgresql_flexible_server_log_connections_on
 postgresql_flexible_server_log_disconnections_on
 postgresql_flexible_server_log_retention_days_greater_3
+postgresql_flexible_server_public_network_access_disabled
 recovery_vault_backup_policy_retention_adequate
 recovery_vault_has_protected_items
 sqlserver_auditing_enabled
