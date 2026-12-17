@@ -76,7 +76,7 @@
   remediation: >-
     Start from the Purview DLP templates for Australian privacy and financial data, run them in
     simulation mode, tune false positives, then enforce with policy tips and override justification.
-    Extend to Teams chat, endpoints and Copilot with E5 or E5 Compliance licences.
+    Extend to Teams chat, endpoints and Copilot with E5 or Purview Suite licences.
   effort: M
   licence: [purview-dlp]
   sources: [ms-dlp, ms-purview-licensing]

@@ -453,8 +453,9 @@ AI technical standard pages are marked this way because the AI register depends 
 
 **Mapping drift.** Each watch run compares import mappings with upstream check lists (`scripts/watch/mappings.ts`):
 M365-Secure `CHECKS.md` is fetched live; Prowler and ScubaGoggles use the pinned id lists under `e2e/fixtures/`.
-Mapped ids that disappeared upstream are actionable; new ids in a family that already has mappings are suggestions.
-Unit tests inject fixtures and never hit the network.
+Mapped ids that disappeared upstream are always reported; unmapped ids in a family that already has mappings are only
+suggested when newly added since the previous acknowledged list in `watch/state.json`. Unit tests inject fixtures and
+never hit the network.
 
 **First sight.** A source with no baseline entry is recorded as a baseline update ("Started tracking"), never as a
 "changed" finding. Merging that PR acknowledges the fingerprint; the next run compares against it.

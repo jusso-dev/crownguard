@@ -155,6 +155,7 @@
   sources: [aws-ebs-default-encryption, aws-rds-encryption]
   refs:
     - { framework: cis-aws, ref: "6.1.1" }
+    - { framework: cis-aws, ref: "3.1.5" }
     - { framework: cis-aws, ref: "3.2.1" }
     - { framework: cis-aws, ref: "3.3.1" }
     - { framework: aws-fsbp, ref: EC2.3 }
@@ -392,6 +393,7 @@
   effort: S
   sources: [aws-rds-deletion, aws-dynamodb-tables]
   refs:
+    - { framework: cis-aws, ref: "3.2.5" }
     - { framework: aws-fsbp, ref: RDS.7 }
     - { framework: aws-fsbp, ref: RDS.8 }
     - { framework: aws-fsbp, ref: DynamoDB.6 }

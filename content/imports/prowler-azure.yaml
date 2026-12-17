@@ -24,14 +24,15 @@ mappings:
     rationale: Confirms App Service and Functions apps have a managed identity; it can't see whether keys or connection strings are still used, or cover VMs, AKS and Container Apps, so a pass caps at Partial.
     cap: partial
   - question: MS-AZ-006
-    checks: [storage_default_network_access_rule_is_denied, cosmosdb_account_firewall_use_selected_networks, sqlserver_unrestricted_inbound_access, postgresql_flexible_server_allow_access_services_disabled, aisearch_service_not_publicly_accessible]
-    rationale: Default-deny storage networking, selected networks on Cosmos DB, no 0.0.0.0-255.255.255.255 SQL rule, Azure services access off on PostgreSQL and no public AI Search are evidence the data services are closed. MySQL, key vaults, Foundry resources and SQL's 'Allow Azure services' rule aren't all checked, and a default-deny account can still have a broad IP allow list, so a pass caps at Partial. Prowler checks every resource, not only those holding sensitive data, and AI Search with IP rules may fail although the question accepts allow lists, so a fail goes to review.
+    checks: [storage_default_network_access_rule_is_denied, cosmosdb_account_firewall_use_selected_networks, sqlserver_unrestricted_inbound_access, postgresql_flexible_server_allow_access_services_disabled, postgresql_flexible_server_public_network_access_disabled, aisearch_service_not_publicly_accessible]
+    rationale: Default-deny storage networking, selected networks on Cosmos DB, no 0.0.0.0-255.255.255.255 SQL rule, Azure services access and public network access off on PostgreSQL and no public AI Search are evidence the data services are closed. MySQL, key vaults, Foundry resources and SQL's 'Allow Azure services' rule aren't all checked, and a default-deny account can still have a broad IP allow list, so a pass caps at Partial. Prowler checks every resource, not only those holding sensitive data, and PostgreSQL or AI Search with IP rules may fail although the question accepts allow lists, so a fail goes to review.
     cap: partial
     failIsInconclusive: true
   - question: MS-AZ-007
-    checks: [iam_subscription_roles_owner_custom_not_created]
-    rationale: Fails when a custom role grants Owner-level (*) rights at subscription scope; the number of Owners isn't checked, so a pass caps at Partial.
+    checks: [iam_subscription_roles_owner_custom_not_created, iam_subscription_owners_between_2_and_3]
+    rationale: Checks custom Owner-level roles and that each subscription has two or three Owners (including inherited management-group Owners); non-production subscriptions or a single-owner subscription fail without risk, and other admin role scoping isn't checked.
     cap: partial
+    failIsInconclusive: true
   - question: MS-AZ-009
     checks: [entra_conditional_access_policy_require_mfa_for_management_api, entra_conditional_access_policy_require_mfa_for_admin_portals]
     rationale: Confirm an enabled Conditional Access policy for All users requires MFA for Windows Azure Service Management API and admin portals, but not the phishing-resistant authentication strength, so a pass caps at Partial.
@@ -78,6 +79,11 @@ mappings:
     checks: [network_rdp_internet_access_restricted, network_ssh_internet_access_restricted, network_udp_internet_access_restricted]
     rationale: No NSG allows RDP, SSH or UDP from the internet; database and other management ports aren't checked, so a pass caps at Partial.
     cap: partial
+  - question: MS-AZ-022
+    checks: [network_application_gateway_waf_enabled]
+    rationale: Confirms each Application Gateway has an enabled WAF policy; Prevention mode, managed rule sets, Front Door and third-party WAFs aren't checked, and internal Application Gateways fail without risk.
+    cap: partial
+    failIsInconclusive: true
   - question: MS-AZ-023
     checks: [aks_cluster_local_accounts_disabled, aks_cluster_rbac_enabled]
     rationale: Local accounts disabled (which requires Microsoft Entra integration) and RBAC enabled on every cluster are the Yes state.

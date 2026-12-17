@@ -6,7 +6,7 @@ import { checkFeeds, type FeedDef } from "./feeds";
 import { compareUrl, markdownBody, type GitHub } from "./github";
 import { hasProfile, licenceFor, profileFor } from "./hosts";
 import { parseToc, sectionOf, tocPaths, tocUrlFor, withoutQuery } from "./learn";
-import { checkMappingDrift, type UpstreamChecks } from "./mappings";
+import { trackMappingDrift, type UpstreamChecks } from "./mappings";
 import type { TriageInput, TriageRun } from "./triage";
 import type { Commit, Extracted, FetchResult, Fetcher, Finding, RunResult, RunStats, SourceState, WatchCache, WatchState } from "./types";
 import { cleanTitle, findTerms, hostOf, limiter, normalizeUrl, sameUrl, stableStringify, TRACKED_TERMS, truncate } from "./util";
@@ -382,7 +382,11 @@ export async function runWatch(deps: WatchDeps): Promise<RunResult> {
 
   // 6. Scanner mapping drift against injected upstream check lists (no network here).
   if (deps.upstreamChecks?.length && !deps.only) {
-    findings.push(...checkMappingDrift(catalogue, deps.upstreamChecks));
+    const drift = trackMappingDrift(catalogue, deps.upstreamChecks, baseline.mappings);
+    findings.push(...drift.findings);
+    if (Object.keys(drift.mappings).length) proposed.mappings = drift.mappings;
+  } else if (baseline.mappings) {
+    proposed.mappings = { ...baseline.mappings };
   }
 
   // 7. Optional Claude triage of substantial changes.
