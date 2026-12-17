@@ -204,6 +204,8 @@ export interface WatchState {
   neighbours: Record<string, string[]>;
   /** Feed id to the ISO timestamp of the newest entry already reviewed, and the items already reported at it. */
   feeds: Record<string, { latest: string; seen?: string[] }>;
+  /** Import mapping id to sorted upstream scanner check ids already seen, so only newly added checks are suggested. */
+  mappings?: Record<string, string[]>;
 }
 
 export type FindingKind =

@@ -135,6 +135,7 @@ export const stateSchema = z
     sources: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]*$/), sourceState),
     neighbours: z.record(z.string(), z.array(z.string())).default({}),
     feeds: z.record(z.string(), z.object({ latest: z.string(), seen: z.array(z.string()).optional() }).strict()).default({}),
+    mappings: z.record(z.string(), z.array(z.string())).optional(),
   })
   .strict();
 

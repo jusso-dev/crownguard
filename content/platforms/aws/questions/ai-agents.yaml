@@ -18,6 +18,7 @@
   effort: M
   sources: [aws-bedrock-iam]
   refs:
+    - { framework: cis-aws, ref: "7.1.3" }
     - { framework: nist-csf-2, ref: PR.AA-05 }
     - { framework: ism, ref: ISM-2133 }
     - { framework: ism, ref: ISM-2156 }
@@ -100,6 +101,7 @@
   effort: M
   sources: [aws-securityhub-bedrockagentcore-controls, aws-securityhub-bedrock-controls, aws-bedrock-agentcore-security]
   refs:
+    - { framework: cis-aws, ref: "7.3.1" }
     - { framework: nist-csf-2, ref: PR.DS-01 }
   essentials:
     - { action: CL.PRO-08.x3, domains: [CPS], coverage: partial }
@@ -150,6 +152,8 @@
   effort: M
   sources: [aws-bedrock-invocation-logging]
   refs:
+    - { framework: cis-aws, ref: "7.4.2" }
+    - { framework: cis-aws, ref: "7.4.3" }
     - { framework: nist-csf-2, ref: DE.CM-03 }
     - { framework: dta-agentic-ai, ref: AGT.8.1 }
     - { framework: ism, ref: ISM-0585 }
@@ -181,6 +185,9 @@
   effort: M
   sources: [aws-bedrock-guardrails]
   refs:
+    - { framework: cis-aws, ref: "7.2.1" }
+    - { framework: cis-aws, ref: "7.2.4" }
+    - { framework: cis-aws, ref: "7.2.5" }
     - { framework: nist-csf-2, ref: PR.PS-05 }
     - { framework: dta-agentic-ai, ref: AGT.3.3 }
     - { framework: ism, ref: ISM-2156 }

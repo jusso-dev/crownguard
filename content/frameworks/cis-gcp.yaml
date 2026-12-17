@@ -1,5 +1,5 @@
 id: cis-gcp
-name: CIS Google Cloud Platform Foundation Benchmark v5.0.0
+name: CIS Google Cloud Platform Foundation Benchmark v5.0.1
 shortName: CIS GCP v5
 publisher: Center for Internet Security
 source: cis-gcp
@@ -7,7 +7,8 @@ closed: true
 note: >-
   CIS Benchmarks are licensed CC BY-NC-SA 4.0; only recommendation numbers and short titles are
   recorded here, never recommendation text. Numbers and titles were cross-checked against the
-  publicly available Prowler mapping of v5.0.0 because the benchmark PDF requires CIS registration.
+  publicly available Prowler mapping of v5.0.1 (prowler/compliance/gcp/cis_5.0_gcp.json, updated
+  in place for v5.0.1) because the benchmark PDF requires CIS registration.
 controls:
   - id: "1.1.1"
     group: "Organization Resource"
@@ -35,7 +36,7 @@ controls:
     title: "That There Are Only GCP-Managed Service Account Keys for Each Service Account"
   - id: "1.6"
     group: "Identity and Access Management"
-    title: "That Service Account Has No Admin Privileges"
+    title: "That Service Accounts Have No Admin Privileges"
   - id: "1.7"
     group: "Identity and Access Management"
     title: "That IAM Users Are Not Assigned the Service Account User or Service Account Token Creator Roles at Project Level"

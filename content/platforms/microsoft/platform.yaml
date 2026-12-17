@@ -186,7 +186,7 @@ licenceFeatures:
   - id: purview-dlp
     name: Purview DLP for Exchange, SharePoint and OneDrive
   - id: purview-dlp-advanced
-    name: Purview DLP for Teams, endpoints and Copilot (E5 / E5 Compliance)
+    name: Purview DLP for Teams, endpoints and Copilot (E5 / Purview Suite)
   - id: purview-audit-premium
     name: Purview Audit (Premium)
   - id: sharepoint-advanced-management

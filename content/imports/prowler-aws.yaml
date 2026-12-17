@@ -12,8 +12,8 @@ mappings:
     rationale: Shows backups exist for RDS, DynamoDB and EFS; S3, EBS, retention by business need and second-copy resilience aren't checked.
     cap: partial
   - question: AWS-BCK-005
-    checks: [s3_bucket_object_lock]
-    rationale: Object Lock on buckets covers the S3 part only; Vault Lock compliance mode isn't checked, and buckets that aren't backup copies fail without risk.
+    checks: [backup_vaults_lock_enabled, s3_bucket_object_lock]
+    rationale: Vault Lock on Backup vaults and Object Lock on S3 buckets cover both halves; ListBackupVaults doesn't distinguish compliance mode from governance mode, and non-backup buckets or vaults fail without risk.
     cap: partial
     failIsInconclusive: true
   - question: AWS-DATA-001
@@ -107,8 +107,8 @@ mappings:
     rationale: Shows remaining keys are used, rotated and single and instances have roles; it can't show people, pipelines and workloads use temporary credentials instead of keys.
     cap: partial
   - question: AWS-IAM-022
-    checks: [iam_role_cross_service_confused_deputy_prevention]
-    rationale: Covers confused-deputy conditions on service trusts only; OIDC sub/aud pinning, named cross-account principals and supplier external IDs need manual review.
+    checks: [iam_role_cross_service_confused_deputy_prevention, iam_role_github_oidc_trust_subject_restricted]
+    rationale: Covers confused-deputy conditions on service trusts and GitHub OIDC subject pinning; audience checks, other OIDC providers, named cross-account principals and supplier external IDs need manual review.
     cap: partial
   - question: AWS-IAM-023
     checks: [accessanalyzer_enabled, accessanalyzer_enabled_without_findings, kms_key_not_publicly_accessible, sqs_queues_not_publicly_accessible, sns_topics_not_publicly_accessible, awslambda_function_not_publicly_accessible, secretsmanager_not_publicly_accessible, ecr_repositories_not_publicly_accessible, ssm_documents_set_as_public]
@@ -163,8 +163,8 @@ mappings:
     cap: partial
     failIsInconclusive: true
   - question: AWS-NET-005
-    checks: [elbv2_waf_acl_attached, cloudfront_distributions_using_waf, apigateway_restapi_waf_acl_attached, cognito_user_pool_waf_acl_attached, wafv2_webacl_logging_enabled]
-    rationale: WAF on load balancers, distributions, API stages and user pools with logging is the Yes state; internal load balancers and endpoints behind a third-party WAF fail without risk, so a fail goes to review.
+    checks: [elbv2_waf_acl_attached, cloudfront_distributions_using_waf, apigateway_restapi_waf_acl_attached, cognito_user_pool_waf_acl_attached, wafv2_webacl_managed_rule_groups_enabled, wafv2_webacl_logging_enabled]
+    rationale: WAF on load balancers, distributions, API stages and user pools with managed rule groups and logging is the Yes state; internal load balancers and endpoints behind a third-party WAF fail without risk, so a fail goes to review.
     failIsInconclusive: true
   - question: AWS-NET-006
     checks: [apigateway_restapi_authorizers_enabled, apigatewayv2_api_authorizers_enabled, awslambda_function_url_public, cognito_identity_pool_guest_access_disabled]
@@ -188,12 +188,12 @@ mappings:
     cap: partial
     failIsInconclusive: true
   - question: AWS-AI-006
-    checks: [bedrock_model_invocation_logging_enabled, bedrock_model_invocation_logs_encryption_enabled]
-    rationale: Covers invocation logging being on and log encryption; whether the agent's own role can delete or alter the destination isn't checked.
+    checks: [bedrock_model_invocation_logging_enabled, bedrock_model_invocation_logging_text_data_enabled, bedrock_model_invocation_logs_encryption_enabled]
+    rationale: Covers invocation logging being on, prompt and response text delivery and log encryption; whether the agent's own role can delete or alter the destination isn't checked.
     cap: partial
   - question: AWS-AI-007
-    checks: [bedrock_guardrails_configured, bedrock_agent_guardrail_enabled, bedrock_guardrail_prompt_attack_filter_enabled, bedrock_guardrail_sensitive_information_filter_enabled]
-    rationale: Covers Guardrails existing, attached to agents, and prompt-attack plus sensitive-information filters; contextual grounding and which agents need them aren't fully checked.
+    checks: [bedrock_guardrails_configured, bedrock_agent_guardrail_enabled, bedrock_guardrail_prompt_attack_filter_enabled, bedrock_guardrail_sensitive_information_filter_enabled, bedrock_guardrail_sensitive_information_filter_enforced]
+    rationale: Covers Guardrails existing, attached to agents, prompt-attack filters and enforced sensitive-information filters; contextual grounding and which agents need them aren't fully checked.
     cap: partial
   - question: AWS-NET-009
     checks: [route53_dangling_ip_subdomain_takeover, cloudfront_distributions_s3_origin_non_existent_bucket]
@@ -229,8 +229,8 @@ mappings:
     rationale: Shows a region-deny SCP; exemptions for security tooling roles aren't checked.
     cap: partial
   - question: AWS-ORG-006
-    checks: [organizations_delegated_administrators, guardduty_delegated_admin_enabled_all_regions, securityhub_delegated_admin_enabled_all_regions, config_delegated_admin_and_org_aggregator_all_regions]
-    rationale: Delegated admin for GuardDuty, Security Hub CSPM and Config; Access Analyzer, Macie, Inspector, Backup and Organizations policy delegation aren't checked.
+    checks: [organizations_delegated_administrators, organizations_security_services_delegated_admin_not_management_account, guardduty_delegated_admin_enabled_all_regions, securityhub_delegated_admin_enabled_all_regions, config_delegated_admin_and_org_aggregator_all_regions]
+    rationale: Delegated admin for GuardDuty, Security Hub CSPM, Config and every enabled Organization security service; Organizations policy delegation isn't checked.
     cap: partial
   - question: AWS-ORG-007
     checks: [account_security_contact_information_is_registered, account_maintain_current_contact_details]
