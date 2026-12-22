@@ -100,7 +100,8 @@ export const ISM_APPLICABILITY = ["NC", "OS", "P", "S", "TS"] as const;
 export const ISM_E8_LEVELS = ["ML1", "ML2", "ML3"] as const;
 /**
  * True when ASD has withdrawn the control. The current release marks these with a `status: withdrawn` prop (or its
- * own `withdrawn` prop); a control simply deleted from the catalog can only be spotted by diffing releases.
+ * own `withdrawn` prop); a control simply deleted from the catalog can only be spotted by diffing releases, which
+ * `rescindedSince` in build.ts does.
  */
 export const isWithdrawn = (c: OscalControl): boolean =>
   (c.props ?? []).some((p) => p.name === "status" && p.value === "withdrawn") ||

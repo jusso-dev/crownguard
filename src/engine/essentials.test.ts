@@ -33,6 +33,7 @@ const chapter: Framework = {
   sources: [],
   closed: true,
   withdrawn: [],
+  rescinded: [],
   essentials: {
     chapter: "enterprise-it",
     release: "v2026.10.15",

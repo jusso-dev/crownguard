@@ -62,6 +62,11 @@ export const frameworkSchema = z.strictObject({
   note: z.string().optional(),
   /** Controls the publisher has withdrawn: a ref to one is a warning, not a broken ref. */
   withdrawn: z.array(z.string().min(1)).default([]),
+  /**
+   * Controls an earlier release had that the publisher has since deleted from its catalog outright (ASD calls this
+   * rescinding). The generator finds them by diffing releases; a ref to one warns like a withdrawn one.
+   */
+  rescinded: z.array(z.string().min(1)).default([]),
   /** Present only on ASD Essentials chapter files, whose controls are the chapter's actions. */
   essentials: essentialsMetaSchema.optional(),
   controls: z

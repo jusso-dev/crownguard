@@ -19,6 +19,7 @@ const ism: Framework = {
   sources: [],
   closed: true,
   withdrawn: [],
+  rescinded: [],
   controls: [control("ISM-1", ["NC", "OS", "P"]), control("ISM-2", ["P"]), control("ISM-3", ["S", "TS"]), control("ISM-4")],
 };
 

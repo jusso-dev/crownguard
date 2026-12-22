@@ -7,7 +7,7 @@ import { parseOscal } from "../lib/oscal";
 import { readRepoFile } from "../lib/repo";
 import { parseIdList, shorten, TITLE_MAX } from "../lib/text";
 import { ISM } from "../lib/upstreams";
-import { displayId, extractControls, ismGenerator, ismYaml, releaseMonth } from "./build";
+import { displayId, extractControls, ismGenerator, ismYaml, releaseMonth, rescindedSince } from "./build";
 import { ISM_APPLICABILITY, ISM_E8_LEVELS, oscalCatalogFileSchema, type OscalCatalogFile } from "./oscal";
 
 const sampleText = readFileSync(join(import.meta.dirname, "fixtures", "oscal-sample.json"), "utf8");
@@ -100,6 +100,32 @@ describe("the ISM generator", () => {
     expect(() => build(JSON.stringify(noStatement))).toThrowError(/no statement/);
   });
 
+  it("keeps ids an earlier release had and this catalog deleted outright as rescinded, and only those", () => {
+    // The committed file at the last release: ISM-0001 was live, ISM-0002 already rescinded, ISM-1679 rescinded but
+    // reinstated since, and ISM-1999 withdrawn (it is still in the catalog, marked withdrawn).
+    const previous = [
+      "id: ism",
+      'withdrawn: ["ISM-1999"]',
+      'rescinded: ["ISM-0002", "ISM-1679"]',
+      "controls:",
+      "  - id: ISM-0001",
+      "  - id: ISM-1504",
+    ].join("\n");
+    const extract = extractControls(sample());
+    expect(rescindedSince(previous, extract)).toEqual(["ISM-0001", "ISM-0002"]);
+    expect(rescindedSince(undefined, extract)).toEqual([]);
+    // Only ISM-style ids are carried forward, so anything else in the committed file stops the run.
+    expect(() => rescindedSince('rescinded: ["ISM-1\\nclosed: false"]\n', extract)).toThrowError(/unexpected id/);
+
+    const built = ismGenerator.build({ "ISM_catalog.json": sampleText }, { tag: "v2026.09.4", retrieved: "2026-10-10", previous });
+    expect(built.yaml).toContain('rescinded: ["ISM-0001", "ISM-0002"]');
+    expect(parse(built.yaml).rescinded).toEqual(["ISM-0001", "ISM-0002"]);
+    // The pinned list is ASD's catalog, so ids that are no longer in it stay out.
+    expect(parseIdList(built.ids)).not.toContain("ism-0001");
+    // With nothing rescinded the line stays out, so a file without it reads as it always has.
+    expect(build(sampleText).yaml).not.toContain("rescinded:");
+  });
+
   it("writes a framework file the content loader reads, citing the ISM and its OSCAL release", () => {
     const doc = parse(build(sampleText).yaml);
     expect(doc).toMatchObject({ id: "ism", closed: true, source: "asd-ism", sources: [ISM.source!.id], withdrawn: ["ISM-1999"] });
@@ -114,6 +140,8 @@ describe("the committed ISM artifacts", () => {
   it("list every control in the pinned id list for this release, live or withdrawn", () => {
     const listed = [...doc.controls.map((c: { id: string }) => c.id), ...doc.withdrawn];
     expect(new Set(parseIdList(idsText).map(displayId))).toEqual(new Set(listed));
+    // Rescinded ids are by definition gone from this release's catalog.
+    for (const id of doc.rescinded ?? []) expect(listed).not.toContain(id);
   });
 
   it("keep every control's applicability and e8 values inside the ISM's own lists", () => {
