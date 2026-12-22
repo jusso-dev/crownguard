@@ -14,6 +14,7 @@
  */
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { parse } from "yaml";
 import { cliArgs, isMain } from "../lib/cli";
 import { generate, type OscalGenerator } from "../lib/generate";
 import { parseOscal, propValues } from "../lib/oscal";
@@ -91,6 +92,21 @@ export function extractControls(file: OscalCatalogFile): IsmExtract {
   return { rows, withdrawn, oscalIds };
 }
 
+/**
+ * Ids the previously generated file listed (live, withdrawn or already rescinded) that this catalog no longer has at
+ * all. ASD retires most controls by deleting them from the next release ("rescinded" in its release notes) rather than
+ * marking them withdrawn, so only a diff against the last release finds them. Keeping the ids lets a question that
+ * still cites one warn, as the content guide promises, instead of failing validation before anyone can review it.
+ */
+export function rescindedSince(previous: string | undefined, extract: IsmExtract): string[] {
+  if (!previous) return [];
+  const doc = (parse(previous) ?? {}) as { controls?: { id: string }[]; withdrawn?: string[]; rescinded?: string[] };
+  const known = new Set(extract.oscalIds.map(displayId));
+  const before = [...(doc.controls ?? []).map((c) => c.id), ...(doc.withdrawn ?? []), ...(doc.rescinded ?? [])];
+  for (const id of before) if (!/^ISM-[A-Z0-9-]+$/.test(id)) throw new Error(`the previous ISM file lists an unexpected id ${JSON.stringify(id)}`);
+  return [...new Set(before.filter((id) => !known.has(id)))].sort();
+}
+
 /** The release month of a tag like `v2026.09.4`, as "Sep 2026" and "September 2026". */
 export function releaseMonth(tag: string): { short: string; long: string } {
   const m = tag.match(/^v(\d{4})\.(\d{2})(?:\.\d+)?$/);
@@ -108,7 +124,7 @@ const CATALOG_VERSION = /^\d{4}\.\d{2}(?:\.\d+)?$/;
 const ismSourceId = "asd-ism";
 
 /** The framework document (header comment, framework fields, controls) as YAML text. */
-export function ismYaml(file: OscalCatalogFile, extract: IsmExtract, opts: { tag: string; retrieved: string }): string {
+export function ismYaml(file: OscalCatalogFile, extract: IsmExtract, opts: { tag: string; retrieved: string; rescinded?: string[] }): string {
   const meta = file.catalog.metadata;
   // These go into the header comment: a stray newline would start YAML of its own.
   if (!CATALOG_VERSION.test(meta.version)) throw new Error(`unexpected catalog version ${JSON.stringify(meta.version)}`);
@@ -145,6 +161,8 @@ export function ismYaml(file: OscalCatalogFile, extract: IsmExtract, opts: { tag
     "note: >-",
     ...fold(note).map((l) => `  ${l}`),
     `withdrawn: [${extract.withdrawn.map(quoted).join(", ")}]`,
+    // Only written once a release has rescinded something, so a file with none reads as it always has.
+    ...(opts.rescinded?.length ? [`rescinded: [${opts.rescinded.map(quoted).join(", ")}]`] : []),
     "controls:",
   ];
   for (const r of extract.rows) {
@@ -170,9 +188,13 @@ function pinnedIdsText(extract: IsmExtract, opts: { tag: string; version: string
   return `${[...header, ...[...extract.oscalIds].sort()].join("\n")}\n`;
 }
 
-function buildIsm(file: OscalCatalogFile, opts: { tag: string; retrieved: string }): { yaml: string; ids: string } {
+function buildIsm(file: OscalCatalogFile, opts: { tag: string; retrieved: string; previous?: string }): { yaml: string; ids: string } {
   const extract = extractControls(file);
-  return { yaml: ismYaml(file, extract, opts), ids: pinnedIdsText(extract, { tag: opts.tag, version: file.catalog.metadata.version }) };
+  const rescinded = rescindedSince(opts.previous, extract);
+  return {
+    yaml: ismYaml(file, extract, { tag: opts.tag, retrieved: opts.retrieved, rescinded }),
+    ids: pinnedIdsText(extract, { tag: opts.tag, version: file.catalog.metadata.version }),
+  };
 }
 
 const CATALOG = "ISM_catalog.json";

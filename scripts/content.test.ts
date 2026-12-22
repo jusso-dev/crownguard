@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { platformsContentLoaded } from "../src/content/catalogue";
 import { contentDigest, loadCatalogue } from "../src/content/loader";
 import { readRepoFile } from "./lib/repo";
@@ -118,6 +119,24 @@ describe("content", () => {
     expect(warnings).toContain("platform microsoft: MS-ID-001: ism ref ISM-9999 names a control ASD has withdrawn");
   });
 
+  it("warns, never fails, on a ref to a control ASD rescinded, including as Essentials evidence", () => {
+    const files = readContentFiles();
+    const ism = files["content/frameworks/ism.yaml"];
+    // ISM-1504 is cited by MS-ID-001 and listed as Essentials evidence; rescinding it moves it out of `controls` and
+    // onto the `rescinded` list, alongside any the committed release already has.
+    expect(files["content/frameworks/asd-essentials-enterprise-it.yaml"]).toContain("ISM-1504");
+    const already = (parse(ism) as { rescinded?: string[] }).rescinded ?? [];
+    const withoutList = ism.replace(/^rescinded: .*\n/m, "").replace(/^ {2}- id: ISM-1504\n(?: {4}.*\n)*/m, "");
+    expect(withoutList).not.toMatch(/^ {2}- id: ISM-1504$/m);
+    const rescinded = withoutList.replace(/^withdrawn: .*$/m, (line) => `${line}\nrescinded: [${[...already, "ISM-1504"].join(", ")}]`);
+    const { errors, warnings } = loadCatalogue({ ...files, "content/frameworks/ism.yaml": rescinded });
+    expect(errors).toEqual([]);
+    expect(warnings).toContain("platform microsoft: MS-ID-001: ism ref ISM-1504 names a control ASD has rescinded");
+    // Without the rescinded list the same file fails, which is what blocked the December 2026 guidance update.
+    const dropped = loadCatalogue({ ...files, "content/frameworks/ism.yaml": withoutList });
+    expect(dropped.errors).toContain("platform microsoft: MS-ID-001: ism has no control ISM-1504");
+  });
+
   it("ships both Essentials chapters and leaves the Essential Eight and ISM files alone", () => {
     // The pinned action list is what the guidance update moves with each release, so the count comes from it.
     expect(catalogue.frameworks.get("asd-essentials-enterprise-it")?.controls).toHaveLength(parseIdList(readRepoFile(ESSENTIALS_IT.idsFile)).length);
@@ -168,14 +187,33 @@ describe("content", () => {
   });
 
   it("warns when an e8-tagged question maps to no ISM control in the matching E8 profile", () => {
-    const files = readContentFiles();
+    const committed = readContentFiles();
     const target = "content/platforms/microsoft/questions/identity.yaml";
+    // Pin ISM-1504's E8 levels, so the check runs whether or not the committed ISM release still carries any.
+    const files: Record<string, string> = {
+      ...committed,
+      "content/frameworks/ism.yaml": committed["content/frameworks/ism.yaml"].replace(
+        /^ {2}- id: ISM-1504\n(?: {4}.*\n)*/m,
+        (block) => `${block.replace(/^ {4}e8: .*\n/m, "")}    e8: [ML1, ML2, ML3]\n`,
+      ),
+    };
+    expect(files["content/frameworks/ism.yaml"]).toMatch(/^ {2}- id: ISM-1504\n(?: {4}.*\n)* {4}e8: \[ML1, ML2, ML3\]$/m);
     const gap = files[target].replace("    - { framework: ism, ref: ISM-1504 }\n", "");
     expect(loadCatalogue(files).warnings).not.toContain("MS-ID-001: e8 mfa ML1 maps to no ISM control in the E8 ML1 profile");
     const { errors, warnings } = loadCatalogue({ ...files, [target]: gap });
     expect(warnings).toContain("MS-ID-001: e8 mfa ML1 maps to no ISM control in the E8 ML1 profile");
     // The gap is a warning, not an error: the Essential Eight tag and the question stand on their own.
     expect(errors).toEqual([]);
+  });
+
+  it("warns once instead of on every tag when the ISM release carries no E8 levels", () => {
+    // ASD's December 2026 ISM dropped `essential-eight-applicability`, so a regenerated file has no `e8` lines at all.
+    const files = readContentFiles();
+    const ism = files["content/frameworks/ism.yaml"].replace(/^ {4}e8: .*\n/gm, "");
+    const { errors, warnings } = loadCatalogue({ ...files, "content/frameworks/ism.yaml": ism });
+    expect(errors).toEqual([]);
+    expect(warnings.filter((w) => w.includes("maps to no ISM control"))).toEqual([]);
+    expect(warnings).toContain("e8: no framework control carries Essential Eight levels, so e8 tags were not cross-checked against an E8 profile");
   });
   it("rejects unknown keys, so a renamed key can't silently drop mappings", () => {
     const files = readContentFiles();

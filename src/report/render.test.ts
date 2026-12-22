@@ -102,9 +102,13 @@ describe("PDF report", () => {
 
   it("shows ISM refs labelled with the release, with shortened statements and attribution", async () => {
     const text = await pdfText(fixtureAssessment(catalogue, ["microsoft"]));
-    expect(text).toContain("Australian Government Information Security Manual (September 2026 release)");
-    expect(text).toContain("ISM (Sep 2026) controls");
-    expect(text).toContain("ISM (Sep 2026) ISM-");
+    // The labels come from the committed ISM file, so the nightly guidance update can move the release under this test.
+    const ism = catalogue.frameworks.get("ism")!;
+    expect(ism.name).toMatch(/^Australian Government Information Security Manual \([A-Z][a-z]+ \d{4} release\)$/);
+    expect(ism.shortName).toMatch(/^ISM \([A-Z][a-z]{2} \d{4}\)$/);
+    expect(text).toContain(ism.name);
+    expect(text).toContain(`${ism.shortName} controls`);
+    expect(text).toContain(`${ism.shortName} ISM-`);
     expect(text).toContain("WHAT IT ASKS (SHORTENED)");
     expect(text).toContain("© Commonwealth of Australia 2024");
     expect(text).toContain("ISM OSCAL catalogue");

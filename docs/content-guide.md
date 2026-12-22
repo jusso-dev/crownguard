@@ -82,18 +82,24 @@ kept until the content actually moves.
 **Bumping the ISM release.**
 
 1. Run `pnpm ism:build -- --tag <new tag>` (add `--catalog ISM_catalog.json` to work from a copy on disk).
-2. Read the new release's notes in the ism-oscal feed: ASD lists the added, amended and withdrawn controls by id.
+2. Read the new release's notes in the ism-oscal feed: ASD lists the added, amended, withdrawn and rescinded controls
+   by id.
 3. Review `git diff content/frameworks/ism.yaml` against them. A changed title means the control's statement moved;
    an id dropped from `controls` that a question still references becomes a warning in `pnpm validate:content` naming
-   the questions (a control ASD has withdrawn stays referenceable through the file's `withdrawn` list and warns
-   rather than failing).
+   the questions. A control ASD has withdrawn stays referenceable through the file's `withdrawn` list. ASD usually
+   rescinds a control by deleting it from the next catalog, so the generator compares the new catalog with the
+   committed file and lists every id it lost under `rescinded`. Those also warn rather than fail until you remap the
+   questions, and an id stays on the list until a later catalog brings it back.
 4. Re-read the questions the changed controls map to — the diff shows which ids moved — then run
    `pnpm validate:content` and the test suite.
 
 The `ISM OSCAL releases` feed in `scripts/watch/feeds.ts` reports every new release to the source watch, and the
 nightly [guidance update](#guidance-update) runs step 1 for you and opens a pull request, so a bump is never missed. `pnpm validate:content` also warns (never fails) when a question tagged `e8:` maps to no ISM
 control in the matching Essential Eight profile: the maturity model document stays the source of truth for maturity
-results, and the warning is a prompt to review the mapping, not a defect in the question.
+results, and the warning is a prompt to review the mapping, not a defect in the question. When no ISM control carries
+`e8` levels (ASD's December 2026 release, v2026.12.18, dropped `essential-eight-applicability` and the E8 profiles from
+the catalog), there is no profile to compare against. The check then gives one warning instead of a gap for every tag,
+and the guidance update's PR body says so.
 
 ### ASD Essentials (generated)
 

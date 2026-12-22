@@ -35,7 +35,7 @@ export type ContentFiles = Record<string, string>;
 interface LoadResult {
   catalogue: Catalogue;
   errors: string[];
-  /** Things worth a maintainer's attention that don't make the content unusable: withdrawn refs, E8 mapping gaps. */
+  /** Things worth a maintainer's attention that don't make the content unusable: withdrawn or rescinded refs, E8 mapping gaps. */
   warnings: string[];
 }
 
@@ -159,10 +159,14 @@ export function loadCatalogue(files: ContentFiles): LoadResult {
   return { catalogue, errors, warnings };
 }
 
-/** A question's ref against a framework: a withdrawn control warns, a missing one on a closed framework errors. */
+/**
+ * A question's ref against a framework: a withdrawn or rescinded control warns, a missing one on a closed framework
+ * errors.
+ */
 function checkRef(where: string, f: Framework, ref: string, errors: string[], warnings: string[]): void {
   if (f.controls.some((c) => c.id === ref)) return;
   if (f.withdrawn.includes(ref)) warnings.push(`${where}: ${f.id} ref ${ref} names a control ASD has withdrawn`);
+  else if (f.rescinded.includes(ref)) warnings.push(`${where}: ${f.id} ref ${ref} names a control ASD has rescinded`);
   else if (f.closed) errors.push(`${where}: ${f.id} has no control ${ref}`);
 }
 
@@ -313,18 +317,24 @@ function crossCheck({ sources, frameworks, platforms, soc, aiRegister }: Catalog
   for (const bundle of platforms.values()) errors.push(...checkPlatform(bundle, sources, frameworks, questionIds, assetIds, warnings));
   // E8 cross-check: every question tagged for the Essential Eight should map to at least one control in the ISM's
   // E8 profile for that level, so the two views of the same requirement agree. A gap warns, never fails: the
-  // Essential Eight Maturity Model remains the source of truth and the question stands on its own.
-  for (const { questions } of platforms.values())
-    for (const q of questions)
-      for (const tag of q.e8) {
-        const level = `ML${tag.level}`;
-        const mapped = q.refs.some((r) =>
-          frameworks
-            .get(r.framework)
-            ?.controls.some((c) => c.id === r.ref && (c.e8 as string[] | undefined)?.includes(level)),
-        );
-        if (!mapped) warnings.push(`${q.id}: e8 ${tag.strategy} ${level} maps to no ISM control in the E8 ${level} profile`);
-      }
+  // Essential Eight Maturity Model remains the source of truth and the question stands on its own. A release with no
+  // E8 levels on any control (ASD's December 2026 ISM dropped them) has no profile to check against, so that is
+  // reported once rather than as a gap on every tag.
+  const hasE8Profile = [...frameworks.values()].some((f) => f.controls.some((c) => c.e8?.length));
+  const tagged = [...platforms.values()].some(({ questions }) => questions.some((q) => q.e8.length));
+  if (tagged && !hasE8Profile) warnings.push("e8: no framework control carries Essential Eight levels, so e8 tags were not cross-checked against an E8 profile");
+  if (hasE8Profile)
+    for (const { questions } of platforms.values())
+      for (const q of questions)
+        for (const tag of q.e8) {
+          const level = `ML${tag.level}`;
+          const mapped = q.refs.some((r) =>
+            frameworks
+              .get(r.framework)
+              ?.controls.some((c) => c.id === r.ref && (c.e8 as string[] | undefined)?.includes(level)),
+          );
+          if (!mapped) warnings.push(`${q.id}: e8 ${tag.strategy} ${level} maps to no ISM control in the E8 ${level} profile`);
+        }
   const essentials = [...frameworks.values()].filter((f) => f.essentials);
   for (const f of essentials) errors.push(...checkEssentialsFramework(f, frameworks.get(ISM_FRAMEWORK)));
   for (const { questions } of platforms.values()) for (const q of questions) checkEssentialsTags(q, essentials, errors, warnings);
@@ -340,7 +350,7 @@ function checkEssentialsFramework(f: Framework, ism: Framework | undefined): str
   const principles = new Set(meta.principles.map((p) => p.id));
   const prefix = essentialsActionPrefix[meta.chapter];
   const pattern = meta.provisional ? new RegExp(`^${prefix}\\.[A-Z]{3}-\\d{2}\\.x\\d+$`) : new RegExp(`^${prefix}\\.[A-Z]{3}-\\d{2}\\.\\d+$`);
-  const ismIds = new Set([...(ism?.controls.map((c) => c.id) ?? []), ...(ism?.withdrawn ?? [])]);
+  const ismIds = new Set([...(ism?.controls.map((c) => c.id) ?? []), ...(ism?.withdrawn ?? []), ...(ism?.rescinded ?? [])]);
   for (const p of principles) if (!f.controls.some((c) => c.principle === p)) errors.push(`${at}: principle ${p} has no actions`);
   for (const c of f.controls) {
     const where = `${at}: ${c.id}`;

@@ -142,7 +142,18 @@ describe("the ISM updater", () => {
     expect(parse(r.files[ISM.frameworkFile]).name).toContain("December 2026");
     expect(sourceReleaseTag(r.files[ISM.source!.file], ISM.source!.id)).toBe("v2026.12.1");
     // Only the question citing a control the release drops is listed; ISM controls the release keeps are fine.
-    expect(r.updates[0].review).toEqual([{ id: "ISM-0001", file: ISM.frameworkFile, questions: ["GO-ID-002"], reason: "gone from the catalog" }]);
+    expect(r.updates[0].review).toEqual([{ id: "ISM-0001", file: ISM.frameworkFile, questions: ["GO-ID-002"], reason: "rescinded (gone from the catalog)" }]);
+    // The dropped control stays referenceable, so validation warns on GO-ID-002 instead of failing the update.
+    expect(parse(r.files[ISM.frameworkFile]).rescinded).toEqual(["ISM-0001"]);
+  });
+
+  it("says so when the release drops every control's Essential Eight levels", async () => {
+    const noE8 = JSON.parse(sampleText, (k, v) => (k === "props" ? v.filter((p: { name: string }) => p.name !== "essential-eight-applicability") : v));
+    const r = await runUpdates({ updaters: [ism], ws: workspace(files), gh: release(JSON.stringify(noE8)) });
+    expect(r.updates[0].status).toBe("updated");
+    expect(r.updates[0].notes.join("\n")).toMatch(/carries no Essential Eight levels/);
+    const kept = await runUpdates({ updaters: [ism], ws: workspace(files), gh: release(sampleText) });
+    expect(kept.updates[0].notes.join("\n")).not.toMatch(/Essential Eight/);
   });
 
   it("stops on a catalog whose shape changed", async () => {
