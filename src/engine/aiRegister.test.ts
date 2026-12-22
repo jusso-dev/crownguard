@@ -36,9 +36,15 @@ describe("AI register content", () => {
     for (const t of module.model.themes) expect(module.questions.some((q) => q.theme === t.id), t.id).toBe(true);
   });
 
-  it("only maps to frameworks and controls that exist", () => {
+  it("only maps to frameworks and controls that exist, or that the publisher has withdrawn or rescinded", () => {
+    // A retired control only warns in validate:content (until the mapping is reviewed), so the nightly guidance update
+    // can still open its PR; anything else is a broken ref.
     for (const q of module.questions)
-      for (const r of q.refs) expect(catalogue.frameworks.get(r.framework)?.controls.some((c) => c.id === r.ref), `${q.id} ${r.framework} ${r.ref}`).toBe(true);
+      for (const r of q.refs) {
+        const f = catalogue.frameworks.get(r.framework);
+        const known = !!f && (f.controls.some((c) => c.id === r.ref) || f.withdrawn.includes(r.ref) || f.rescinded.includes(r.ref));
+        expect(known, `${q.id} ${r.framework} ${r.ref}`).toBe(true);
+      }
   });
 });
 
