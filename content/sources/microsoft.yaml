@@ -392,8 +392,8 @@
 - id: ms-exo-smtp-basic-timeline
   title: Updated Exchange Online SMTP AUTH Basic Authentication Deprecation Timeline
   publisher: Microsoft
-  url: https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835
-  retrieved: 2026-10-09
+  url: https://techcommunity.microsoft.com/blog/exchange/exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835
+  retrieved: 2026-12-24
 - id: ms-exo-app-rbac
   title: Role Based Access Control for Applications in Exchange Online
   publisher: Microsoft
