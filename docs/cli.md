@@ -73,7 +73,7 @@ pnpm cg render soc-assessment.crownguard.json soc-maturity.pdf --kind soc
 
 ### Risk register export
 
-Export the crown-jewel risk register (CSV) or multi-sheet workbook with risk register, 30/60/90-day remediation roadmap, not-applicable controls and scoring summary (XLSX). The assessment must include at least one crown jewel on its selected platforms:
+Export the crown-jewel risk register (CSV) or multi-sheet workbook with risk register, 30/60/90-day remediation roadmap and scoring summary, plus a "Not applicable" sheet when the assessment has justified N/A controls (XLSX). The assessment must include at least one crown jewel on its selected platforms:
 
 ```sh
 pnpm cg risk-register export populated.crownguard.json --format csv --out risk-register.csv

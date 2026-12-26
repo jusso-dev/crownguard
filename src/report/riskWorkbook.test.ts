@@ -27,4 +27,22 @@ describe("risk register XLSX workbook", () => {
       expect(text, expected).toContain(expected);
     }
   });
+
+  it("omits the Not applicable sheet when no justified N/A controls exist", () => {
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    const firstId = Object.keys(a.answers)[0];
+    for (const [id, ans] of Object.entries(a.answers)) {
+      if (ans === "na") delete a.answers[id];
+    }
+    // An unjustified N/A counts as unanswered and must not create a Not applicable sheet.
+    a.answers[firstId] = "na";
+    a.notes[firstId] = "   ";
+
+    const bytes = buildRiskRegisterXlsx(catalogue, a, new Date("2026-10-08T00:00:00Z"));
+    const text = new TextDecoder().decode(bytes);
+    expect(text).toContain('name="Risk register"');
+    expect(text).toContain('name="Remediation roadmap"');
+    expect(text).toContain('name="Summary"');
+    expect(text).not.toContain('name="Not applicable"');
+  });
 });

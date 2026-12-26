@@ -39,8 +39,9 @@ logo and colours.
   fixes and licence notes, controls marked N/A with the reason given, a 30/60/90-day roadmap, indicative Essential
   Eight maturity, IDCF Data Security Levels, NIST CSF coverage and references. Your logo, ABN, colours and protective marking, with the
   generation time and the time answers were last changed stamped on every report. You can also export the risk register as
-  CSV or download a multi-sheet XLSX workbook (risk register, 30/60/90-day remediation roadmap, N/A controls and scoring
-  summary) as an editable and accessible alternative to the untagged PDF.
+  CSV or download a multi-sheet XLSX workbook (risk register, 30/60/90-day remediation roadmap, scoring summary, and a
+  "Not applicable" sheet when the assessment has justified N/A controls) as an editable and accessible alternative to the
+  untagged PDF.
 - **Save and come back.** Progress saves automatically in your browser as you go. Return later and you pick up
   on the same step and section. **Save file** (or Ctrl/⌘ S) writes a `.crownguard.json` copy without moving you off
   the question you're on; in Chrome and Edge later saves update the same file. **Open file** carries on from a saved

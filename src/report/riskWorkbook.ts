@@ -5,7 +5,7 @@ import { buildXlsx } from "../lib/xlsx";
 
 export { riskRegisterCsv };
 
-/** Build a multi-sheet .xlsx workbook containing the risk register, 30/60/90-day roadmap, N/A controls and scoring summary. */
+/** Build a multi-sheet .xlsx workbook containing the risk register, 30/60/90-day roadmap, scoring summary and (when justified N/A controls exist) a "Not applicable" sheet. */
 export function buildRiskRegisterXlsx(catalogue: Catalogue, assessment: Assessment, asAt = new Date()): Uint8Array<ArrayBuffer> {
   const register = riskRegisterTable(catalogue, assessment);
   const roadmap = roadmapTable(catalogue, assessment);
