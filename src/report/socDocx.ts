@@ -375,7 +375,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
   for (const d of soc.result.domains) {
     parts.push(
       para(
-        run(`${d.name}  —  Maturity ${fmt(d.maturity)} / 5 (target ${fmt(d.target.maturity)})${d.target.capability !== undefined ? `  ·  Capability ${fmt(d.capability)} / 3 (target ${fmt(d.target.capability)})` : ""}`),
+        run(`${d.name}: Maturity ${fmt(d.maturity)} / 5 (target ${fmt(d.target.maturity)})${d.target.capability !== undefined ? `  ·  Capability ${fmt(d.capability)} / 3 (target ${fmt(d.target.capability)})` : ""}`),
         { style: "Heading2" },
       ),
     );
@@ -535,11 +535,11 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
   );
   parts.push(para(run("Maturity Scale (0–5)"), { style: "Heading3" }));
   for (const l of soc.model.scales.maturity) {
-    parts.push(bullet(l.description, `Level ${l.level} — ${l.name}: `));
+    parts.push(bullet(l.description, `Level ${l.level} (${l.name}): `));
   }
   parts.push(para(run("Capability Scale (0–3, Technology & Services)"), { style: "Heading3" }));
   for (const l of soc.model.scales.capability) {
-    parts.push(bullet(l.description, `Level ${l.level} — ${l.name}: `));
+    parts.push(bullet(l.description, `Level ${l.level} (${l.name}): `));
   }
   parts.push(para(run(soc.model.attribution, { size: 17, color: "64748B" }), { before: 160 }));
 

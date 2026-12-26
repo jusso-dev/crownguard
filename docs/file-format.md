@@ -104,11 +104,11 @@ Anything else in the file is allowed and is carried through unchanged.
   field changes meaning or becomes required, **not** when an optional one is added: added fields survive a re-save in
   a build that has never heard of them.
 - `foundBy` on an entry, set when the consent import (shadow AI discovery) created it. Optional, so no version move:
-  it's recorded, never an answer, and only the entry's own fields are saved — the import's user names and email
+  it's recorded, never an answer, and only the entry's own fields are saved; the import's user names and email
   addresses are counted and dropped before anything reaches the file.
 - `ismBaseline` records the optional ISM baseline shown in the report (`NON_CLASSIFIED`, `OFFICIAL_SENSITIVE` or
-  `PROTECTED`). Optional and presentational — it annotates which findings touch the baseline's controls and adds a
-  summary count, never changing a score — so no version move, and a build that has never heard of it carries it
+  `PROTECTED`). Optional and presentational (it annotates which findings touch the baseline's controls and adds a
+  summary count, never changing a score), so no version move, and a build that has never heard of it carries it
   through a re-save untouched.
 
 ### 3
@@ -126,7 +126,7 @@ Anything else in the file is allowed and is carried through unchanged.
 - `orphans` holds answers for questions that have since been retired.
 - Unknown fields are preserved rather than stripped.
 
-### 1 — superseded
+### 1 (superseded)
 
 The launch format. Every saved file claimed `version: 1`, unknown keys were stripped on save, and there was no way to
 tell a file saved yesterday from one saved a year earlier.

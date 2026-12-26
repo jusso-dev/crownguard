@@ -23,6 +23,7 @@ import { readScan, resolveImporter, toolChoices } from "../imports";
 import { buildReport } from "../report/model";
 import { renderPdfToFile } from "../report/nodePdf";
 import { documentFor } from "../report/render";
+import { buildRiskRegisterXlsx, riskRegisterCsv } from "../report/riskWorkbook";
 import { buildXlsx } from "../lib/xlsx";
 import { catalogueView, scoreSummary, scoreText } from "./views";
 
@@ -33,7 +34,7 @@ const out = (value: unknown) => {
   console.log(typeof value === "string" ? value : JSON.stringify(value, null, 2));
 };
 
-const helpTop = `crownguard headless CLI — local files only, no network.
+const helpTop = `crownguard headless CLI: local files only, no network.
 
 Usage:
   pnpm cg <command> [options]
@@ -43,7 +44,8 @@ Commands:
   new --org "Name" --platforms microsoft,aws [--out a.crownguard.json] [--force]
   import <assessment> <scan-file> [--tool ${toolChoices.join("|")}] [--overwrite] [--licence]
   score <assessment> [--format json|text]
-  render <assessment> <out.pdf> [--kind full|ai-register]
+  render <assessment> <out.pdf> [--kind full|ai-register|soc]
+  risk-register export <assessment> --format csv|xlsx --out file
   ai-register export <assessment> --format csv|xlsx --out file
   migrate <assessment> [--out file]
   validate <assessment>
@@ -63,8 +65,10 @@ const helpFor: Record<string, string> = {
   score: `cg score <assessment> [--format json|text]
   Posture, risks, domains, Essential Eight, roadmap, plus SOC/IDCF/AI when present.
   JSON is the default.`,
-  render: `cg render <assessment> <out.pdf> [--kind full|ai-register]
+  render: `cg render <assessment> <out.pdf> [--kind full|ai-register|soc]
   Render a PDF. Branding comes from the assessment file only.`,
+  "risk-register": `cg risk-register export <assessment> --format csv|xlsx --out file
+  Export the crown-jewel risk register (CSV) or full risk register and roadmap workbook (XLSX).`,
   "ai-register": `cg ai-register export <assessment> --format csv|xlsx --out file
   Export the AI use-case register.`,
   migrate: `cg migrate <assessment> [--out file]
@@ -147,6 +151,19 @@ export async function run(argv: string[]): Promise<number> {
 
     const command = argv[0];
     const rest = argv.slice(1);
+
+    if (command === "risk-register") {
+      if (!rest.length || hasHelp(rest)) {
+        err(helpFor["risk-register"]);
+        return EXIT.OK;
+      }
+      if (rest[0] !== "export") {
+        err(`unknown risk-register subcommand '${rest[0]}'`);
+        err(helpFor["risk-register"]);
+        return EXIT.INVALID;
+      }
+      return cmdRiskRegisterExport(rest.slice(1));
+    }
 
     if (command === "ai-register") {
       if (!rest.length || hasHelp(rest)) {
@@ -376,6 +393,46 @@ async function cmdRender(argv: string[]): Promise<number> {
   await renderPdfToFile(documentFor(catalogue, kind === "full" ? "report" : kind, assessment), dest);
   err(`Wrote ${dest}`);
   out({ out: dest, kind });
+  return EXIT.OK;
+}
+
+function cmdRiskRegisterExport(argv: string[]): number {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: {
+      format: { type: "string" },
+      out: { type: "string" },
+      help: { type: "boolean", short: "h" },
+    },
+    allowPositionals: true,
+  });
+  if (values.help) {
+    err(helpFor["risk-register"]);
+    return EXIT.OK;
+  }
+  const [assessmentPath] = positionals;
+  if (!assessmentPath || !values.format || !values.out) {
+    err("usage: cg risk-register export <assessment> --format csv|xlsx --out file");
+    return EXIT.INVALID;
+  }
+  if (values.format !== "csv" && values.format !== "xlsx") {
+    err(`unknown --format '${values.format}'`);
+    return EXIT.INVALID;
+  }
+  const { catalogue } = catalogueOrThrow();
+  const assessment = loadAssessment(assessmentPath, new Set(answerableQuestionIds(catalogue)));
+  const inScopeJewels = assessment.jewels.filter((j) => assessment.platforms.includes(j.platform));
+  if (!inScopeJewels.length) {
+    err("assessment has no crown jewels on its selected platforms");
+    return EXIT.INVALID;
+  }
+  if (values.format === "csv") {
+    writeFileSync(values.out, riskRegisterCsv(catalogue, assessment));
+  } else {
+    writeFileSync(values.out, buildRiskRegisterXlsx(catalogue, assessment));
+  }
+  err(`Wrote ${values.out}`);
+  out({ out: values.out, format: values.format, rows: inScopeJewels.length });
   return EXIT.OK;
 }
 

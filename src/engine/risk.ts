@@ -131,10 +131,26 @@ export const maxImpact = (j: Pick<CrownJewel, "confidentiality" | "integrity" | 
 
 const clamp = (n: number) => Math.min(RISK_SCALE, Math.max(1, Math.round(n)));
 
-export function impactOf(j: CrownJewel): number {
+export interface ImpactBreakdown {
+  base: number;
+  uplift: 0 | 1;
+  hasObligations: boolean;
+  isHighlyConfidential: boolean;
+  capped: boolean;
+  impact: number;
+}
+
+export function impactBreakdown(j: CrownJewel): ImpactBreakdown {
   const base = maxImpact(j);
-  const uplift = j.regulations.length > 0 || j.classification === "highly-confidential" ? 1 : 0;
-  return Math.min(RISK_SCALE, base + uplift);
+  const hasObligations = j.regulations.length > 0;
+  const isHighlyConfidential = j.classification === "highly-confidential";
+  const uplift: 0 | 1 = hasObligations || isHighlyConfidential ? 1 : 0;
+  const raw = base + uplift;
+  return { base, uplift, hasObligations, isHighlyConfidential, capped: raw > RISK_SCALE, impact: Math.min(RISK_SCALE, raw) };
+}
+
+export function impactOf(j: CrownJewel): number {
+  return impactBreakdown(j).impact;
 }
 
 /**
@@ -145,6 +161,54 @@ export function likelihoodOf(stats: Pick<GapStats, "weight" | "gap">, exposureCo
   const ratio = stats.weight === 0 ? 0 : stats.gap / stats.weight;
   const raw = 1 + likelihoodRule.gapWeight * ratio + likelihoodRule.perExposure * exposureCount;
   return clamp(openCritical ? Math.max(raw, likelihoodRule.criticalFloor) : raw);
+}
+
+export interface JewelScoreBreakdown {
+  impact: ImpactBreakdown;
+  applicableQuestions: number;
+  answeredCount: number;
+  weightedGapRatio: number;
+  gapContribution: number;
+  exposureCount: number;
+  exposureContribution: number;
+  rawLikelihood: number;
+  criticalGapCount: number;
+  criticalFloorApplied: boolean;
+  likelihood: number;
+  score: number;
+  band: Band;
+}
+
+/** Detailed factor-by-factor breakdown of how a crown jewel's impact, likelihood and risk band were derived. */
+export function explainJewelRisk(jewel: CrownJewel, questions: Question[], answers: Record<string, Answer>): JewelScoreBreakdown {
+  const relevant = questionsForJewel(jewel, questions);
+  const stats = gapStats(relevant, answers);
+  const impact = impactBreakdown(jewel);
+  const weightedGapRatio = stats.weight === 0 ? 0 : stats.gap / stats.weight;
+  const gapContribution = likelihoodRule.gapWeight * weightedGapRatio;
+  const exposureCount = jewel.exposures.length;
+  const exposureContribution = likelihoodRule.perExposure * exposureCount;
+  const rawLikelihood = 1 + gapContribution + exposureContribution;
+  const criticalGapCount = relevant.filter((q) => isGap(answers[q.id]) && q.severity === "critical").length;
+  const openCritical = criticalGapCount > 0;
+  const criticalFloorApplied = openCritical && rawLikelihood < likelihoodRule.criticalFloor;
+  const likelihood = clamp(openCritical ? Math.max(rawLikelihood, likelihoodRule.criticalFloor) : rawLikelihood);
+  const score = impact.impact * likelihood;
+  return {
+    impact,
+    applicableQuestions: relevant.length,
+    answeredCount: relevant.filter((q) => answers[q.id]).length,
+    weightedGapRatio,
+    gapContribution,
+    exposureCount,
+    exposureContribution,
+    rawLikelihood,
+    criticalGapCount,
+    criticalFloorApplied,
+    likelihood,
+    score,
+    band: bandOf(score),
+  };
 }
 
 export function bandOf(score: number): Band {

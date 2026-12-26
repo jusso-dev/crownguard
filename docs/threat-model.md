@@ -20,7 +20,7 @@ Nothing is posted to a server. The privacy e2e suite asserts no cross-origin req
 
 | Actor | What they can do | Control |
 |---|---|---|
-| Other sites on the same origin (e.g. every GitHub Pages site under `jusso-dev.github.io`) | Read and write `localStorage` for that origin | Dedicated origin (recommended; **not configured yet** — no custom domain chosen). Optional passphrase (envelope only on disk). No-persistence mode. Save file + open elsewhere. |
+| Other sites on the same origin (e.g. every GitHub Pages site under `jusso-dev.github.io`) | Read and write `localStorage` for that origin | Dedicated origin (recommended; **not configured yet**, no custom domain chosen). Optional passphrase (envelope only on disk). No-persistence mode. Save file + open elsewhere. |
 | Someone with the unlocked browser profile | Read plain `localStorage`, or prompt for / observe a typed passphrase | Passphrase (at rest). No-persistence. Remove from this browser. |
 | Someone with the device and disk access | Read browser profile files, including plain or encrypted blobs | Passphrase raises the bar for the blob; full-disk encryption and OS accounts are outside crownguard |
 | Browser extension with storage or page access | Read `localStorage`, page memory, or keystrokes | **Not solved.** Documented limitation. Prefer a dedicated profile / no extensions for sensitive work |

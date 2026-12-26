@@ -1,8 +1,17 @@
+import { formatAbn, isValidAbn } from "../../engine/abn";
+import type { Mode } from "../../format/vocab";
 import { readableOn, textOn, tooLightForText } from "../../theme/color";
 import { ColorField } from "../ColorField";
+import { modeOf } from "../flow";
 import { LogoField } from "../LogoField";
 import { useStore } from "../store";
 import { Card, Field, inputClass, StepHeader, radioKeys, radioTab } from "../ui";
+
+const coverTitles: Record<Mode, string> = {
+  full: "Crown-jewel risk assessment",
+  "ai-register": "AI use-case register",
+  soc: "SOC maturity assessment",
+};
 
 // PSPF markings for government, IDCF Data Security Levels for everyone else, and plain labels.
 const markings = ["OFFICIAL", "OFFICIAL: Sensitive", "PROTECTED", "DSL-2", "DSL-3", "DSL-3, Confidential", "DSL-4", "Confidential", "Internal use only"];
@@ -90,18 +99,29 @@ export function BrandingStep() {
           <Card className="p-0">
           <div className="overflow-hidden rounded-[var(--radius-card)]">
             <div className="h-2" style={{ background: b.accent }} />
-            <div className="aspect-[1/1.414] p-6" style={{ background: b.primary, color: textOn(b.primary) }}>
-              <div className="text-[10px] font-semibold tracking-wider">{b.marking}</div>
-              {b.logoDataUrl && (
-                <img
-                  src={b.logoDataUrl}
-                  alt="Logo preview"
-                  className={`mt-6 max-h-16 max-w-[75%] object-contain ${b.logoBackdrop === "white" ? "rounded-[4px] bg-surface p-2" : ""}`}
-                />
-              )}
-              <div className="mt-10 text-[10px] uppercase tracking-widest">Crown-jewel risk assessment</div>
-              <div className="mt-1 font-display text-xl font-semibold leading-tight tracking-[-0.02em]">{assessment.org.name || "Your organisation"}</div>
-              <div className="mt-3 h-0.5 w-10" style={{ background: b.accent }} />
+            <div className="flex aspect-[1/1.414] flex-col justify-between p-6" style={{ background: b.primary, color: textOn(b.primary) }}>
+              <div>
+                <div className="text-[10px] font-semibold tracking-wider">{b.marking}</div>
+                {b.logoDataUrl && (
+                  <img
+                    src={b.logoDataUrl}
+                    alt="Logo preview"
+                    className={`mt-5 max-h-14 max-w-[75%] object-contain ${b.logoBackdrop === "white" ? "rounded-[4px] bg-surface p-2" : ""}`}
+                  />
+                )}
+              </div>
+              <div className="my-4">
+                <div className="text-[10px] uppercase tracking-widest opacity-85">{coverTitles[modeOf(assessment)]}</div>
+                <div className="mt-1 break-words font-display text-xl font-semibold leading-tight tracking-[-0.02em]">{assessment.org.name || "Your organisation"}</div>
+                {assessment.org.abn && isValidAbn(assessment.org.abn) && (
+                  <div className="mt-1 font-mono text-[10px] opacity-85">ABN {formatAbn(assessment.org.abn)}</div>
+                )}
+                <div className="mt-3 h-0.5 w-10" style={{ background: b.accent }} />
+              </div>
+              <div className="space-y-0.5 text-[10px] leading-snug opacity-85">
+                {b.preparedFor && <div className="truncate">Prepared for: {b.preparedFor}</div>}
+                {b.preparedBy && <div className="truncate">Prepared by: {b.preparedBy}</div>}
+              </div>
             </div>
           </div>
           </Card>

@@ -1,6 +1,27 @@
+import { useState } from "react";
 import { catalogue } from "../../content/catalogue";
+import { severities } from "../../content/schema";
 import { useEnsurePlatforms, useEnsureReportContent } from "../../content/useCatalogue";
-import { activeQuestions, assessAll, domainPosture, effectiveAnswers, needsReason, overallPosture, bandOf, isHighRisk, RISK_SCALE, riskScore, riskSteps, type JewelRisk } from "../../engine/risk";
+import {
+  activeQuestions,
+  answerCredit,
+  assessAll,
+  bandFloors,
+  bandOf,
+  bands,
+  domainPosture,
+  effectiveAnswers,
+  explainJewelRisk,
+  isHighRisk,
+  likelihoodRule,
+  needsReason,
+  overallPosture,
+  questionPlatform,
+  RISK_SCALE,
+  riskScore,
+  riskSteps,
+  type JewelRisk,
+} from "../../engine/risk";
 import { e8Title, essentialEight } from "../../engine/maturity";
 import { pct } from "../../engine/percent";
 import { levelFor, socMaturity } from "../../engine/soc";
@@ -16,9 +37,12 @@ import { aiFieldLabels, aiRegisterSummary } from "../../engine/aiRegister";
 export function ReviewStep() {
   const assessment = useStore((s) => s.assessment);
   const setStep = useStore((s) => s.setStep);
+  const setSection = useStore((s) => s.setSection);
   const ism = useIsmSummary();
   const ready = useEnsurePlatforms(assessment.platforms);
   useEnsureReportContent();
+  const [selectedJewelId, setSelectedJewelId] = useState<string | null>(null);
+  const [selectionAnnouncement, setSelectionAnnouncement] = useState("");
   // Standalone flows have no crown jewels to review: each gets its own summary instead.
   const mode = modeOf(assessment);
   if (mode === "ai-register") return <AiRegisterReview />;
@@ -29,9 +53,35 @@ export function ReviewStep() {
   const domains = domainPosture(catalogue, assessment);
   const questions = activeQuestions(catalogue, assessment);
   const answers = effectiveAnswers(assessment);
+  const platformOf = questionPlatform(catalogue, assessment.platforms);
   const e8 = essentialEight(questions, answers).filter((r) => r.level !== null);
-  const unanswered = questions.filter((q) => !answers[q.id]).length;
+  const unansweredList = questions.filter((q) => !answers[q.id]);
+  const unanswered = unansweredList.length;
   const naWithoutReason = questions.filter((q) => needsReason(assessment, q.id)).length;
+  const selectedRisk = risks.find((r) => r.jewel.id === selectedJewelId) ?? risks[0];
+  const selectedBreakdown = selectedRisk
+    ? explainJewelRisk(
+        selectedRisk.jewel,
+        questions.filter((q) => platformOf(q) === selectedRisk.jewel.platform),
+        answers,
+      )
+    : undefined;
+
+  const selectJewel = (id: string) => {
+    setSelectedJewelId(id);
+    const picked = risks.find((r) => r.jewel.id === id);
+    if (picked) {
+      setSelectionAnnouncement(
+        `Showing score breakdown for ${picked.jewel.name}: ${picked.band} risk (${riskScore(picked.score)}), ${picked.gaps.length} open ${picked.gaps.length === 1 ? "gap" : "gaps"}.`,
+      );
+    }
+  };
+
+  const jumpToQuestionDomain = (q: { domain: string } & (typeof questions)[number]) => {
+    const pid = platformOf(q);
+    if (pid) setSection(`${pid}:${q.domain}`);
+    setStep(stepIndex("full", "controls"));
+  };
 
   return (
     <>
@@ -47,7 +97,17 @@ export function ReviewStep() {
             {unanswered} question{unanswered === 1 ? " is" : "s are"} unanswered and counted as gaps
             {naWithoutReason > 0 && ` (including ${naWithoutReason} N/A without a reason)`}.
           </span>
-          <button type="button" className="font-medium underline underline-offset-2" onClick={() => setStep(stepIndex("full", "controls"))}>Go back to answer them</button>
+          <button
+            type="button"
+            className="font-medium underline underline-offset-2"
+            onClick={() => {
+              const first = unansweredList[0];
+              if (first) jumpToQuestionDomain(first);
+              else setStep(stepIndex("full", "controls"));
+            }}
+          >
+            Go back to answer them
+          </button>
         </div>
       )}
 
@@ -58,27 +118,49 @@ export function ReviewStep() {
         <Stat label="High or extreme risks" value={String(risks.filter((r) => isHighRisk(r.band)).length)} hint={`of ${risks.length} crown jewels`} />
       </div>
 
+      <ScoringMethod />
+
+      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {selectionAnnouncement}
+      </p>
       <div className="mt-4 grid gap-4 lg:grid-cols-[auto_minmax(0,1fr)]">
         <Card>
           <h2 className="mb-4 text-base font-semibold">Risk heatmap</h2>
-          <Heatmap risks={risks} />
+          <Heatmap
+            risks={risks}
+            selectedJewelId={selectedRisk?.jewel.id}
+            onSelectJewel={selectJewel}
+          />
         </Card>
         <Card className="overflow-x-auto" role="region" aria-label="Crown jewels by risk" tabIndex={0}>
-          <h2 className="mb-4 text-base font-semibold">Crown jewels by risk</h2>
+          <h2 className="mb-1 text-base font-semibold">Crown jewels by risk</h2>
+          <p className="mb-3 text-xs text-muted">Select a crown jewel to inspect its score breakdown and open gaps below.</p>
           <table className="w-full text-sm">
             <thead className="mono-label text-left text-muted [&_th]:whitespace-nowrap [&_th]:pb-2.5 [&_th]:pr-3 [&_th]:font-medium">
               <tr><th>Crown jewel</th><th>Impact</th><th>Likelihood</th><th>Risk</th><th>Open gaps</th></tr>
             </thead>
-            <tbody className="divide-y divide-rule tabular-nums [&_td]:py-2.5 [&_td]:pr-3">
-              {risks.map((r) => (
-                <tr key={r.jewel.id}>
-                  <td className="font-medium text-ink">{r.jewel.name}</td>
-                  <td>{r.impact}</td>
-                  <td>{r.likelihood}</td>
-                  <td className="whitespace-nowrap"><BandBadge band={r.band} /> <span className="ml-1 font-mono text-xs text-muted">{riskScore(r.score)}</span></td>
-                  <td>{r.gaps.length}</td>
-                </tr>
-              ))}
+            <tbody className="divide-y divide-rule tabular-nums [&_td]:py-2 [&_td]:pr-3">
+              {risks.map((r) => {
+                const active = r.jewel.id === selectedRisk?.jewel.id;
+                return (
+                  <tr key={r.jewel.id} className={active ? "bg-sunken" : undefined}>
+                    <td className="font-medium text-ink">
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => selectJewel(r.jewel.id)}
+                        className="inline-flex min-h-6 items-center text-left font-medium text-ink underline decoration-rule-2 underline-offset-2 transition-colors [@media(hover:hover)]:hover:decoration-accent"
+                      >
+                        {r.jewel.name}
+                      </button>
+                    </td>
+                    <td>{r.impact}</td>
+                    <td>{r.likelihood}</td>
+                    <td className="whitespace-nowrap"><BandBadge band={r.band} /> <span className="ml-1 font-mono text-xs text-muted">{riskScore(r.score)}</span></td>
+                    <td>{r.gaps.length}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </Card>
@@ -118,22 +200,85 @@ export function ReviewStep() {
       <SocCard />
       <AiRegisterCard />
 
-      {risks[0] && risks[0].gaps.length > 0 && (
-        <Card className="mt-4">
-          <h2 className="mb-4 text-base font-semibold">Biggest gaps for “{risks[0].jewel.name}”</h2>
-          <ul className="space-y-3 text-sm">
-            {risks[0].gaps.slice(0, 5).map((g) => (
-              <li key={g.question.id} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3">
-                <span className="pt-0.5 font-mono text-[0.6875rem] text-muted">{g.question.id}</span>
-                <span className="text-ink">
-                  {g.question.question} <span className="text-muted">({answerText(g.answer)})</span>
-                  {ism?.findings.some((f) => f.question.id === g.question.id) && (
-                    <span className="mono-label ml-2 rounded-[4px] bg-sunken px-1.5 py-0.5 text-muted">ISM {ism.label}</span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+      {selectedRisk && selectedBreakdown && (
+        <Card className="mt-4" data-testid="jewel-breakdown">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">Score breakdown and gaps for “{selectedRisk.jewel.name}”</h2>
+            <div className="flex items-center gap-2">
+              <BandBadge band={selectedRisk.band} />
+              <span className="font-mono text-xs tabular-nums text-muted">
+                {riskScore(selectedRisk.score)} · Confidence {pct(selectedRisk.confidence)}
+              </span>
+            </div>
+          </div>
+          <dl className="mt-3 grid gap-3 rounded-[var(--radius-control)] border border-rule bg-paper p-3.5 text-xs leading-relaxed text-ink-2 sm:grid-cols-2">
+            <div>
+              <dt className="mono-label text-muted">Impact ({selectedBreakdown.impact.impact} / {RISK_SCALE})</dt>
+              <dd className="mt-1">
+                Base {selectedBreakdown.impact.base} from max(C {selectedRisk.jewel.confidentiality}, I {selectedRisk.jewel.integrity}, A {selectedRisk.jewel.availability})
+                {selectedBreakdown.impact.uplift > 0
+                  ? `, plus 1 for ${
+                      selectedBreakdown.impact.hasObligations && selectedBreakdown.impact.isHighlyConfidential
+                        ? "obligations and highly confidential data"
+                        : selectedBreakdown.impact.hasObligations
+                          ? "regulatory or contractual obligations"
+                          : "highly confidential classification"
+                    }${selectedBreakdown.impact.capped ? ` (capped at ${RISK_SCALE})` : ""}`
+                  : ", no sensitivity or obligation uplift"}
+                .
+              </dd>
+            </div>
+            <div>
+              <dt className="mono-label text-muted">Likelihood ({selectedBreakdown.likelihood} / {RISK_SCALE})</dt>
+              <dd className="mt-1">
+                Base 1 + {selectedBreakdown.gapContribution.toFixed(2)} from control gaps ({Math.round(selectedBreakdown.weightedGapRatio * 100)}% weighted shortfall across {selectedBreakdown.applicableQuestions} controls)
+                {selectedBreakdown.exposureCount > 0
+                  ? ` + ${selectedBreakdown.exposureContribution.toFixed(2)} from ${selectedBreakdown.exposureCount} exposure${selectedBreakdown.exposureCount === 1 ? "" : "s"}`
+                  : ""}
+                {selectedBreakdown.criticalFloorApplied
+                  ? `, floored to ${likelihoodRule.criticalFloor} because ${selectedBreakdown.criticalGapCount} critical control${selectedBreakdown.criticalGapCount === 1 ? " is" : "s are"} open`
+                  : ""}
+                {(() => {
+                  const floored = selectedBreakdown.criticalFloorApplied
+                    ? Math.max(likelihoodRule.criticalFloor, selectedBreakdown.rawLikelihood)
+                    : selectedBreakdown.rawLikelihood;
+                  const rounded = Math.round(floored);
+                  return rounded > RISK_SCALE
+                    ? `, rounded to ${rounded} and capped at ${RISK_SCALE}.`
+                    : `, rounded to ${selectedBreakdown.likelihood}.`;
+                })()}
+              </dd>
+            </div>
+          </dl>
+          {selectedRisk.gaps.length === 0 ? (
+            <p className="mt-4 text-sm text-ok">All controls applicable to this crown jewel are fully in place or justified N/A.</p>
+          ) : (
+            <ul className="mt-4 space-y-3 text-sm">
+              {selectedRisk.gaps.slice(0, 6).map((g) => (
+                <li key={g.question.id} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3">
+                  <span className="pt-0.5 font-mono text-[0.6875rem] text-muted">{g.question.id}</span>
+                  <span className="text-ink">
+                    {g.question.question} <span className="text-muted">({answerText(g.answer)})</span>
+                    {ism?.findings.some((f) => f.question.id === g.question.id) && (
+                      <span className="mono-label ml-2 rounded-[4px] bg-sunken px-1.5 py-0.5 text-muted">ISM {ism.label}</span>
+                    )}{" "}
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-accent underline decoration-accent/30 underline-offset-2"
+                      onClick={() => jumpToQuestionDomain(g.question)}
+                    >
+                      Edit in Controls
+                    </button>
+                  </span>
+                </li>
+              ))}
+              {selectedRisk.gaps.length > 6 && (
+                <li className="text-xs text-muted">
+                  + {selectedRisk.gaps.length - 6} further open gap{selectedRisk.gaps.length - 6 === 1 ? "" : "s"} shown in the PDF report and XLSX workbook.
+                </li>
+              )}
+            </ul>
+          )}
         </Card>
       )}
     </>
@@ -434,30 +579,94 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-function Heatmap({ risks }: { risks: JewelRisk[] }) {
+function ScoringMethod() {
+  const weights = Object.entries(severities)
+    .map(([s, w]) => `${s} ${w}`)
+    .join(", ");
+  const ranges = bands
+    .map((b, i) => `${bandFloors[b]}–${i + 1 < bands.length ? bandFloors[bands[i + 1]] - 1 : RISK_SCALE * RISK_SCALE} ${b}`)
+    .join(", ");
   return (
-    <div className="inline-grid gap-1 font-mono text-[0.6875rem]" style={{ gridTemplateColumns: `auto repeat(${RISK_SCALE}, 2.75rem)` }}>
-      {[...riskSteps].reverse().map((impact) => (
-        <div key={impact} className="contents">
-          <div className="pr-1.5 text-right leading-[2.75rem] text-muted">{impact}</div>
-          {riskSteps.map((likelihood) => {
-            const here = risks.filter((r) => r.impact === impact && r.likelihood === likelihood);
-            return (
-              <div
-                key={likelihood}
-                title={here.map((r) => r.jewel.name).join(", ")}
-                className={`grid h-11 place-items-center rounded-[4px] text-sm font-medium ${bandClasses[bandOf(impact * likelihood)]}`}
-              >
-                {here.length || ""}
-              </div>
-            );
-          })}
+    <details className="mt-4 rounded-[var(--radius-card)] border border-rule bg-surface px-5 py-3 text-sm" data-testid="scoring-method">
+      <summary className="text-ink-2 transition-colors [@media(hover:hover)]:hover:text-ink">How risk scores are calculated</summary>
+      <dl className="mt-3 max-w-[72ch] space-y-2 text-xs leading-relaxed text-ink-2">
+        <div>
+          <dt className="font-medium text-ink">Control answers and weights</dt>
+          <dd>{answerCredit()}. Severity weights: {weights}. Unjustified N/A answers count as unanswered gaps.</dd>
         </div>
-      ))}
-      <div />
-      {riskSteps.map((l) => <div key={l} className="pt-1 text-center text-muted">{l}</div>)}
-      <div />
-      <div className="pt-1 text-center text-muted" style={{ gridColumn: `span ${RISK_SCALE}` }}>Likelihood → · rows: impact</div>
+        <div>
+          <dt className="font-medium text-ink">Impact (1 to {RISK_SCALE})</dt>
+          <dd>Highest of confidentiality, integrity and availability, plus 1 when regulatory/contractual obligations apply or classification is Highly confidential (capped at {RISK_SCALE}).</dd>
+        </div>
+        <div>
+          <dt className="font-medium text-ink">Likelihood (1 to {RISK_SCALE})</dt>
+          <dd>
+            1 + {likelihoodRule.gapWeight} × the severity-weighted gap ratio for controls on that crown jewel&apos;s own platform, plus {likelihoodRule.perExposure} for each recorded exposure. Any open critical control floors likelihood at {likelihoodRule.criticalFloor}; the result is rounded to the nearest whole number and capped at {RISK_SCALE}.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-medium text-ink">Risk score and bands (Impact × Likelihood)</dt>
+          <dd>{ranges}.</dd>
+        </div>
+      </dl>
+    </details>
+  );
+}
+
+function Heatmap({
+  risks,
+  selectedJewelId,
+  onSelectJewel,
+}: {
+  risks: JewelRisk[];
+  selectedJewelId?: string;
+  onSelectJewel: (id: string) => void;
+}) {
+  return (
+    <div role="group" aria-label={`Risk heatmap (${RISK_SCALE} by ${RISK_SCALE}, impact by likelihood)`}>
+      <div className="inline-grid gap-1 font-mono text-[0.6875rem]" style={{ gridTemplateColumns: `auto repeat(${RISK_SCALE}, 2.5rem)` }}>
+        {[...riskSteps].reverse().map((impact) => (
+          <div key={impact} className="contents">
+            <div className="pr-1.5 text-right leading-[2.5rem] text-muted" aria-hidden>{impact}</div>
+            {riskSteps.map((likelihood) => {
+              const here = risks.filter((r) => r.impact === impact && r.likelihood === likelihood);
+              const band = bandOf(impact * likelihood);
+              const cellStyle = `grid h-10 place-items-center rounded-[4px] text-sm font-medium ${bandClasses[band]}`;
+              if (!here.length) {
+                return <div key={likelihood} aria-hidden className={cellStyle} />;
+              }
+              const containsSelected = here.some((r) => r.jewel.id === selectedJewelId);
+              const names = here.map((r) => r.jewel.name).join(", ");
+              return (
+                <button
+                  key={likelihood}
+                  type="button"
+                  aria-pressed={containsSelected}
+                  aria-label={`Impact ${impact}, likelihood ${likelihood}, ${band} risk: ${here.length} crown ${here.length === 1 ? "jewel" : "jewels"} (${names}). Select to inspect.`}
+                  onClick={() => {
+                    const idx = here.findIndex((r) => r.jewel.id === selectedJewelId);
+                    onSelectJewel(here[(idx + 1) % here.length].jewel.id);
+                  }}
+                  className={`${cellStyle} cursor-pointer transition-colors ${containsSelected ? "ring-2 ring-ink ring-offset-1 ring-offset-surface" : ""}`}
+                >
+                  {here.length}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        <div />
+        {riskSteps.map((l) => <div key={l} className="pt-1 text-center text-muted" aria-hidden>{l}</div>)}
+        <div />
+        <div className="pt-1 text-center text-muted" style={{ gridColumn: `span ${RISK_SCALE}` }}>Likelihood → · rows: impact</div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2 text-[0.6875rem]" aria-label="Risk band legend">
+        {bands.map((band, i) => (
+          <span key={band} className={`mono-label rounded-[4px] px-1.5 py-0.5 ${bandClasses[band]}`}>
+            {band} {bandFloors[band]}–{i + 1 < bands.length ? bandFloors[bands[i + 1]] - 1 : RISK_SCALE * RISK_SCALE}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

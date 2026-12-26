@@ -124,7 +124,7 @@ export function scoreText(model: ReportModel): string {
   const s = scoreSummary(model);
   const posture = s.posture.score === null ? "n/a" : `${percent(s.posture.score)}%`;
   const lines = [
-    `${model.assessment.org.name || "(unnamed)"} — posture ${posture} (confidence ${percent(s.posture.confidence)}%)`,
+    `${model.assessment.org.name || "(unnamed)"}: posture ${posture} (confidence ${percent(s.posture.confidence)}%)`,
     `${s.inPlace} in place, ${s.partial} partial, ${s.assessed} assessed of ${s.inScope} in scope`,
     `Risks: ${s.risks.map((r) => `${r.jewel} ${r.band} (${r.score})`).join("; ") || "none"}`,
     `Essential Eight: ${s.e8.map((e) => `${e.strategy}=ML${e.level ?? "–"}`).join(", ") || "n/a"}`,

@@ -65,9 +65,23 @@ export function OrgStep() {
       </div>
       <div className="grid max-w-3xl gap-5 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <Field label="Organisation name">
-            <input className={inputClass} maxLength={200} value={org.name} onChange={(e) => setOrg({ name: e.target.value })} placeholder="e.g. Riverbend Health" />
-          </Field>
+          <label htmlFor="org-name" className="text-sm font-medium text-ink">
+            Organisation name
+          </label>
+          <input
+            id="org-name"
+            className={`${inputClass} mt-1.5`}
+            maxLength={200}
+            required
+            aria-required="true"
+            aria-describedby="org-name-help"
+            value={org.name}
+            onChange={(e) => setOrg({ name: e.target.value })}
+            placeholder="e.g. Riverbend Health"
+          />
+          <p id="org-name-help" className="mt-1 text-xs text-muted">
+            Required to continue. Printed on the report cover and running header.
+          </p>
         </div>
         <div>
           <label htmlFor="org-abn" className="text-sm font-medium text-ink">

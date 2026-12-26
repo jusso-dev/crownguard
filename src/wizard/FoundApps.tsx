@@ -117,7 +117,7 @@ export function FoundApps({ state, setState }: { state: FoundAppsState; setState
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-ink">Found apps: find the AI people have already connected.</p>
           <p className="mt-0.5 text-xs text-muted">
-            Optional. Export the list of apps people have granted access to — Microsoft Entra ID or Google Workspace — and crownguard sorts
+            Optional. Export the list of apps people have granted access to (Microsoft Entra ID or Google Workspace) and crownguard sorts
             out the AI tools, note-takers and agents from it, entirely in your browser.
             Up to 8 MB (8,000,000 bytes) across all selected files and 50,000 input records. Larger exports are refused in full.{" "}
             <button type="button" className={linkClass} onClick={openHow}>
@@ -254,7 +254,7 @@ function ExportHow() {
           <p className="font-medium text-ink">Microsoft Entra ID</p>
           <ol className="mt-1.5 list-decimal space-y-1.5 pl-5">
             <li>
-              Give your own account the <strong className="font-medium text-ink">Global Reader</strong> role — the least-privileged role that can read
+              Give your own account the <strong className="font-medium text-ink">Global Reader</strong> role, the least-privileged role that can read
               every app&apos;s consents. Nothing here changes the tenant.
             </li>
             <li>
@@ -264,7 +264,7 @@ function ExportHow() {
               <pre className={`${mono} mt-1.5 overflow-x-auto whitespace-pre`} tabIndex={0}>{SERVICE_PRINCIPALS_CMD}</pre>
             </li>
             <li>
-              Pick both JSON files here together (crownguard joins the grants to their app names). One file containing both arrays works too —
+              Pick both JSON files here together (crownguard joins the grants to their app names). One file containing both arrays works too:
               PowerShell writes either a bare array or <span className={mono}>{"{ \"value\": [...] }"}</span> depending on the version.
             </li>
           </ol>

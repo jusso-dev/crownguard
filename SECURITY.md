@@ -38,7 +38,7 @@ we'll agree a date with you. Fixes are credited unless you'd rather not be named
 
 Anything that could put an assessor's answers at risk. The clearest example: crownguard must never send assessment
 data anywhere. There is no backend, no analytics and no network call that leaves the app's own origin. **A change that
-makes assessment data leave the device is a vulnerability**, even if it is well intentioned — please report it.
+makes assessment data leave the device is a vulnerability**, even if it is well intentioned; please report it.
 `e2e/privacy.spec.ts` exists to stop that happening by accident.
 
 Other things worth reporting: script injection through a saved file, a logo or content; a way to read another origin's

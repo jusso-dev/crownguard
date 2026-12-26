@@ -40,6 +40,9 @@ export const aiFieldSources = {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Basic email format check shared by missing-field detection and inline form validation. */
+export const isValidEmail = (value: string) => EMAIL.test(value.trim());
+
 const kindOf = (catalogue: Catalogue, e: Pick<AiUseCase, "kind">): AiKind | undefined => catalogue.aiRegister?.model.kinds.find((k) => k.id === e.kind);
 
 /** Anything that can take actions, or might: unrecorded and "Not sure" count, so the agent questions aren't skipped by default. */
@@ -86,7 +89,7 @@ export function missingFields(e: AiUseCase): AiField[] {
     domains: e.domains.length === 0,
     usagePatterns: e.usagePatterns.length === 0,
     ownerName: !e.ownerName.trim(),
-    ownerEmail: !EMAIL.test(e.ownerEmail.trim()),
+    ownerEmail: !isValidEmail(e.ownerEmail),
     criteria: e.criteria.length === 0,
     inherentRisk: scoped && !e.inherentRisk,
     residualRisk: scoped && !e.residualRisk,
@@ -106,6 +109,7 @@ export function aiFlags(e: AiUseCase, asAt = new Date()): string[] {
     flags.push("An agent with organisation-wide or administrative access. The addendum and ASD both expect least privilege: access to only the resources and tools the task needs.");
   if (e.access === "unknown" || (isAgentic(e) && !e.access)) flags.push("Its access level isn't recorded yet. Check what it can reach in your admin centre.");
   if (e.inherentRisk === "high" && ISO_DATE.test(e.lastReview ?? "") && ISO_DATE.test(e.nextReview ?? "")) {
+    if (e.nextReview! < e.lastReview!) flags.push("The next review date is earlier than the last review date.");
     const due = addMonths(e.lastReview!, 12);
     if (e.nextReview! > due) flags.push("The next review is more than 12 months after the last one. The policy says high-risk use cases are reviewed at least every 12 months.");
   }
@@ -302,7 +306,7 @@ const sensibilities: { key: string; text: string }[] = [
 export function highRiskNotification(e: AiUseCase): string {
   const sensitivities = sensibilities.filter((s) => e.data.includes(s.key as AiUseCase["data"][number])).map((s) => s.text);
   return [
-    `Type of AI: ${e.technology.map((t) => aiTechnologies[t]).join(", ") || "not recorded"}${e.product ? ` — ${e.product}` : ""}.`,
+    `Type of AI: ${e.technology.map((t) => aiTechnologies[t]).join(", ") || "not recorded"}${e.product ? ` (${e.product})` : ""}.`,
     `Intended application: ${e.description || e.name || "not recorded"}.`,
     `How the risk rating was reached: inherent risk ${e.inherentRisk ? aiRiskRatings[e.inherentRisk] : "not recorded"}${
       e.impactAssessmentDate ? `, impact assessment dated ${e.impactAssessmentDate}` : ", no impact assessment date recorded"

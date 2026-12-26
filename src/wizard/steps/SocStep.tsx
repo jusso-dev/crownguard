@@ -41,7 +41,7 @@ function SocWorkbookImportCard({ compact = false }: { compact?: boolean }) {
       importSocWorkbook(res);
       setStatus(
         `Imported ${res.inScopeCount} in-scope aspects from ${file.name}${res.workbook.version ? ` (SOC-CMM v${res.workbook.version})` : ""}${
-          res.allZero ? ". Note: all scores read as 0 — if this workbook was edited outside Excel, open and save it in Excel first so calculated values are stored." : "."
+          res.allZero ? ". Note: all scores read as 0. If this workbook was edited outside Excel, open and save it in Excel first so calculated values are stored." : "."
         }`,
       );
     } catch (e) {
@@ -110,7 +110,7 @@ export function SocStep() {
     <StepHeader title="How mature are your security operations?" {...(standalone ? {} : { step: "Optional" })}>
       {standalone ? (
         <>
-          Rate how mature your security operations centre (SOC) is — in house or through a managed provider — across the
+          Rate how mature your security operations centre (SOC) is, whether in house or through a managed provider, across the
           five domains of the SOC-CMM® v2.4 model: business, people, process, technology and services. This is a short,
           indicative self-assessment aligned to that model, not a formal SOC-CMM assessment.
         </>

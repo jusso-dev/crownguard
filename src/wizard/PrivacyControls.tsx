@@ -193,7 +193,7 @@ export function EphemeralToggle({
       <span>
         <span className="font-medium text-ink">Don&apos;t keep this assessment {HERE}</span>
         <span className="mt-0.5 block text-xs leading-relaxed text-muted">
-          Progress stays in memory only. Reloading loses it. A small flag is kept so the choice survives a reload — the
+          Progress stays in memory only. Reloading loses it. A small flag is kept so the choice survives a reload, while the
           assessment is not. Save a file before you leave.
         </span>
       </span>

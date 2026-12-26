@@ -302,6 +302,39 @@ describe("cg render", () => {
   });
 });
 
+describe("cg risk-register export", () => {
+  it("writes CSV and XLSX risk register exports", async () => {
+    const root = dir();
+    const assessmentPath = join(root, "a.crownguard.json");
+    const csvPath = join(root, "risk.csv");
+    const xlsxPath = join(root, "risk.xlsx");
+    const a = writeAssessment(assessmentPath);
+
+    const csvRes = await capture(["risk-register", "export", assessmentPath, "--format", "csv", "--out", csvPath]);
+    expect(csvRes.code).toBe(EXIT.OK);
+    const csv = readFileSync(csvPath, "utf8");
+    expect(csv.startsWith("\uFEFFCrown jewel,")).toBe(true);
+    for (const j of a.jewels) expect(csv).toContain(j.name);
+
+    const xlsxRes = await capture(["risk-register", "export", assessmentPath, "--format", "xlsx", "--out", xlsxPath]);
+    expect(xlsxRes.code).toBe(EXIT.OK);
+    const bytes = readFileSync(xlsxPath);
+    expect(bytes.subarray(0, 4).toString("hex")).toBe("504b0304");
+    expect(bytes.toString("utf8")).toContain('name="Remediation roadmap"');
+  });
+
+  it("fails when there are no crown jewels on selected platforms", async () => {
+    const root = dir();
+    const assessmentPath = join(root, "empty.crownguard.json");
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    a.jewels = [];
+    writeAssessment(assessmentPath, a);
+    const r = await capture(["risk-register", "export", assessmentPath, "--format", "csv", "--out", join(root, "x.csv")]);
+    expect(r.code).toBe(EXIT.INVALID);
+    expect(r.stderr).toMatch(/no crown jewels/);
+  });
+});
+
 describe("cg ai-register export", () => {
   it("writes CSV", async () => {
     const root = dir();

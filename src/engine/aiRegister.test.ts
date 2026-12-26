@@ -16,6 +16,7 @@ import {
   highRiskNotification,
   inScope,
   isAgentic,
+  isValidEmail,
   KILL_SWITCH_QUESTION,
   missingFields,
   newUseCase,
@@ -280,7 +281,7 @@ describe("register dates", () => {
       data: ["personal", "sensitive"],
     } as never;
     const text = highRiskNotification(e as never);
-    expect(text).toContain("Type of AI: Generative AI — Example Notetaker.");
+    expect(text).toContain("Type of AI: Generative AI (Example Notetaker).");
     expect(text).toContain("Intended application: Joins Teams meetings and writes summaries.");
     expect(text).toContain("inherent risk High");
     expect(text).toContain("impact assessment dated 2026-09-01");
@@ -332,5 +333,15 @@ describe("register dates", () => {
       new Date("2024-06-01T00:00:00Z"),
     );
     expect(leapFlags.some((f) => f.includes("more than 12 months"))).toBe(true);
+
+    const reversedFlags = aiFlags(
+      entry({ inherentRisk: "high", lastReview: "2026-09-01", nextReview: "2026-08-01", autonomy: "assists", access: "delegated" }),
+      new Date("2026-07-01T00:00:00Z"),
+    );
+    expect(reversedFlags.some((f) => f.includes("earlier than the last review date"))).toBe(true);
+
+    expect(isValidEmail("alex.chen@riverbend.example")).toBe(true);
+    expect(isValidEmail("not-an-email")).toBe(false);
+    expect(isValidEmail("")).toBe(false);
   });
 });

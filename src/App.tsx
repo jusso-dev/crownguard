@@ -244,6 +244,14 @@ function ResumeCard({
             </>
           ) : (
             <>
+              {a.platforms.length > 0 && (
+                <>
+                  <dt className="text-muted">Platforms</dt>
+                  <dd className="text-ink">
+                    {a.platforms.map((id) => catalogue.platforms.get(id)?.platform.name ?? id).join(", ")}
+                  </dd>
+                </>
+              )}
               <dt className="text-muted">Crown jewels</dt>
               <dd className="tabular-nums text-ink">{a.jewels.length}</dd>
               <dt className="text-muted">Questions answered</dt>
@@ -268,7 +276,7 @@ function ResumeCard({
         <div className="border-t border-rule bg-paper px-7 py-4 text-sm text-ink-2">
           <p>
             You followed a link to the {linkedMode === "soc" ? "SOC maturity assessment" : "AI use-case register"}. Starting
-            it gives you a fresh, standalone assessment and removes this one from {THIS} — use{" "}
+            it gives you a fresh, standalone assessment and removes this one from {THIS}. Use{" "}
             <strong className="font-medium text-ink">Save file</strong> first to keep it.
           </p>
           <Button variant="secondary" className="mt-3" onClick={onStartLinked}>
@@ -365,7 +373,7 @@ function StartCard({
           </h1>
           <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-ink-2">
             Pick a quick assessment below, import an official SOC-CMM workbook or cloud scan, or run the full
-            crown-jewel assessment. Everything runs {HERE} — nothing leaves your device.
+            crown-jewel assessment. Everything runs {HERE}, so nothing leaves your device.
           </p>
         </div>
 
@@ -641,9 +649,9 @@ export function App() {
     setFileSave({ file: result.file, at: new Date().toISOString(), downloaded: result.kind === "downloaded" });
   }, [saver]);
 
-  // Only the open wizard has something to save: on the Unlock or start screen the store holds a blank assessment,
-  // and saving it could overwrite the user's real file.
-  const canSave = !locked && screen === "wizard";
+  // Only an assessment with progress or the open wizard has something to save: on the Unlock or start screen the store
+  // holds a blank assessment, and saving it could overwrite the user's real file.
+  const canSave = !locked && (screen === "wizard" || screen === "resume");
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
@@ -690,7 +698,7 @@ export function App() {
         setScreen("wizard");
         setNotice({
           kind: "warn",
-          text: `Opened ${a.org.name || "assessment"} read-only. Nothing will be saved from here — reload the page to update crownguard before you work on this file.`,
+          text: `Opened ${a.org.name || "assessment"} read-only. Nothing will be saved from here; reload the page to update crownguard before you work on this file.`,
         });
       },
       (e: unknown) => {
@@ -1183,14 +1191,31 @@ export function App() {
               Step {pad(step + 1)} / {pad(steps.length)}
             </p>
             <View />
-            <div className="mt-12 flex items-center justify-between gap-3 border-t border-rule pt-5">
+            <div className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-5">
               <Button variant="ghost" disabled={step === 0} onClick={() => go(step - 1)}>
                 ← Back
               </Button>
               {step < steps.length - 1 && (
-                <Button disabled={step + 1 > reachable} onClick={() => go(step + 1)}>
-                  Next: {steps[step + 1]} →
-                </Button>
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                  {step + 1 > reachable && (
+                    <span id="next-lock-hint" className="text-xs text-muted">
+                      {stepsOf(mode)[step] === "org"
+                        ? "Enter an organisation name to continue."
+                        : stepsOf(mode)[step] === "environment"
+                          ? "Select at least one platform to continue."
+                          : stepsOf(mode)[step] === "jewels"
+                            ? "Add at least one crown jewel to continue."
+                            : `Complete ${steps[reachable]} to continue.`}
+                    </span>
+                  )}
+                  <Button
+                    disabled={step + 1 > reachable}
+                    aria-describedby={step + 1 > reachable ? "next-lock-hint" : undefined}
+                    onClick={() => go(step + 1)}
+                  >
+                    Next: {steps[step + 1]} →
+                  </Button>
+                </div>
               )}
             </div>
           </main>

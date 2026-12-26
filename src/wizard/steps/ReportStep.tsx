@@ -21,10 +21,14 @@ export function ReportStep() {
   const ism = useIsmSummary();
   const [status, setStatus] = useState<"idle" | "working" | "done" | "error">("idle");
   const [docxStatus, setDocxStatus] = useState<"idle" | "working" | "done" | "error">("idle");
+  const [exportStatus, setExportStatus] = useState<"idle" | "working" | "done" | "error">("idle");
+  const [exportKind, setExportKind] = useState<"csv" | "xlsx">("xlsx");
   const [saved, setSaved] = useState<"downloaded" | "saved">("downloaded");
   const [docxSaved, setDocxSaved] = useState<"downloaded" | "saved">("downloaded");
+  const [exportSaved, setExportSaved] = useState<"downloaded" | "saved">("downloaded");
   const [error, setError] = useState<string>();
   const [docxError, setDocxError] = useState<string>();
+  const [exportError, setExportError] = useState<string>();
   const mode = modeOf(assessment);
   const standalone = mode !== "full";
   const platformsReady = useEnsurePlatforms(assessment.platforms);
@@ -56,6 +60,30 @@ export function ReportStep() {
       console.error(e);
       setDocxError((e as Error).message);
       setDocxStatus("error");
+    }
+  }
+
+  async function exportRiskRegister(ext: "csv" | "xlsx") {
+    setExportKind(ext);
+    setExportStatus("working");
+    setExportError(undefined);
+    try {
+      await Promise.all([ensurePlatforms(assessment.platforms), ensureReportContent()]);
+      const { buildRiskRegisterXlsx, riskRegisterCsv } = await import("../../report/riskWorkbook");
+      const now = new Date();
+      const data = ext === "csv" ? riskRegisterCsv(catalogue, assessment) : buildRiskRegisterXlsx(catalogue, assessment, now);
+      const mime = ext === "csv" ? "text/csv;charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      const result = await platform.saveAs(fileNames.riskRegister(assessment.org.name, ext, now), data, mime);
+      if (result === "cancelled" || result === "failed") {
+        setExportStatus("idle");
+        return;
+      }
+      setExportSaved(result);
+      setExportStatus("done");
+    } catch (e) {
+      console.error(e);
+      setExportError((e as Error).message);
+      setExportStatus("error");
     }
   }
 
@@ -93,14 +121,16 @@ export function ReportStep() {
         </StepHeader>
       ) : mode === "soc" ? (
         <StepHeader title="Download your executive SOC report">
-          Build a branded executive PDF and an editable Word (.docx) report directly in your browser — including the
+          Build a branded executive PDF and an editable Word (.docx) report directly in your browser, including the
           executive summary, domain radar, aspect profile, improvement priorities, capability gaps
           {socWorkbook?.nistCsf ? `, ${socWorkbook.nistCsf.version} alignment` : ""} and assessor notes.
         </StepHeader>
       ) : (
         <StepHeader title="Download your report">
           The PDF is built in your browser. It includes an executive summary, your crown-jewel register, a risk register,
-          findings with recommended fixes, a 30/60/90-day roadmap, framework alignment and references.
+          findings with recommended fixes, a 30/60/90-day roadmap, framework alignment and references. You can also
+          download the risk register as CSV, or the risk register and roadmap workbook as XLSX, for spreadsheets and
+          assistive technology.
         </StepHeader>
       )}
       <Card className="max-w-xl overflow-hidden p-0!">
@@ -193,7 +223,7 @@ export function ReportStep() {
             <dt className="text-muted">Roadmap actions</dt><dd>{model ? model.roadmap.length : "…"}</dd>
             <dt className="text-muted">ISM baseline</dt>
             <dd>
-              {ism ? `${ism.label} — ${ism.findings.length} of ${ism.totalFindings} findings annotated` : "Not shown"}
+              {ism ? `${ism.label}: ${ism.findings.length} of ${ism.totalFindings} findings annotated` : "Not shown"}
             </dd>
             <dt className="text-muted">ASD Essentials</dt>
             <dd>{model?.essentials ? `${model.essentials.framework.name}, indicative` : "Not shown"}</dd>
@@ -234,6 +264,28 @@ export function ReportStep() {
           >
             {status === "working" ? "Building PDF…" : "Generate PDF report"}
           </Button>
+          {!standalone && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button
+                variant="secondary"
+                className="w-full"
+                loading={exportStatus === "working" && exportKind === "csv"}
+                disabled={!model || exportStatus === "working"}
+                onClick={() => void exportRiskRegister("csv")}
+              >
+                Download risk register (CSV)
+              </Button>
+              <Button
+                variant="secondary"
+                className="w-full"
+                loading={exportStatus === "working" && exportKind === "xlsx"}
+                disabled={!model || exportStatus === "working"}
+                onClick={() => void exportRiskRegister("xlsx")}
+              >
+                Download workbook (XLSX)
+              </Button>
+            </div>
+          )}
           {(mode === "soc" || Boolean(assessment.soc)) && (
             <Button
               variant="secondary"
@@ -250,6 +302,13 @@ export function ReportStep() {
             {saved === "saved" ? "Report saved." : "Report downloaded. Check your downloads folder."}
           </p>
         )}
+        {exportStatus === "done" && (
+          <p className="mt-2 text-sm text-ok" role="status">
+            {exportSaved === "saved"
+              ? `Risk register ${exportKind.toUpperCase()} saved.`
+              : `Risk register ${exportKind.toUpperCase()} downloaded. Check your downloads folder.`}
+          </p>
+        )}
         {docxStatus === "done" && (
           <p className="mt-2 text-sm text-ok" role="status">
             {docxSaved === "saved" ? "Executive DOCX report saved." : "Executive DOCX report downloaded. Check your downloads folder."}
@@ -257,6 +316,7 @@ export function ReportStep() {
         )}
         <p className="mt-3 text-xs text-muted">Each report is stamped with the date and time it was generated, and the time the answers were last changed.</p>
         {status === "error" && <p className="mt-3 text-sm text-danger" role="alert">Couldn't build the PDF: {error}</p>}
+        {exportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the {exportKind.toUpperCase()}: {exportError}</p>}
         {docxStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the DOCX: {docxError}</p>}
         {standalone && (
           <div className="mt-5 border-t border-rule pt-4">

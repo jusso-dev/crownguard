@@ -3,7 +3,7 @@ import { catalogue } from "../../content/catalogue";
 import { useEnsurePlatforms } from "../../content/useCatalogue";
 import { tiers, type AssetType, type Tier } from "../../content/schema";
 import { suggestDsl } from "../../engine/idcf";
-import { impactOf } from "../../engine/risk";
+import { impactBreakdown, impactOf, RISK_SCALE } from "../../engine/risk";
 import { classifications, dsls, exposures, impactRatings, regulations, type Classification, type Dsl, type ImpactRating, type Regulation } from "../../format/vocab";
 import { type CrownJewel } from "../../format/schema";
 import { useStore } from "../store";
@@ -128,8 +128,8 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
                 {j.dsl ? ` · ${dsls[j.dsl]}` : ""}
               </span>
               <span className="ml-auto flex gap-1">
-                <Button variant="ghost" onClick={() => setEditing(j)}>Edit</Button>
-                <Button variant="ghost" onClick={() => { removeJewel(j.id); if (editing?.id === j.id) setEditing(null); }}>Remove</Button>
+                <Button variant="ghost" aria-label={`Edit ${j.name}`} onClick={() => setEditing(j)}>Edit</Button>
+                <Button variant="ghost" aria-label={`Remove ${j.name}`} onClick={() => { removeJewel(j.id); if (editing?.id === j.id) setEditing(null); }}>Remove</Button>
               </span>
             </li>
           ))}
@@ -145,6 +145,7 @@ function JewelForm({ asset, initial, onDone }: { asset: AssetType; initial: Crow
   const [j, setJ] = useState(initial);
   const set = (patch: Partial<CrownJewel>) => setJ((x) => ({ ...x, ...patch }));
   const toggle = <T,>(list: T[], v: T, on: boolean) => (on ? [...list, v] : list.filter((x) => x !== v));
+  const impact = impactBreakdown(j);
 
   return (
     <form
@@ -203,6 +204,21 @@ function JewelForm({ asset, initial, onDone }: { asset: AssetType; initial: Crow
           </fieldset>
         ))}
       </div>
+
+      <p className="rounded-[var(--radius-control)] border border-rule bg-surface px-3 py-2 text-xs leading-relaxed text-ink-2" aria-live="polite" data-testid="jewel-impact-preview">
+        <strong className="font-medium text-ink">
+          Calculated impact: {impact.impact} / {RISK_SCALE} ({impactLabels[impact.impact as ImpactRating]})
+        </strong>{" "}
+        {impact.uplift > 0
+          ? `(base ${impact.base} from C/I/A, plus 1 for ${
+              impact.hasObligations && impact.isHighlyConfidential
+                ? "obligations and highly confidential classification"
+                : impact.hasObligations
+                  ? "obligations"
+                  : "highly confidential classification"
+            }${impact.capped ? `, capped at ${RISK_SCALE}` : ""}).`
+          : "(highest of confidentiality, integrity and availability)."}
+      </p>
 
       <FieldGroup label="Exposure" hint="Tick everything that's true today. Each one raises likelihood.">
         <div className="flex flex-wrap gap-2">

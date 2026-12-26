@@ -1,4 +1,4 @@
-# Design — crownguard
+# Design: crownguard
 
 The locked design system for the crownguard web app. Every UI change reads this file first.
 Extend or amend it when the system needs to grow; don't restyle individual views ad hoc.
@@ -12,7 +12,7 @@ modern-minimal
   (horizontal scroller on mobile), and one working column. Views vary only in their content blocks.
 - No marketing pages. No enrichment, illustration or decorative background anywhere.
 
-## Theme — Cobalt (instrument panel)
+## Theme: Cobalt (instrument panel)
 Tokens live in `src/index.css` (`@theme`) and generate the Tailwind utilities (`bg-paper`, `text-ink`, `border-rule`, …).
 
 | Token | Value | Use |
@@ -37,7 +37,7 @@ progress bars, links and focus rings. Under 5 % of any viewport. Selected option
 ## Typography
 - Display: Space Grotesk Variable 600, tracking −0.02em, always roman.
 - Body: Inter Variable 400/500, 15 px base, line-height 1.55.
-- Mono (outlier): JetBrains Mono 400/500 — question ids, step numbers, counts, UPPERCASE labels (`mono-label`, 0.06em).
+- Mono (outlier): JetBrains Mono 400/500 for question ids, step numbers, counts, UPPERCASE labels (`mono-label`, 0.06em).
 - All self-hosted via `@fontsource` (strict CSP: no external fonts).
 - Prose max width 68–72ch.
 
@@ -70,4 +70,4 @@ treatment and token set.
 ## Exports
 
 ### tokens.css
-See `src/index.css` — the `@theme` block is the canonical token file (Tailwind v4 `@theme` format).
+See `src/index.css`: the `@theme` block is the canonical token file (Tailwind v4 `@theme` format).

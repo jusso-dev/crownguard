@@ -11,6 +11,7 @@ import { fixtureAssessment } from "./fixture";
 import { breakLongWords, registerFontsFromDisk } from "./fonts";
 import { buildReport } from "./model";
 import { documentFor, type PdfKind } from "./render";
+import { truncateText } from "./text";
 
 beforeAll(() => registerFontsFromDisk());
 
@@ -27,6 +28,7 @@ async function render(assessment: Assessment, kind: PdfKind = "report") {
   for (let i = 1; i <= doc.numPages; i++) pages.push((await (await doc.getPage(i)).getTextContent()).items.map((it) => ("str" in it ? it.str : "")).join(" "));
   return {
     raw: buf.toString("latin1"),
+    pages,
     text: pages.join("\n").replace(/\s+/g, " "),
     outline: flattenOutline((await doc.getOutline()) as OutlineNode[] | null),
   };
@@ -127,7 +129,7 @@ describe("PDF report", () => {
     const text = await pdfText(a);
     expect(text).toContain("The PROTECTED baseline covers");
     expect(text).toContain(`Touches the ISM PROTECTED baseline: ${touched.controls.join(", ")}`);
-    expect(text).toContain(`ISM baseline shown: PROTECTED — ${annotated.ismBaseline!.findings.length} of ${annotated.ismBaseline!.totalFindings} findings`);
+    expect(text).toContain(`ISM baseline shown: PROTECTED (${annotated.ismBaseline!.findings.length} of ${annotated.ismBaseline!.totalFindings} findings`);
     expect(await pdfText({ ...a, ismBaseline: undefined })).not.toContain("Touches the ISM PROTECTED baseline");
   }, 120_000);
 
@@ -161,6 +163,49 @@ describe("PDF report", () => {
     expect(text).not.toContain(`${short.name} supports:`);
     expect(text).toContain(`${a.jewels[0].name} supports: p0 p1 p2`);
     expect(text).toMatch(/\bp398 p399\b/);
+  }, 120_000);
+
+  it("prints very long N/A reasons in full below the table and wraps long AI descriptions across pages", async () => {
+    expect(truncateText("short", 20)).toBe("short");
+    expect(truncateText("😀".repeat(10), 5)).toBe(`${"😀".repeat(5)}…`);
+
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    const naId = Object.entries(a.answers).find(([, ans]) => ans === "na")![0];
+    a.notes[naId] = Array.from({ length: 380 }, (_, i) => `naWord${i}`).join(" ");
+    expect(a.notes[naId].length).toBeLessThanOrEqual(4000);
+
+    const longDesc = Array.from({ length: 380 }, (_, i) => `aiDesc${i}`).join(" ");
+    expect(longDesc.length).toBeLessThanOrEqual(4000);
+    a.aiRegister = {
+      entries: exampleEntries(a).map((e, idx) => (idx === 0 ? { ...e, description: longDesc } : e)),
+    };
+
+    const text = await pdfText(a);
+    expect(text).toContain("(in full below)");
+    expect(text).toContain(`${naId} reason: naWord0 naWord1`);
+    expect(text).toMatch(/\bnaWord378 naWord379\b/);
+    expect(text).toContain("aiDesc0 aiDesc1");
+    expect(text).toMatch(/\baiDesc378 aiDesc379\b/);
+  }, 120_000);
+
+  it("keeps a long organisation name with logo and metadata on a single cover page", async () => {
+    const a = fixtureAssessment(catalogue, ["microsoft", "google", "aws"]);
+    a.org.name = "Australian Regional Health Services and Community Care Network Incorporated ".repeat(2).trim();
+    a.org.abn = "51824753556";
+    a.branding = {
+      ...a.branding,
+      logoDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+      preparedFor: "Audit, Risk and Executive Governance Committee",
+      preparedBy: "Information Security Team, Office of the CIO",
+      marking: "OFFICIAL: Sensitive // Personal Privacy",
+    };
+    const { pages } = await render(a);
+    expect(pages[0]).toContain(a.org.name);
+    expect(pages[0]).toContain("ABN 51 824 753 556");
+    expect(pages[0]).toContain("Answers as at:");
+    // Page 2 must be Contents, proving the cover did not spill onto a second page, and must keep the full marking in header and footer.
+    expect(pages[1]).toContain("Contents");
+    expect(pages[1].split(a.branding.marking).length - 1).toBeGreaterThanOrEqual(2);
   }, 120_000);
 
   it("adds an indicative Essentials section beside the Essential Eight without changing anything else", async () => {
@@ -293,7 +338,7 @@ describe("AI register dates and bases", () => {
 
     // Dates: who confirmed the worked-out ones, and the six-monthly share counted from the last one, now past.
     expect(text).toContain("confirmed by the accountable official on 15 September 2026");
-    expect(text).toContain("Next share with the DTA due 1 June 2026, counted from the last share — overdue.");
+    expect(text).toContain("Next share with the DTA due 1 June 2026, counted from the last share (overdue).");
 
     // Every open gap says which requirement it comes from, so a binding "must" is never confused with best practice.
     expect(text).toMatch(/\((No|Unknown|Partial|Unanswered) · (Agentic AI addendum: (must|should)|Policy: must|AI technical standard: must|DTA or ASD guidance)\) Fix:/);
@@ -389,5 +434,36 @@ describe("standalone SOC maturity report", () => {
       expect(text, phrase).toContain(phrase);
     for (const absent of ["Risk register", "Remediation roadmap", "Essential Eight", "Crown-jewel register", "Framework alignment", "AI use-case register"])
       expect(text, `should not contain ${absent}`).not.toContain(absent);
+  }, 120_000);
+
+  it("prints long imported SOC workbook profile notes in full below the profile table", async () => {
+    const a = emptyAssessment();
+    a.org = { name: "Riverbend Health", sector: "Health", size: "200–999 staff", jurisdiction: "Australia", regulations: [] };
+    a.mode = "soc";
+    const longNotes = Array.from({ length: 420 }, (_, i) => `socNote${i}`).join(" ");
+    a.soc = {
+      answers: {},
+      outOfScope: [],
+      workbook: {
+        fileName: "riverbend-soc.xlsx",
+        importedAt: "2026-10-08T00:00:00.000Z",
+        version: "2.4.2",
+        profile: { notes: longNotes },
+        domains: [
+          {
+            id: "business",
+            name: "Business",
+            maturity: 3.1,
+            targetMaturity: 3,
+            capability: null,
+            aspects: [{ id: "business-drivers", name: "Business Drivers", maturity: 3.1, capability: null, inScope: true }],
+          },
+        ],
+      },
+    };
+    const text = await pdfText(a, "soc");
+    expect(text).toContain("(in full below)");
+    expect(text).toContain("General notes: socNote0 socNote1");
+    expect(text).toMatch(/\bsocNote418 socNote419\b/);
   }, 120_000);
 });
