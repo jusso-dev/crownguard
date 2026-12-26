@@ -42,6 +42,7 @@ export function ReviewStep() {
   const ready = useEnsurePlatforms(assessment.platforms);
   useEnsureReportContent();
   const [selectedJewelId, setSelectedJewelId] = useState<string | null>(null);
+  const [selectionAnnouncement, setSelectionAnnouncement] = useState("");
   // Standalone flows have no crown jewels to review: each gets its own summary instead.
   const mode = modeOf(assessment);
   if (mode === "ai-register") return <AiRegisterReview />;
@@ -65,6 +66,16 @@ export function ReviewStep() {
         answers,
       )
     : undefined;
+
+  const selectJewel = (id: string) => {
+    setSelectedJewelId(id);
+    const picked = risks.find((r) => r.jewel.id === id);
+    if (picked) {
+      setSelectionAnnouncement(
+        `Showing score breakdown for ${picked.jewel.name}: ${picked.band} risk (${riskScore(picked.score)}), ${picked.gaps.length} open ${picked.gaps.length === 1 ? "gap" : "gaps"}.`,
+      );
+    }
+  };
 
   const jumpToQuestionDomain = (q: { domain: string } & (typeof questions)[number]) => {
     const pid = platformOf(q);
@@ -109,13 +120,16 @@ export function ReviewStep() {
 
       <ScoringMethod />
 
+      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {selectionAnnouncement}
+      </p>
       <div className="mt-4 grid gap-4 lg:grid-cols-[auto_minmax(0,1fr)]">
         <Card>
           <h2 className="mb-4 text-base font-semibold">Risk heatmap</h2>
           <Heatmap
             risks={risks}
             selectedJewelId={selectedRisk?.jewel.id}
-            onSelectJewel={(id) => setSelectedJewelId(id)}
+            onSelectJewel={selectJewel}
           />
         </Card>
         <Card className="overflow-x-auto" role="region" aria-label="Crown jewels by risk" tabIndex={0}>
@@ -134,7 +148,7 @@ export function ReviewStep() {
                       <button
                         type="button"
                         aria-pressed={active}
-                        onClick={() => setSelectedJewelId(r.jewel.id)}
+                        onClick={() => selectJewel(r.jewel.id)}
                         className="inline-flex min-h-6 items-center text-left font-medium text-ink underline decoration-rule-2 underline-offset-2 transition-colors [@media(hover:hover)]:hover:decoration-accent"
                       >
                         {r.jewel.name}
@@ -224,7 +238,15 @@ export function ReviewStep() {
                 {selectedBreakdown.criticalFloorApplied
                   ? `, floored to ${likelihoodRule.criticalFloor} because ${selectedBreakdown.criticalGapCount} critical control${selectedBreakdown.criticalGapCount === 1 ? " is" : "s are"} open`
                   : ""}
-                , rounded to {selectedBreakdown.likelihood}.
+                {(() => {
+                  const floored = selectedBreakdown.criticalFloorApplied
+                    ? Math.max(likelihoodRule.criticalFloor, selectedBreakdown.rawLikelihood)
+                    : selectedBreakdown.rawLikelihood;
+                  const rounded = Math.round(floored);
+                  return rounded > RISK_SCALE
+                    ? `, rounded to ${rounded} and capped at ${RISK_SCALE}.`
+                    : `, rounded to ${selectedBreakdown.likelihood}.`;
+                })()}
               </dd>
             </div>
           </dl>
@@ -579,7 +601,7 @@ function ScoringMethod() {
         <div>
           <dt className="font-medium text-ink">Likelihood (1 to {RISK_SCALE})</dt>
           <dd>
-            1 + {likelihoodRule.gapWeight} × the severity-weighted gap ratio for controls on that crown jewel&apos;s own platform, plus {likelihoodRule.perExposure} for each recorded exposure, rounded. Any open critical control floors likelihood at {likelihoodRule.criticalFloor}.
+            1 + {likelihoodRule.gapWeight} × the severity-weighted gap ratio for controls on that crown jewel&apos;s own platform, plus {likelihoodRule.perExposure} for each recorded exposure. Any open critical control floors likelihood at {likelihoodRule.criticalFloor}; the result is rounded to the nearest whole number and capped at {RISK_SCALE}.
           </dd>
         </div>
         <div>

@@ -197,14 +197,15 @@ describe("PDF report", () => {
       logoDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
       preparedFor: "Audit, Risk and Executive Governance Committee",
       preparedBy: "Information Security Team, Office of the CIO",
-      marking: "OFFICIAL: Sensitive, Security Working Copy",
+      marking: "OFFICIAL: Sensitive // Personal Privacy",
     };
     const { pages } = await render(a);
     expect(pages[0]).toContain(a.org.name);
     expect(pages[0]).toContain("ABN 51 824 753 556");
     expect(pages[0]).toContain("Answers as at:");
-    // Page 2 must be Contents, proving the cover did not spill onto a second page.
+    // Page 2 must be Contents, proving the cover did not spill onto a second page, and must keep the full marking in header and footer.
     expect(pages[1]).toContain("Contents");
+    expect(pages[1].split(a.branding.marking).length - 1).toBeGreaterThanOrEqual(2);
   }, 120_000);
 
   it("adds an indicative Essentials section beside the Essential Eight without changing anything else", async () => {

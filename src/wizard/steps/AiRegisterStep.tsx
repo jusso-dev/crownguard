@@ -597,14 +597,14 @@ function Entry({
                 <label htmlFor={`${e.id}-next-review`} className="text-sm font-medium text-ink">
                   {aiFieldLabels.nextReview}
                 </label>
-                <span className="mt-0.5 block text-xs text-muted">At least every 12 months</span>
+                <span id={`${e.id}-next-review-hint`} className="mt-0.5 block text-xs text-muted">At least every 12 months</span>
                 <input
                   id={`${e.id}-next-review`}
                   className={`${inputClass} mt-1.5 max-w-48 ${reviewOrderInvalid ? "border-danger!" : ""}`}
                   type="date"
                   value={e.nextReview ?? ""}
                   aria-invalid={reviewOrderInvalid || undefined}
-                  aria-describedby={reviewOrderInvalid ? `${e.id}-next-review-err` : undefined}
+                  aria-describedby={reviewOrderInvalid ? `${e.id}-next-review-hint ${e.id}-next-review-err` : `${e.id}-next-review-hint`}
                   onChange={(x) => set({ nextReview: x.target.value || undefined })}
                 />
                 {reviewOrderInvalid && (

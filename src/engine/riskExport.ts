@@ -221,7 +221,7 @@ export function riskSummaryRows(catalogue: Catalogue, assessment: Assessment, as
     [
       "Scoring method",
       `Risk = impact x likelihood (${RISK_SCALE}x${RISK_SCALE}). Answers: ${answerCredit()}. Severity weights: ${weights}. ` +
-        `Likelihood = 1 + ${likelihoodRule.gapWeight} x weighted gap ratio + ${likelihoodRule.perExposure} per exposure, floored at ${likelihoodRule.criticalFloor} while any critical control is open. ` +
+        `Likelihood = 1 + ${likelihoodRule.gapWeight} x weighted gap ratio + ${likelihoodRule.perExposure} per exposure, floored at ${likelihoodRule.criticalFloor} while any critical control is open, rounded to the nearest whole number and capped at ${RISK_SCALE}. ` +
         `Impact = max(C, I, A), +1 for obligations or highly confidential data, capped at ${RISK_SCALE}. Bands: ${bandRanges}.`,
     ],
     [

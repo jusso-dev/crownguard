@@ -30,6 +30,7 @@ export function ControlsStep() {
   const active = useStore((s) => s.assessment.progress?.section);
   const setActive = useStore((s) => s.setSection);
   const [filter, setFilter] = useState<QuestionFilter>("all");
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const sectionHeading = useRef<HTMLHeadingElement>(null);
   const group = groups.find((g) => g.key === active) ?? groups[0];
   const answers = effectiveAnswers(assessment);
@@ -46,7 +47,8 @@ export function ControlsStep() {
     return true;
   };
   const effectiveFilter: QuestionFilter = filter === "needs-reason" && totalMissingReasons === 0 ? "all" : filter;
-  const visibleQuestions = group.questions.filter((q) => matchesFilter(q, effectiveFilter));
+  // Keep the actively edited question mounted until focus leaves it so answering or typing an N/A reason never unmounts mid-keystroke.
+  const visibleQuestions = group.questions.filter((q) => matchesFilter(q, effectiveFilter) || q.id === editingQuestionId);
   const otherMatchingGroup =
     effectiveFilter !== "all" && visibleQuestions.length === 0
       ? groups.find((g) => g.key !== group.key && g.questions.some((q) => matchesFilter(q, effectiveFilter)))
@@ -81,7 +83,10 @@ export function ControlsStep() {
               key={g.key}
               type="button"
               aria-current={selected ? "true" : undefined}
-              onClick={() => setActive(g.key)}
+              onClick={() => {
+                setEditingQuestionId(null);
+                setActive(g.key);
+              }}
               className={`-mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm transition-colors duration-150 ${
                 selected ? "border-accent font-medium text-ink" : "border-transparent text-muted [@media(hover:hover)]:hover:border-rule-2 [@media(hover:hover)]:hover:text-ink"
               }`}
@@ -109,7 +114,10 @@ export function ControlsStep() {
                 key={opt.id}
                 type="button"
                 aria-pressed={on}
-                onClick={() => setFilter(opt.id)}
+                onClick={() => {
+                  setEditingQuestionId(null);
+                  setFilter(opt.id);
+                }}
                 className={`min-h-8 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs transition-colors duration-150 ${
                   on
                     ? "border-ink bg-ink font-medium text-paper"
@@ -139,7 +147,14 @@ export function ControlsStep() {
         )}
         <div className="mt-6 space-y-3">
           {visibleQuestions.length > 0 ? (
-            visibleQuestions.map((q) => <QuestionCard key={q.id} q={q} />)
+            visibleQuestions.map((q) => (
+              <QuestionCard
+                key={q.id}
+                q={q}
+                onEditStart={() => setEditingQuestionId(q.id)}
+                onEditEnd={() => setEditingQuestionId((cur) => (cur === q.id ? null : cur))}
+              />
+            ))
           ) : (
             <div className="rounded-[var(--radius-card)] border border-rule bg-surface p-5 text-sm text-ink-2" role="status">
               <p>
@@ -169,6 +184,7 @@ export function ControlsStep() {
             variant="secondary"
             className="mt-6"
             onClick={() => {
+              setEditingQuestionId(null);
               setActive(groups[index + 1].key);
               window.scrollTo({ top: 0 });
               focusHeading(sectionHeading);
@@ -182,7 +198,15 @@ export function ControlsStep() {
   );
 }
 
-function QuestionCard({ q }: { q: Question }) {
+function QuestionCard({
+  q,
+  onEditStart,
+  onEditEnd,
+}: {
+  q: Question;
+  onEditStart: () => void;
+  onEditEnd: () => void;
+}) {
   const { assessment, setAnswer, setNote } = useStore();
   const answer = assessment.answers[q.id];
   const missingReason = needsReason(assessment, q.id);
@@ -192,7 +216,14 @@ function QuestionCard({ q }: { q: Question }) {
   const missing = q.licence.filter((l) => !tierFeatures.has(l)).map((l) => platform.licenceFeatures.find((f) => f.id === l)?.name ?? l);
 
   return (
-    <article className="rounded-[var(--radius-card)] border border-rule bg-surface p-5 sm:p-6" data-question={q.id}>
+    <article
+      className="rounded-[var(--radius-card)] border border-rule bg-surface p-5 sm:p-6"
+      data-question={q.id}
+      onFocus={onEditStart}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onEditEnd();
+      }}
+    >
       <div className="flex items-center gap-2.5">
         <SeverityBadge severity={q.severity} />
         <span className="font-mono text-[0.6875rem] text-muted">{q.id}</span>

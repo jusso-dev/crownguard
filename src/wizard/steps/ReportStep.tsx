@@ -129,7 +129,8 @@ export function ReportStep() {
         <StepHeader title="Download your report">
           The PDF is built in your browser. It includes an executive summary, your crown-jewel register, a risk register,
           findings with recommended fixes, a 30/60/90-day roadmap, framework alignment and references. You can also
-          download the risk register and roadmap as CSV or XLSX for spreadsheets and assistive technology.
+          download the risk register as CSV, or the risk register and roadmap workbook as XLSX, for spreadsheets and
+          assistive technology.
         </StepHeader>
       )}
       <Card className="max-w-xl overflow-hidden p-0!">

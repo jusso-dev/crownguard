@@ -353,6 +353,7 @@ Node with no browser and no network:
 pnpm cg new --org "Riverbend Health" --platforms microsoft --out a.crownguard.json
 pnpm cg score a.crownguard.json
 pnpm cg render a.crownguard.json report.pdf
+# Once the assessment has at least one crown jewel (added in the web app, TUI or JSON):
 pnpm cg risk-register export a.crownguard.json --format xlsx --out risk-register.xlsx
 ```
 

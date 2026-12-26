@@ -5,8 +5,7 @@ import type { DocumentHeader } from "./model";
 import { ink, line, muted, ThemeProvider, useTheme } from "./primitives";
 import { truncateText } from "./text";
 
-const HEADER_ORG_MAX = 48;
-const HEADER_MARKING_MAX = 36;
+const HEADER_ORG_MAX = 36;
 
 const Header = createContext<{ header: DocumentHeader; title: string } | null>(null);
 
@@ -90,18 +89,19 @@ function Cover({ coverLine }: { coverLine: string }) {
 function PageChrome() {
   const { header: h, title } = useHeader();
   const headerOrg = truncateText(h.org, HEADER_ORG_MAX);
-  const headerMarking = truncateText(h.branding.marking, HEADER_MARKING_MAX);
+  const marking = h.branding.marking;
+  const markingSize = Array.from(marking).length > 48 ? 6.5 : 7.5;
   return (
     <>
-      <View fixed style={{ position: "absolute", top: 20, left: 46, right: 46, flexDirection: "row", justifyContent: "space-between", gap: 8, fontSize: 7.5, color: muted }}>
-        <Text style={{ maxWidth: "36%" }}>{headerOrg}</Text>
-        <Text style={{ maxWidth: "32%", textAlign: "center", fontWeight: 700, color: ink }}>{headerMarking}</Text>
-        <Text style={{ maxWidth: "32%", textAlign: "right" }}>{title}</Text>
+      <View fixed style={{ position: "absolute", top: 16, left: 46, right: 46, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8, fontSize: 7.5, color: muted }}>
+        <Text style={{ maxWidth: "28%" }}>{headerOrg}</Text>
+        <Text style={{ flex: 1, textAlign: "center", fontSize: markingSize, fontWeight: 700, color: ink }}>{marking}</Text>
+        <Text style={{ maxWidth: "28%", textAlign: "right" }}>{title}</Text>
       </View>
-      <View fixed style={{ position: "absolute", bottom: 22, left: 46, right: 46, flexDirection: "row", justifyContent: "space-between", gap: 8, fontSize: 7.5, color: muted, borderTopWidth: 0.5, borderColor: line, paddingTop: 6 }}>
-        <Text>Generated {stampText(h.generatedAt)}</Text>
-        <Text style={{ fontWeight: 700, color: ink }}>{headerMarking}</Text>
-        <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
+      <View fixed style={{ position: "absolute", bottom: 18, left: 46, right: 46, flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 7.5, color: muted, borderTopWidth: 0.5, borderColor: line, paddingTop: 5 }}>
+        <Text style={{ flexShrink: 0 }}>Generated {stampText(h.generatedAt)}</Text>
+        <Text style={{ flex: 1, textAlign: "center", fontSize: markingSize, fontWeight: 700, color: ink }}>{marking}</Text>
+        <Text style={{ flexShrink: 0 }} render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
       </View>
     </>
   );

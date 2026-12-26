@@ -17,7 +17,7 @@ crownguard targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA. Automated
 
 ## Known limitations
 
-- **The PDF report is not tagged.** Its structure isn't exposed to screen readers and it doesn't reflow. Use the on-screen Review step and the CSV/XLSX risk register export with assistive technology; PDF tagging is tracked separately.
+- **The PDF report is not tagged.** Its structure isn't exposed to screen readers and it doesn't reflow. For assistive technology, use the on-screen Review step alongside the CSV/XLSX risk register export on the Report step (full crown-jewel assessments), the CSV/XLSX export on the AI register step (standalone AI registers), or the editable Word (.docx) report on the Report step (standalone SOC maturity runs have no CSV/XLSX export). PDF tagging is tracked separately.
 - **Cover preview colours.** The branding cover preview draws the report's own colours, so if you choose brand colours with low contrast the preview text can be hard to read. The report itself darkens text to stay readable (see the note on the Branding step).
 - **A screen-reader pass is a human job.** The VoiceOver and NVDA run-throughs below have not been run yet; everything marked "automated" above is verified on every CI run instead.
 - This is a self-assessment tool, not a formal third-party audit.
