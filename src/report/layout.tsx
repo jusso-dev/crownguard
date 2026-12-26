@@ -3,6 +3,10 @@ import { stampText } from "../format/vocab";
 import { createContext, useContext, type ReactNode } from "react";
 import type { DocumentHeader } from "./model";
 import { ink, line, muted, ThemeProvider, useTheme } from "./primitives";
+import { truncateText } from "./text";
+
+const HEADER_ORG_MAX = 48;
+const HEADER_MARKING_MAX = 36;
 
 const Header = createContext<{ header: DocumentHeader; title: string } | null>(null);
 
@@ -38,51 +42,65 @@ export function ReportShell({ header, title, coverLine, children }: { header: Do
 function Cover({ coverLine }: { coverLine: string }) {
   const { header: h, title } = useHeader();
   const { branding: b, theme } = h;
+  const orgChars = Array.from(h.org).length;
+  const orgSize = orgChars > 120 ? 20 : orgChars > 60 ? 26 : 32;
   return (
-    <Page size="A4" style={{ fontFamily: "Inter", backgroundColor: theme.primary, color: theme.onPrimary, padding: 56 }} bookmark={{ title: "Cover", fit: true }}>
+    <Page
+      size="A4"
+      style={{ fontFamily: "Inter", backgroundColor: theme.primary, color: theme.onPrimary, paddingTop: 56, paddingBottom: 30, paddingHorizontal: 56 }}
+      bookmark={{ title: "Cover", fit: true }}
+    >
       <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 10, backgroundColor: theme.accent }} />
-      <Text style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.2, textAlign: "center", marginTop: 4 }}>{b.marking}</Text>
-      {b.logoDataUrl && (
-        <View
-          style={
-            b.logoBackdrop === "white"
-              ? { marginTop: 70, alignSelf: "flex-start", backgroundColor: "#ffffff", padding: 12, borderRadius: 4 }
-              : { marginTop: 70, alignSelf: "flex-start" }
-          }
-        >
-          <Image src={b.logoDataUrl} style={{ maxHeight: 72, maxWidth: 240, objectFit: "contain" }} />
+      <View style={{ flex: 1, justifyContent: "space-between" }}>
+        <View>
+          <Text style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.2, textAlign: "center", marginTop: 4 }}>{b.marking}</Text>
+          {b.logoDataUrl && (
+            <View
+              style={
+                b.logoBackdrop === "white"
+                  ? { marginTop: 56, alignSelf: "flex-start", backgroundColor: "#ffffff", padding: 12, borderRadius: 4 }
+                  : { marginTop: 56, alignSelf: "flex-start" }
+              }
+            >
+              <Image src={b.logoDataUrl} style={{ maxHeight: 72, maxWidth: 240, objectFit: "contain" }} />
+            </View>
+          )}
         </View>
-      )}
-      <View style={{ marginTop: b.logoDataUrl ? 120 : 220 }}>
-        <Text style={{ fontSize: 10, letterSpacing: 2, textTransform: "uppercase", opacity: 0.85 }}>{title}</Text>
-        <Text style={{ fontSize: 32, fontWeight: 700, marginTop: 8, lineHeight: 1.15 }}>{h.org}</Text>
-        {h.abn && <Text style={{ fontSize: 11, marginTop: 6, opacity: 0.9 }}>ABN {h.abn}</Text>}
-        <View style={{ height: 3, width: 56, backgroundColor: theme.accent, marginTop: 18, marginBottom: 18 }} />
-        <Text style={{ fontSize: 12 }}>{coverLine}</Text>
+        <View style={{ paddingVertical: 24 }}>
+          <Text style={{ fontSize: 10, letterSpacing: 2, textTransform: "uppercase", opacity: 0.85 }}>{title}</Text>
+          <Text style={{ fontSize: orgSize, fontWeight: 700, marginTop: 8, lineHeight: 1.15 }}>{h.org}</Text>
+          {h.abn && <Text style={{ fontSize: 11, marginTop: 6, opacity: 0.9 }}>ABN {h.abn}</Text>}
+          <View style={{ height: 3, width: 56, backgroundColor: theme.accent, marginTop: 18, marginBottom: 18 }} />
+          <Text style={{ fontSize: 12, lineHeight: 1.35 }}>{coverLine}</Text>
+        </View>
+        <View>
+          <View style={{ fontSize: 9.5, lineHeight: 1.6, marginBottom: 28 }}>
+            {b.preparedFor && <Text>Prepared for: {b.preparedFor}</Text>}
+            {b.preparedBy && <Text>Prepared by: {b.preparedBy}</Text>}
+            <Text>Generated: {stampText(h.generatedAt)}</Text>
+            <Text>Answers as at: {stampText(h.answersAsAt)}</Text>
+          </View>
+          <Text style={{ textAlign: "center", fontSize: 9, fontWeight: 700, letterSpacing: 1.2 }}>{b.marking}</Text>
+        </View>
       </View>
-      <View style={{ position: "absolute", bottom: 72, left: 56, right: 56, fontSize: 9.5, lineHeight: 1.6 }}>
-        {b.preparedFor && <Text>Prepared for: {b.preparedFor}</Text>}
-        {b.preparedBy && <Text>Prepared by: {b.preparedBy}</Text>}
-        <Text>Generated: {stampText(h.generatedAt)}</Text>
-        <Text>Answers as at: {stampText(h.answersAsAt)}</Text>
-      </View>
-      <Text style={{ position: "absolute", bottom: 30, left: 0, right: 0, textAlign: "center", fontSize: 9, fontWeight: 700, letterSpacing: 1.2 }}>{b.marking}</Text>
     </Page>
   );
 }
 
 function PageChrome() {
   const { header: h, title } = useHeader();
+  const headerOrg = truncateText(h.org, HEADER_ORG_MAX);
+  const headerMarking = truncateText(h.branding.marking, HEADER_MARKING_MAX);
   return (
     <>
-      <View fixed style={{ position: "absolute", top: 20, left: 46, right: 46, flexDirection: "row", justifyContent: "space-between", fontSize: 7.5, color: muted }}>
-        <Text>{h.org}</Text>
-        <Text style={{ fontWeight: 700, color: ink }}>{h.branding.marking}</Text>
-        <Text>{title}</Text>
+      <View fixed style={{ position: "absolute", top: 20, left: 46, right: 46, flexDirection: "row", justifyContent: "space-between", gap: 8, fontSize: 7.5, color: muted }}>
+        <Text style={{ maxWidth: "36%" }}>{headerOrg}</Text>
+        <Text style={{ maxWidth: "32%", textAlign: "center", fontWeight: 700, color: ink }}>{headerMarking}</Text>
+        <Text style={{ maxWidth: "32%", textAlign: "right" }}>{title}</Text>
       </View>
-      <View fixed style={{ position: "absolute", bottom: 22, left: 46, right: 46, flexDirection: "row", justifyContent: "space-between", fontSize: 7.5, color: muted, borderTopWidth: 0.5, borderColor: line, paddingTop: 6 }}>
+      <View fixed style={{ position: "absolute", bottom: 22, left: 46, right: 46, flexDirection: "row", justifyContent: "space-between", gap: 8, fontSize: 7.5, color: muted, borderTopWidth: 0.5, borderColor: line, paddingTop: 6 }}>
         <Text>Generated {stampText(h.generatedAt)}</Text>
-        <Text style={{ fontWeight: 700, color: ink }}>{h.branding.marking}</Text>
+        <Text style={{ fontWeight: 700, color: ink }}>{headerMarking}</Text>
         <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
       </View>
     </>
