@@ -11,7 +11,7 @@ import { afterStepChange } from "./wizard/a11y";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
 import { detectImporter, readScan } from "./imports";
-import { assertImportBytes } from "./imports/limits";
+import { assertImportBytes, stripBom } from "./imports/limits";
 import { backupIsEncrypted, isEphemeralMode, protectionSnapshot, recoveryDownload, rehydrateNotices, storageWriteFailed, subscribeProtection, unreadableBackup } from "./wizard/persistence";
 import {
   EphemeralToggle,
@@ -781,7 +781,7 @@ export function App() {
     pendingFile.current = undefined;
     let raw: unknown;
     try {
-      raw = JSON.parse(file.text);
+      raw = JSON.parse(stripBom(file.text));
     } catch {
       setNotice({ kind: "error", text: "Couldn't open that file: it isn't valid JSON." });
       return;
@@ -890,7 +890,7 @@ export function App() {
       if (!found) {
         // If someone picked a saved .crownguard.json or encrypted file here, open it seamlessly instead of failing.
         try {
-          const parsed = JSON.parse(text) as unknown;
+          const parsed = JSON.parse(stripBom(text)) as unknown;
           if (isEncryptedEnvelope(parsed) || detectSchemaVersion(parsed) !== undefined) {
             onOpened({ name: file.name, text });
             return;

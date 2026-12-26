@@ -1,4 +1,4 @@
-import { assertImportRows, assertImportText } from "./limits";
+import { assertImportRows, assertImportText, stripBom } from "./limits";
 import type { ScanStatus } from "../format/vocab";
 import { buildScanResult, type CheckRow } from "./aggregate";
 import { parseCsv, readTable, yesNo } from "./csv";
@@ -92,7 +92,7 @@ const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "n
 function readOcsf(text: string): Finding[] {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(stripBom(text));
   } catch {
     throw new Error("this isn't Prowler JSON-OCSF output: it isn't valid JSON");
   }

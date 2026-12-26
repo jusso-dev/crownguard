@@ -75,6 +75,7 @@ describe("reading Prowler output", () => {
     expect(fromOcsf.suggestions).toEqual(fromCsv.suggestions);
     expect(fromOcsf.unmapped).toBe(fromCsv.unmapped);
     expect(fromOcsf.scannedAt).toBe(fromCsv.scannedAt);
+    expect(read(`\uFEFF${ocsf}`).suggestions).toEqual(fromOcsf.suggestions);
   });
 });
 

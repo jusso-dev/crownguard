@@ -65,7 +65,11 @@ function run(text: string, opts: { bold?: boolean; italic?: boolean; size?: numb
     opts.color ? `<w:color w:val="${opts.color}"/>` : "",
     opts.size ? `<w:sz w:val="${opts.size}"/><w:szCs w:val="${opts.size}"/>` : "",
   ].join("");
-  return `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ""}<w:t xml:space="preserve">${xmlText(text)}</w:t></w:r>`;
+  const body = text
+    .split(/\r?\n/)
+    .map((line) => `<w:t xml:space="preserve">${xmlText(line)}</w:t>`)
+    .join("<w:br/>");
+  return `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ""}${body}</w:r>`;
 }
 
 function para(content: string, opts: { style?: string; before?: number; after?: number; align?: "left" | "center" | "right"; pageBreak?: boolean; keepNext?: boolean; borderBottom?: string; shade?: string } = {}): string {
@@ -195,6 +199,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
     ...(soc.provider ? [[{ text: "Operating model", bold: true, color: "475569" }, { text: socProviders[soc.provider] }]] : []),
     [{ text: "Protective marking", bold: true, color: "475569" }, { text: h.branding.marking || "Unclassified" }],
     [{ text: "Generated", bold: true, color: "475569" }, { text: stampText(h.generatedAt) }],
+    [{ text: "Answers as at", bold: true, color: "475569" }, { text: stampText(h.answersAsAt) }],
   ];
   parts.push(table([2600, 7038], metaRows, { border: "E2E8F0" }));
 

@@ -312,6 +312,28 @@ describe("PDF report", () => {
     for (let i = 1; i <= 20; i++) expect(appendix).toContain(`${i % 2 ? "fail" : "pass"} Setting ${i} unique-token-${i} expected-${i}`);
     expect(text).toContain("Scan evidence in this report came from Prowler (Microsoft 365) 5.44.0.");
   }, 120_000);
+
+  it("prints very long Appendix A scan-evidence settings and expected values in full below the table", async () => {
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    const gap = buildReport(catalogue, a, AT).findings[0].items[0].question;
+    const longSetting = Array.from({ length: 45 }, (_, i) => `evSet${i}`).join(" ");
+    const longExpected = Array.from({ length: 160 }, (_, i) => `evExp${i}`).join(" ");
+    a.evidence = {
+      [gap.id]: {
+        source: "M365-Secure",
+        tenant: "riverbend.onmicrosoft.com",
+        scannedAt: "2026-10-01T04:00:00.000Z",
+        suggested: "no",
+        checks: [{ id: "CHK-LONG", status: "fail", setting: longSetting, current: "", expected: longExpected }],
+      },
+    };
+    const text = await pdfText(a);
+    expect(text).toContain("(in full below)");
+    expect(text).toContain("CHK-LONG setting: evSet0 evSet1");
+    expect(text).toMatch(/\bevSet43 evSet44\b/);
+    expect(text).toContain("CHK-LONG expected: evExp0 evExp1");
+    expect(text).toMatch(/\bevExp158 evExp159\b/);
+  }, 120_000);
 });
 
 describe("AI register dates and bases", () => {
@@ -465,5 +487,33 @@ describe("standalone SOC maturity report", () => {
     expect(text).toContain("(in full below)");
     expect(text).toContain("General notes: socNote0 socNote1");
     expect(text).toMatch(/\bsocNote418 socNote419\b/);
+  }, 120_000);
+
+  it("labels unassessed in-scope aspects in an imported SOC workbook as Not assessed rather than Below target", async () => {
+    const a = emptyAssessment();
+    a.org = { name: "Riverbend Health", sector: "Health", size: "200–999 staff", jurisdiction: "Australia", regulations: [] };
+    a.mode = "soc";
+    a.soc = {
+      answers: {},
+      outOfScope: [],
+      workbook: {
+        fileName: "unassessed-soc.xlsx",
+        importedAt: "2026-10-08T00:00:00.000Z",
+        version: "2.4.2",
+        domains: [
+          {
+            id: "business",
+            name: "Business",
+            maturity: null,
+            targetMaturity: 3,
+            capability: null,
+            aspects: [{ id: "business-drivers", name: "Business Drivers", maturity: null, capability: null, inScope: true }],
+          },
+        ],
+      },
+    };
+    const text = await pdfText(a, "soc");
+    expect(text).toContain("Business Drivers – Not assessed");
+    expect(text).not.toContain("Business Drivers – Below target");
   }, 120_000);
 });

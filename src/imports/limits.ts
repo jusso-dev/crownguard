@@ -25,3 +25,6 @@ export function assertImportRows(rows: number, maxRows: number = importLimits.ma
   if (rows > maxRows)
     throw new ImportLimitError(`This ${label} exceeds ${maxRows.toLocaleString("en-AU")} ${unit}; choose a smaller scoped export. Nothing was applied`);
 }
+
+/** Remove a leading UTF-8 byte order mark (as Windows PowerShell writes) after byte limits have been checked. */
+export const stripBom = (text: string): string => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);

@@ -439,5 +439,27 @@ describe("cg validate", () => {
     }
     expect(body.issues.some((i: string) => i.startsWith("org.name") || i.startsWith("platforms") || i.startsWith("answers"))).toBe(true);
   });
+
+  it("refuses passphrase-encrypted assessments with a clear message across commands", async () => {
+    const encrypted = join(process.cwd(), "e2e/fixtures/encrypted-file-v1.json");
+    const root = dir();
+
+    const validated = await capture(["validate", encrypted]);
+    expect(validated.code).toBe(EXIT.INVALID);
+    expect(validated.stderr).toMatch(/encrypted with a passphrase/);
+    expect(JSON.parse(validated.stdout).issues[0]).toMatch(/encrypted with a passphrase/);
+
+    const scored = await capture(["score", encrypted]);
+    expect(scored.code).toBe(EXIT.INVALID);
+    expect(scored.stderr).toMatch(/encrypted with a passphrase/);
+
+    const migrated = await capture(["migrate", encrypted, "--out", join(root, "out.json")]);
+    expect(migrated.code).toBe(EXIT.INVALID);
+    expect(migrated.stderr).toMatch(/encrypted with a passphrase/);
+
+    const exported = await capture(["risk-register", "export", encrypted, "--format", "csv", "--out", join(root, "risk.csv")]);
+    expect(exported.code).toBe(EXIT.INVALID);
+    expect(exported.stderr).toMatch(/encrypted with a passphrase/);
+  }, 15_000);
 });
 

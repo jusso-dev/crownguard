@@ -74,8 +74,21 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
         <View key={d.id} wrap={false} style={{ marginBottom: 8 }}>
           <Text style={{ ...s.h3, color: theme.heading }}>{d.name}</Text>
           {d.aspects.map((a) => {
-            const below = a.inScope && a.maturity! < d.target.maturity;
+            const unassessed = a.inScope && a.maturity === null && a.capability === null;
+            const below = a.inScope && a.maturity !== null && a.maturity < d.target.maturity;
             const capBelow = a.inScope && d.target.capability !== undefined && a.capability !== null && a.capability < d.target.capability;
+            const status = !a.inScope
+              ? "Out of scope"
+              : unassessed
+                ? "Not assessed"
+                : below
+                  ? "Below target"
+                  : capBelow
+                    ? "Capability below target"
+                    : a.maturity === null
+                      ? "Maturity not assessed"
+                      : "At or above target";
+            const statusColor = !a.inScope || unassessed || (!below && !capBelow && a.maturity === null) ? muted : below || capBelow ? warning : good;
             return (
               <View key={a.id} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 3 }}>
                 <Text style={{ width: 134, fontSize: 8.5 }}>{a.name}</Text>
@@ -84,8 +97,8 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
                 </View>
                 <Text style={{ width: 24, textAlign: "right", fontSize: 8.5 }}>{a.inScope ? one(a.maturity) : "–"}</Text>
                 <Text style={{ width: 62, textAlign: "right", fontSize: 7.5, color: muted }}>{a.capability === null ? "" : `capability ${one(a.capability)}`}</Text>
-                <Text style={{ width: 84, fontSize: 7.5, color: !a.inScope ? muted : below || capBelow ? warning : good }}>
-                  {!a.inScope ? "Out of scope" : below ? "Below target" : capBelow ? "Capability below target" : "At or above target"}
+                <Text style={{ width: 84, fontSize: 7.5, color: statusColor }}>
+                  {status}
                   {a.unknown ? " · unknown" : ""}
                 </Text>
               </View>

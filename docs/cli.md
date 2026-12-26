@@ -16,7 +16,7 @@ pnpm cg --help
 | 2 | Content error (catalogue YAML failed to load) |
 | 3 | Unexpected failure |
 
-Machine-readable JSON goes to **stdout**. Human messages go to **stderr**. Assessment and scan files may start with a UTF-8 byte order mark (as PowerShell writes them); it is ignored.
+Machine-readable JSON goes to **stdout**. Human messages go to **stderr**. Assessment and scan files may start with a UTF-8 byte order mark (as PowerShell writes them); it is ignored. Passphrase-encrypted assessment files are refused with exit 1; open them in the web or desktop app and save an unencrypted copy first.
 
 ## Commands
 

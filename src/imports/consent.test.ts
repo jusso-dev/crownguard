@@ -109,6 +109,12 @@ describe("Microsoft consent export", () => {
   it("refuses an oversized export rather than parsing it", () => {
     expect(() => readGraphConsent("[".concat("x".repeat(8_000_000), "]"), known, scopes)).toThrow(/8 MB.*Nothing was applied/);
   });
+
+  it("accepts UTF-8 BOM-prefixed Microsoft Graph JSON files from PowerShell", () => {
+    const r = readGraphConsent([`\uFEFF${GRANTS}`, `\uFEFF${SERVICE_PRINCIPALS}`], known, scopes);
+    expect(r.grants).toBe(5);
+    expect(byName(r, "Fathom Meeting Assistant").users).toBe(2);
+  });
 });
 
 /** Synthetic example data: a Google Admin console export of OAuth log events, with a preamble line above the header. */

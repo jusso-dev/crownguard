@@ -13,6 +13,7 @@ import { parseArgs } from "node:util";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { answerableQuestionIds } from "../content/schema";
 import { aboutRows, registerTable, toCsv } from "../engine/aiExport";
+import { isEncryptedEnvelope } from "../format/crypto";
 import { emptyAssessment } from "../format/empty";
 import { detectSchemaVersion, migrate } from "../format/migrations";
 import { parseAssessment } from "../format/parse";
@@ -91,9 +92,14 @@ function readJson(path: string): unknown {
   }
 }
 
+const ENCRYPTED_MSG =
+  "assessment is encrypted with a passphrase; open it in the web or desktop app and save an unencrypted copy before using the CLI";
+
 /** `writesBack`: the command saves the file in place, which would rewrite a newer file as this build's schema. */
 function loadAssessment(path: string, questionIds?: ReadonlySet<string>, { writesBack = false } = {}): Assessment {
-  const result = parseAssessment(readJson(path), { questionIds });
+  const raw = readJson(path);
+  if (isEncryptedEnvelope(raw)) throw Object.assign(new Error(ENCRYPTED_MSG), { code: EXIT.INVALID });
+  const result = parseAssessment(raw, { questionIds });
   if (result.kind === "error") {
     for (const i of result.issues) err(i);
     throw Object.assign(new Error(result.message), { code: EXIT.INVALID, issues: result.issues });
@@ -496,6 +502,7 @@ function readCurrent(path: string, { allowNewer }: { allowNewer: boolean }): Ass
     return undefined;
   };
   const raw = readJson(path);
+  if (isEncryptedEnvelope(raw)) return fail([`file: ${ENCRYPTED_MSG}`]);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fail(["file: not a crownguard assessment"]);
   const from = detectSchemaVersion(raw);
   if (from === undefined) return fail(["file: no schemaVersion (or version: 1)"]);

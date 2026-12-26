@@ -160,5 +160,21 @@ describe("executive SOC Word (.docx) report", () => {
     const blankText = new TextDecoder().decode(buildSocDocx(catalogue, blankWorkbook));
     expect(blankText).toContain("Not assessed");
     expect(blankText).not.toContain("On target");
+    expect(blankText).toContain("Answers as at");
+  });
+
+  it("preserves line breaks in multi-line assessor notes and comments as Word <w:br/> elements", () => {
+    const a = emptyAssessment();
+    a.mode = "soc";
+    a.org.name = "Riverbend Health";
+    a.soc = {
+      answers: { "SOC-BUS-001": 2 },
+      notes: { "SOC-BUS-001": "Line one observation.\nLine two recommendation.\r\nLine three follow-up." },
+      outOfScope: [],
+    };
+    const text = new TextDecoder().decode(buildSocDocx(catalogue, a));
+    expect(text).toContain(
+      '<w:t xml:space="preserve">Line one observation.</w:t><w:br/><w:t xml:space="preserve">Line two recommendation.</w:t><w:br/><w:t xml:space="preserve">Line three follow-up.</w:t>',
+    );
   });
 });

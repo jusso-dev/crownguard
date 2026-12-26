@@ -127,8 +127,8 @@ export function Section({ title, lead, id, children }: { title: string; lead?: s
 /** A bulleted list in the theme's heading colour. */
 export function Bullets({ items }: { items: string[] }) {
   const { theme } = useTheme();
-  return items.map((item) => (
-    <View key={item} style={{ flexDirection: "row", gap: 6, marginBottom: 3 }}>
+  return items.map((item, i) => (
+    <View key={`${i}-${item}`} style={{ flexDirection: "row", gap: 6, marginBottom: 3 }}>
       <Text style={{ width: 8, color: theme.heading }}>•</Text>
       <Text style={{ flex: 1, fontSize: 9, lineHeight: 1.4 }}>{item}</Text>
     </View>

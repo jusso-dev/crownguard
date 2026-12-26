@@ -29,6 +29,7 @@ const protects = (jewels: { name: string }[]) =>
  */
 const SUPPORTS_CELL_MAX = 160;
 const NA_REASON_CELL_MAX = 240;
+const EVIDENCE_CELL_MAX = 240;
 const PROFILE_CELL_MAX = 280;
 const supportsInFull = (t: string) => exceedsLength(t, SUPPORTS_CELL_MAX);
 const supportsCell = (t: string) => truncateText(t, SUPPORTS_CELL_MAX, "… (in full below)");
@@ -647,23 +648,46 @@ function ScanEvidenceAppendix({ model }: { model: ReportModel }) {
       title="Appendix A: Scan evidence"
       lead="Every mapped scan check attached to a finding, grouped by question, tool and scan date. Status, setting and expected value are listed in full; the findings section keeps only a short summary."
     >
-      {model.scanEvidence.map(({ question: q, evidence: ev }) => (
-        <View key={q.id} style={{ marginBottom: 10 }}>
-          <Text style={s.h2} minPresenceAhead={60}>
-            {q.id}: {q.question}
-          </Text>
-          <Text style={{ ...s.small, marginBottom: 4 }}>{evidenceHeader(ev)}</Text>
-          <Table
-            repeatHeader
-            rows={ev.checks}
-            columns={[
-              { header: "Status", width: "12%", render: (c) => c.status },
-              { header: "Setting", width: "44%", render: checkSetting },
-              { header: "Expected", width: "44%", render: (c) => c.expected || "–" },
-            ]}
-          />
-        </View>
-      ))}
+      {model.scanEvidence.map(({ question: q, evidence: ev }) => {
+        const longChecks = ev.checks.filter((c) => exceedsLength(checkSetting(c), EVIDENCE_CELL_MAX) || exceedsLength(c.expected, EVIDENCE_CELL_MAX));
+        return (
+          <View key={q.id} style={{ marginBottom: 10 }}>
+            <Text style={s.h2} minPresenceAhead={60}>
+              {q.id}: {q.question}
+            </Text>
+            <Text style={{ ...s.small, marginBottom: 4 }}>{evidenceHeader(ev)}</Text>
+            <Table
+              repeatHeader
+              rows={ev.checks}
+              columns={[
+                { header: "Status", width: "12%", render: (c) => c.status },
+                { header: "Setting", width: "44%", render: (c) => truncateText(checkSetting(c), EVIDENCE_CELL_MAX, "… (in full below)") },
+                { header: "Expected", width: "44%", render: (c) => (c.expected ? truncateText(c.expected, EVIDENCE_CELL_MAX, "… (in full below)") : "–") },
+              ]}
+            />
+            {longChecks.length > 0 && (
+              <View style={{ marginTop: 6 }}>
+                {longChecks.map((c, idx) => (
+                  <View key={`${c.id}-${idx}`} style={{ marginBottom: 4 }}>
+                    {exceedsLength(checkSetting(c), EVIDENCE_CELL_MAX) && (
+                      <Text style={{ ...s.p, fontSize: 8.5, marginBottom: 2 }}>
+                        <Text style={{ fontWeight: 600 }}>{c.id} setting: </Text>
+                        {checkSetting(c)}
+                      </Text>
+                    )}
+                    {exceedsLength(c.expected, EVIDENCE_CELL_MAX) && (
+                      <Text style={{ ...s.p, fontSize: 8.5, marginBottom: 2 }}>
+                        <Text style={{ fontWeight: 600 }}>{c.id} expected: </Text>
+                        {c.expected}
+                      </Text>
+                    )}
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        );
+      })}
     </Section>
   );
 }

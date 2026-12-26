@@ -112,6 +112,12 @@ describe("M365-Secure import", () => {
     expect(() => read('{"version": 1, "org": {}}')).toThrow(/doesn't look like an M365-Secure results file/);
   });
 
+  it("accepts a UTF-8 BOM-prefixed M365-Secure results file", () => {
+    const text = `\uFEFF${file([{ check_id: "LEG-1", status: "pass" }])}`;
+    expect(m365SecureImporter.detect(text)).toBe(true);
+    expect(read(text).suggestions[0].evidence.suggested).toBe("yes");
+  });
+
   it("applies the shipped mapping's safeguards to the consent and impersonation checks", () => {
     const r = read(
       file([

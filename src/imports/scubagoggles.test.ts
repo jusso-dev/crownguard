@@ -30,6 +30,7 @@ describe("ScubaGoggles JSON", () => {
     expect(r).toMatchObject({ tool: "ScubaGoggles", toolVersion: "1.0.1", tenant: "example.com", domain: "example.com", scannedAt: "2026-10-08T22:00:00.000Z" });
     expect(new Set(checks(example).map((c) => c.id)).size + r.unmapped).toBe(26);
     expect(checks(example).find((c) => c.id === "GWS.GMAIL.4.2v1")).toMatchObject({ status: "fail", setting: "GWS.GMAIL.4.2v1 (Gmail, shall)" });
+    expect(read(`\uFEFF${example}`).suggestions).toEqual(r.suggestions);
   });
 
   it("says so when the file is cut off", () => {

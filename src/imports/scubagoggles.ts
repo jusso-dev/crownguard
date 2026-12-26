@@ -1,4 +1,4 @@
-import { assertImportRows, assertImportText } from "./limits";
+import { assertImportRows, assertImportText, stripBom } from "./limits";
 import type { ScanStatus } from "../format/vocab";
 import { buildScanResult, type CheckRow } from "./aggregate";
 import type { ScanImporter } from "./types";
@@ -106,7 +106,7 @@ const read: ScanImporter["read"] = (text, mapping) => {
   assertImportText(text);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(stripBom(text));
   } catch {
     throw new Error("this ScubaGoggles file isn't valid JSON, so it may be cut off or incomplete. Pick the ScubaResults file ScubaGoggles wrote");
   }

@@ -1,4 +1,4 @@
-import { assertImportBytes, assertImportRows, assertImportText } from "./limits";
+import { assertImportBytes, assertImportRows, assertImportText, stripBom } from "./limits";
 import { aiAppCategories, type AiAppCategory, type AiKind, type KnownAiApp, type OAuthScope } from "../content/schema";
 import { newUseCase } from "../engine/aiRegister";
 import type { AiDataKind } from "../format/aiOptions";
@@ -248,7 +248,7 @@ export function readGraphConsent(text: string | string[], known: KnownAiApp[], s
   for (const file of files) {
     let json: unknown;
     try {
-      json = JSON.parse(file);
+      json = JSON.parse(stripBom(file));
     } catch {
       throw new Error("this isn't a Microsoft consent export: it isn't JSON. Look for the Get-MgOauth2PermissionGrant and Get-MgServicePrincipal output");
     }

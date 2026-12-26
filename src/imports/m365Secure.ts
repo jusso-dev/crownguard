@@ -1,4 +1,4 @@
-import { assertImportRows, assertImportText, importLimits } from "./limits";
+import { assertImportRows, assertImportText, importLimits, stripBom } from "./limits";
 import { z } from "zod";
 import { scanStatuses } from "../format/vocab";
 import { buildScanResult } from "./aggregate";
@@ -61,7 +61,7 @@ export const m365SecureImporter: ScanImporter = {
     assertImportText(text);
     let raw: unknown;
     try {
-      raw = JSON.parse(text);
+      raw = JSON.parse(stripBom(text));
     } catch {
       throw new Error("this doesn't look like an M365-Secure results file (_Assessment-Results_<domain>.json)");
     }
