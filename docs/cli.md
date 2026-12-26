@@ -87,6 +87,14 @@ pnpm cg ai-register export riverbend.crownguard.json --format csv --out register
 pnpm cg ai-register export riverbend.crownguard.json --format xlsx --out register.xlsx
 ```
 
+### SOC executive Word (.docx) export
+
+Requires an assessment with SOC maturity answers (from the SOC step or an imported SOC-CMM workbook):
+
+```sh
+pnpm cg soc export soc-assessment.crownguard.json --format docx --out soc-maturity.docx
+```
+
 ### Migrate
 
 Writes migrated JSON to stdout unless `--out` is set. Never overwrites the input without `--out`.

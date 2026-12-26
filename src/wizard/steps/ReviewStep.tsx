@@ -91,6 +91,21 @@ export function ReviewStep() {
         missing. Change answers in the previous step and this page updates.
       </StepHeader>
 
+      {risks.length === 0 && (
+        <div role="status" className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius-control)] border border-warn/20 bg-warn-soft px-4 py-2.5 text-sm text-warn" data-testid="no-in-scope-jewels">
+          <span>
+            No crown jewels are recorded for your selected platform{assessment.platforms.length === 1 ? "" : "s"}. Add at least one crown jewel to score risk.
+          </span>
+          <button
+            type="button"
+            className="font-medium underline underline-offset-2"
+            onClick={() => setStep(stepIndex("full", "jewels"))}
+          >
+            Go to Crown jewels
+          </button>
+        </div>
+      )}
+
       {unanswered > 0 && (
         <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius-control)] border border-warn/20 bg-warn-soft px-4 py-2.5 text-sm text-warn">
           <span>
@@ -134,35 +149,43 @@ export function ReviewStep() {
         </Card>
         <Card className="overflow-x-auto" role="region" aria-label="Crown jewels by risk" tabIndex={0}>
           <h2 className="mb-1 text-base font-semibold">Crown jewels by risk</h2>
-          <p className="mb-3 text-xs text-muted">Select a crown jewel to inspect its score breakdown and open gaps below.</p>
-          <table className="w-full text-sm">
-            <thead className="mono-label text-left text-muted [&_th]:whitespace-nowrap [&_th]:pb-2.5 [&_th]:pr-3 [&_th]:font-medium">
-              <tr><th>Crown jewel</th><th>Impact</th><th>Likelihood</th><th>Risk</th><th>Open gaps</th></tr>
-            </thead>
-            <tbody className="divide-y divide-rule tabular-nums [&_td]:py-2 [&_td]:pr-3">
-              {risks.map((r) => {
-                const active = r.jewel.id === selectedRisk?.jewel.id;
-                return (
-                  <tr key={r.jewel.id} className={active ? "bg-sunken" : undefined}>
-                    <td className="font-medium text-ink">
-                      <button
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => selectJewel(r.jewel.id)}
-                        className="inline-flex min-h-6 items-center text-left font-medium text-ink underline decoration-rule-2 underline-offset-2 transition-colors [@media(hover:hover)]:hover:decoration-accent"
-                      >
-                        {r.jewel.name}
-                      </button>
-                    </td>
-                    <td>{r.impact}</td>
-                    <td>{r.likelihood}</td>
-                    <td className="whitespace-nowrap"><BandBadge band={r.band} /> <span className="ml-1 font-mono text-xs text-muted">{riskScore(r.score)}</span></td>
-                    <td>{r.gaps.length}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          {risks.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">
+              No crown jewels match your selected platform{assessment.platforms.length === 1 ? "" : "s"} yet.
+            </p>
+          ) : (
+            <>
+              <p className="mb-3 text-xs text-muted">Select a crown jewel to inspect its score breakdown and open gaps below.</p>
+              <table className="w-full text-sm">
+                <thead className="mono-label text-left text-muted [&_th]:whitespace-nowrap [&_th]:pb-2.5 [&_th]:pr-3 [&_th]:font-medium">
+                  <tr><th>Crown jewel</th><th>Impact</th><th>Likelihood</th><th>Risk</th><th>Open gaps</th></tr>
+                </thead>
+                <tbody className="divide-y divide-rule tabular-nums [&_td]:py-2 [&_td]:pr-3">
+                  {risks.map((r) => {
+                    const active = r.jewel.id === selectedRisk?.jewel.id;
+                    return (
+                      <tr key={r.jewel.id} className={active ? "bg-sunken" : undefined}>
+                        <td className="font-medium text-ink">
+                          <button
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => selectJewel(r.jewel.id)}
+                            className="inline-flex min-h-6 items-center text-left font-medium text-ink underline decoration-rule-2 underline-offset-2 transition-colors [@media(hover:hover)]:hover:decoration-accent"
+                          >
+                            {r.jewel.name}
+                          </button>
+                        </td>
+                        <td>{r.impact}</td>
+                        <td>{r.likelihood}</td>
+                        <td className="whitespace-nowrap"><BandBadge band={r.band} /> <span className="ml-1 font-mono text-xs text-muted">{riskScore(r.score)}</span></td>
+                        <td>{r.gaps.length}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </>
+          )}
         </Card>
       </div>
 

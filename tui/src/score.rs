@@ -80,7 +80,7 @@ pub fn text(cat: &Catalogue, a: &Assessment) -> String {
             .collect::<Vec<_>>()
             .join(", ");
     [
-        format!("{name} — posture {posture} (confidence {})", pct(r.posture.confidence)),
+        format!("{name}: posture {posture} (confidence {})", pct(r.posture.confidence)),
         format!(
             "{} in place, {} partial, {} assessed of {} in scope",
             r.in_place,
@@ -92,4 +92,22 @@ pub fn text(cat: &Catalogue, a: &Assessment) -> String {
         format!("Essential Eight: {}", if e8.is_empty() { "n/a".into() } else { e8 }),
     ]
     .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assessment::Assessment;
+    use crate::content::Catalogue;
+
+    #[test]
+    fn text_summary_matches_cli_style_without_em_dash() {
+        let cat = Catalogue::embedded().unwrap();
+        let mut a = Assessment::empty();
+        a.org.name = "Riverbend Health".into();
+        a.platforms.push("microsoft".into());
+        let out = text(&cat, &a);
+        assert!(out.starts_with("Riverbend Health: posture "));
+        assert!(!out.contains('—'));
+    }
 }

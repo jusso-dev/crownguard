@@ -1003,7 +1003,43 @@ function Gaps({ r, basis, onBasis }: { r: AiReadiness; basis: GapFilter; onBasis
 function Exports() {
   const assessment = useStore((s) => s.assessment);
   const entries = assessment.aiRegister?.entries.length ?? 0;
-  const file = (ext: "csv" | "xlsx") => fileNames.register(assessment.org.name, ext, new Date());
+  const [status, setStatus] = useState<"idle" | "working" | "done" | "error">("idle");
+  const [kind, setKind] = useState<"csv" | "xlsx">("csv");
+  const [saved, setSaved] = useState<"downloaded" | "saved">("downloaded");
+  const [error, setError] = useState<string>();
+
+  async function downloadRegister(ext: "csv" | "xlsx") {
+    setKind(ext);
+    setStatus("working");
+    setError(undefined);
+    try {
+      const now = new Date();
+      const t = registerTable(catalogue, assessment, { asAt: now });
+      const data =
+        ext === "csv"
+          ? toCsv(t)
+          : buildXlsx(
+              [
+                { name: "Register", rows: [t.headers, ...t.rows], header: true, widths: t.headers.map((h) => (/Description|gaps|missing/i.test(h) ? 48 : 22)) },
+                { name: "About", rows: aboutRows(catalogue, assessment, { asAt: now }), widths: [18, 110] },
+              ],
+              now,
+            );
+      const mime = ext === "csv" ? "text/csv;charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      const result = await platform.saveAs(fileNames.register(assessment.org.name, ext, now), data, mime);
+      if (result === "cancelled" || result === "failed") {
+        setStatus("idle");
+        return;
+      }
+      setSaved(result);
+      setStatus("done");
+    } catch (e) {
+      console.error(e);
+      setError((e as Error).message);
+      setStatus("error");
+    }
+  }
+
   return (
     <Card className="mt-10">
       <h2 className="text-base font-semibold">Download the register</h2>
@@ -1012,24 +1048,35 @@ function Exports() {
         columns follow, so you can keep or drop them. The spreadsheet adds an About sheet with the dates, notes and sources. Files are made in your browser.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button variant="secondary" disabled={!entries} onClick={() => platform.saveAs(file("csv"), toCsv(registerTable(catalogue, assessment)), "text/csv;charset=utf-8")}>
+        <Button
+          variant="secondary"
+          loading={status === "working" && kind === "csv"}
+          disabled={!entries || status === "working"}
+          onClick={() => void downloadRegister("csv")}
+        >
           Download CSV
         </Button>
         <Button
           variant="secondary"
-          disabled={!entries}
-          onClick={() => {
-            const t = registerTable(catalogue, assessment);
-            const bytes = buildXlsx([
-              { name: "Register", rows: [t.headers, ...t.rows], header: true, widths: t.headers.map((h) => (/Description|gaps|missing/i.test(h) ? 48 : 22)) },
-              { name: "About", rows: aboutRows(catalogue, assessment), widths: [18, 110] },
-            ]);
-            platform.saveAs(file("xlsx"), bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-          }}
+          loading={status === "working" && kind === "xlsx"}
+          disabled={!entries || status === "working"}
+          onClick={() => void downloadRegister("xlsx")}
         >
           Download XLSX
         </Button>
       </div>
+      {status === "done" && (
+        <p className="mt-3 text-sm text-ok" role="status">
+          {saved === "saved"
+            ? `AI register ${kind.toUpperCase()} saved.`
+            : `AI register ${kind.toUpperCase()} downloaded. Check your downloads folder.`}
+        </p>
+      )}
+      {status === "error" && (
+        <p className="mt-3 text-sm text-danger" role="alert">
+          Couldn&apos;t build the {kind.toUpperCase()}: {error}
+        </p>
+      )}
     </Card>
   );
 }

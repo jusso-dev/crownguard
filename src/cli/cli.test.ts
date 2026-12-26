@@ -360,6 +360,43 @@ describe("cg ai-register export", () => {
   });
 });
 
+describe("cg soc export", () => {
+  it("writes an executive SOC Word (.docx) report", async () => {
+    const root = dir();
+    const assessmentPath = join(root, "soc.crownguard.json");
+    const docxPath = join(root, "soc-report.docx");
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    a.soc = {
+      provider: "hybrid",
+      answers: { "SOC-BUS-001": 3, "SOC-TEC-001": 2 },
+      notes: { "SOC-BUS-001": "Board-approved charter." },
+      outOfScope: [],
+    };
+    writeAssessment(assessmentPath, a);
+    const r = await capture(["soc", "export", assessmentPath, "--format", "docx", "--out", docxPath]);
+    expect(r.code).toBe(EXIT.OK);
+    expect(JSON.parse(r.stdout)).toEqual({ out: docxPath, format: "docx" });
+    const bytes = readFileSync(docxPath);
+    expect(bytes.subarray(0, 4).toString("hex")).toBe("504b0304");
+    const text = bytes.toString("utf8");
+    expect(text).toContain("word/document.xml");
+    expect(text).toContain("Board-approved charter.");
+  });
+
+  it("fails without SOC answers or with an unsupported format", async () => {
+    const root = dir();
+    const assessmentPath = join(root, "plain.crownguard.json");
+    writeAssessment(assessmentPath);
+    const missing = await capture(["soc", "export", assessmentPath, "--format", "docx", "--out", join(root, "x.docx")]);
+    expect(missing.code).toBe(EXIT.INVALID);
+    expect(missing.stderr).toMatch(/no SOC maturity answers/);
+
+    const badFormat = await capture(["soc", "export", assessmentPath, "--format", "pdf", "--out", join(root, "x.pdf")]);
+    expect(badFormat.code).toBe(EXIT.INVALID);
+    expect(badFormat.stderr).toMatch(/unknown --format/);
+  });
+});
+
 describe("cg migrate", () => {
   it("writes migrated JSON to --out without touching the input", async () => {
     const root = dir();

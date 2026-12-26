@@ -220,3 +220,27 @@ test("Report step downloads CSV risk register and conditional XLSX workbook (Not
   expect(withNaText).toContain('name="Not applicable"');
   expect(withNaText).toContain("Cloud-only environment; no AD servers.");
 });
+
+test("Review and Report guide the user cleanly when no crown jewels exist on the selected platform", async ({ page }) => {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+
+  // Switch platform from Microsoft 365 to Google Workspace so no jewel matches the selected platform.
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Environment/ }).click();
+  await page.getByRole("checkbox", { name: /Google Workspace/ }).check();
+  await page.getByRole("checkbox", { name: /Microsoft 365/ }).uncheck();
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+  await expect(page.getByTestId("no-in-scope-jewels")).toContainText("No crown jewels are recorded for your selected platform");
+  await expect(page.getByTestId("jewel-breakdown")).toHaveCount(0);
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Report/ }).click();
+  await expect(page.getByRole("button", { name: "Download risk register (CSV)" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Download workbook (XLSX)" })).toBeDisabled();
+  await expect(page.getByText(/Add at least one crown jewel on your selected platform to export the risk register/)).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+  await page.getByTestId("no-in-scope-jewels").getByRole("button", { name: "Go to Crown jewels" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Identify your crown jewels" })).toBeVisible();
+});

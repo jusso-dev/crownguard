@@ -265,26 +265,33 @@ export function ReportStep() {
             {status === "working" ? "Building PDF…" : "Generate PDF report"}
           </Button>
           {!standalone && (
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Button
-                variant="secondary"
-                className="w-full"
-                loading={exportStatus === "working" && exportKind === "csv"}
-                disabled={!model || exportStatus === "working"}
-                onClick={() => void exportRiskRegister("csv")}
-              >
-                Download risk register (CSV)
-              </Button>
-              <Button
-                variant="secondary"
-                className="w-full"
-                loading={exportStatus === "working" && exportKind === "xlsx"}
-                disabled={!model || exportStatus === "working"}
-                onClick={() => void exportRiskRegister("xlsx")}
-              >
-                Download workbook (XLSX)
-              </Button>
-            </div>
+            <>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  loading={exportStatus === "working" && exportKind === "csv"}
+                  disabled={!model || model.risks.length === 0 || exportStatus === "working"}
+                  onClick={() => void exportRiskRegister("csv")}
+                >
+                  Download risk register (CSV)
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  loading={exportStatus === "working" && exportKind === "xlsx"}
+                  disabled={!model || model.risks.length === 0 || exportStatus === "working"}
+                  onClick={() => void exportRiskRegister("xlsx")}
+                >
+                  Download workbook (XLSX)
+                </Button>
+              </div>
+              {model && model.risks.length === 0 && (
+                <p className="text-xs text-muted">
+                  Add at least one crown jewel on your selected platform{assessment.platforms.length === 1 ? "" : "s"} to export the risk register.
+                </p>
+              )}
+            </>
           )}
           {(mode === "soc" || Boolean(assessment.soc)) && (
             <Button

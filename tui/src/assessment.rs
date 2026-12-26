@@ -254,6 +254,7 @@ pub struct Opened {
 
 /// Parse a saved file, migrating older formats as the web app does (`src/format/migrations.ts`).
 pub fn parse(text: &str) -> Result<(Assessment, Opened)> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut raw: Map<String, Value> = match serde_json::from_str(text).context("not valid JSON")? {
         Value::Object(m) => m,
         _ => bail!("not a crownguard assessment (expected a JSON object)"),
@@ -273,9 +274,20 @@ pub fn parse(text: &str) -> Result<(Assessment, Opened)> {
     if from > SCHEMA_VERSION {
         opened.read_only = true;
     } else if from < SCHEMA_VERSION {
-        // 1 → 2 drops the legacy `version` marker. Every later step (up to 6 → 7) only moves the version: 2 → 3 and
-        // 3 → 4 added optional fields, 4 → 5 widened the AI register's usage patterns, 5 → 6 lengthened evidence
-        // check ids, and 6 → 7 added the standalone SOC maturity mode.
+        // 1 → 2 drops the legacy `version` marker. 6 → 7 moves any custom non-workbook `soc.workbook` extension to
+        // `soc.legacyWorkbook` so schema 7 validation never rejects a previously valid v6 file.
+        if let Some(Value::Object(soc)) = raw.get_mut("soc") {
+            let is_v7_workbook = soc.get("workbook").and_then(Value::as_object).is_some_and(|w| {
+                w.get("fileName").is_some_and(Value::is_string)
+                    && w.get("importedAt").is_some_and(Value::is_string)
+                    && w.get("domains").is_some_and(Value::is_array)
+            });
+            if soc.contains_key("workbook") && !is_v7_workbook {
+                if let Some(old) = soc.remove("workbook") {
+                    soc.entry("legacyWorkbook").or_insert(old);
+                }
+            }
+        }
         raw.remove("version");
         raw.insert("schemaVersion".into(), json!(SCHEMA_VERSION));
         opened.migrated_from = Some(from);
@@ -452,5 +464,19 @@ mod tests {
         v["schemaVersion"] = json!(SCHEMA_VERSION + 1);
         let (_, opened) = parse(&v.to_string()).unwrap();
         assert!(opened.read_only);
+    }
+
+    #[test]
+    fn accepts_utf8_bom_and_preserves_legacy_v6_soc_workbook_extension() {
+        let mut v: Value = serde_json::from_str(&to_save_file(&Assessment::empty()).unwrap()).unwrap();
+        v["schemaVersion"] = json!(6);
+        v["soc"] = json!({ "answers": {}, "outOfScope": [], "workbook": { "custom": true } });
+        let bom_prefixed = format!("\u{feff}{v}");
+        let (a, opened) = parse(&bom_prefixed).unwrap();
+        assert_eq!(opened.migrated_from, Some(6));
+        assert_eq!(a.schema_version, SCHEMA_VERSION);
+        let soc = a.rest.get("soc").unwrap().as_object().unwrap();
+        assert!(!soc.contains_key("workbook"));
+        assert_eq!(soc.get("legacyWorkbook"), Some(&json!({ "custom": true })));
     }
 }

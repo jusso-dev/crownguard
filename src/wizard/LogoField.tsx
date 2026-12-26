@@ -51,7 +51,7 @@ export function LogoField({ testId }: { testId: string }) {
       setBranding({ logoDataUrl: dataUrl, logoBackdrop: backdropOn(cover), ...(untouched && fromLogo) });
       setSuggested(!untouched && fromLogo && (fromLogo.primary !== primary || fromLogo.accent !== accent) ? fromLogo : undefined);
     } catch {
-      setError("Couldn't read that image. Try a PNG, JPEG or SVG.");
+      setError("Couldn't read that image. Try a PNG, JPEG, WebP or SVG.");
     }
   }
 
@@ -73,6 +73,7 @@ export function LogoField({ testId }: { testId: string }) {
           accept="image/png,image/jpeg,image/webp,image/svg+xml"
           data-testid={testId}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           className="min-w-0 max-w-full text-sm text-ink-2 file:mr-3 file:min-h-9 file:cursor-pointer file:rounded-[var(--radius-control)] file:border file:border-solid file:border-field file:bg-surface file:px-3.5 file:py-1.5 file:text-sm file:font-medium file:text-ink file:transition-colors [@media(hover:hover)]:file:hover:bg-sunken"
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -108,7 +109,7 @@ export function LogoField({ testId }: { testId: string }) {
         </div>
       )}
       {error && (
-        <p role="alert" className="mt-1.5 text-sm text-danger">
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-sm text-danger">
           {error}
         </p>
       )}

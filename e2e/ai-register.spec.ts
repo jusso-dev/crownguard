@@ -88,6 +88,7 @@ test("example entries are labelled, export to CSV and XLSX, and come out in one 
   expect(text.startsWith("\uFEFFUse case name,Agency identifier (reference number),Description,AI technology type,Lifecycle stage")).toBe(true);
   expect(text.split("\r\n").filter(Boolean)).toHaveLength(4);
   expect(text).toContain("Yes: example data, not a real use case");
+  await expect(page.getByRole("status").filter({ hasText: /AI register CSV downloaded/ })).toBeVisible();
 
   const xlsxDownload = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download XLSX" }).click();
@@ -96,6 +97,7 @@ test("example entries are labelled, export to CSV and XLSX, and come out in one 
   const bytes = await readFile(await xlsx.path());
   expect(bytes.subarray(0, 4).toString("hex")).toBe("504b0304");
   expect(bytes.includes(Buffer.from("xl/worksheets/sheet2.xml"))).toBe(true);
+  await expect(page.getByRole("status").filter({ hasText: /AI register XLSX downloaded/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Remove example entries" }).click();
   await expect(page.getByRole("note")).toHaveCount(0);

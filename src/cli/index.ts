@@ -25,6 +25,7 @@ import { buildReport } from "../report/model";
 import { renderPdfToFile } from "../report/nodePdf";
 import { documentFor } from "../report/render";
 import { buildRiskRegisterXlsx, riskRegisterCsv } from "../report/riskWorkbook";
+import { buildSocDocx } from "../report/socDocx";
 import { buildXlsx } from "../lib/xlsx";
 import { catalogueView, scoreSummary, scoreText } from "./views";
 
@@ -48,6 +49,7 @@ Commands:
   render <assessment> <out.pdf> [--kind full|ai-register|soc]
   risk-register export <assessment> --format csv|xlsx --out file
   ai-register export <assessment> --format csv|xlsx --out file
+  soc export <assessment> --format docx --out file
   migrate <assessment> [--out file]
   validate <assessment>
 
@@ -72,6 +74,8 @@ const helpFor: Record<string, string> = {
   Export the crown-jewel risk register (CSV) or full risk register and roadmap workbook (XLSX).`,
   "ai-register": `cg ai-register export <assessment> --format csv|xlsx --out file
   Export the AI use-case register.`,
+  soc: `cg soc export <assessment> --format docx --out file
+  Export the executive SOC maturity Word (.docx) report.`,
   migrate: `cg migrate <assessment> [--out file]
   Write migrated JSON to stdout (or --out). Never overwrites the input without --out.`,
   validate: `cg validate <assessment>
@@ -182,6 +186,19 @@ export async function run(argv: string[]): Promise<number> {
         return EXIT.INVALID;
       }
       return cmdAiRegisterExport(rest.slice(1));
+    }
+
+    if (command === "soc") {
+      if (!rest.length || hasHelp(rest)) {
+        err(helpFor.soc);
+        return EXIT.OK;
+      }
+      if (rest[0] !== "export") {
+        err(`unknown soc subcommand '${rest[0]}'`);
+        err(helpFor.soc);
+        return EXIT.INVALID;
+      }
+      return cmdSocExport(rest.slice(1));
     }
 
     const handler = commands[command];
@@ -488,6 +505,41 @@ function cmdAiRegisterExport(argv: string[]): number {
   }
   err(`Wrote ${values.out}`);
   out({ out: values.out, format: values.format, rows: table.rows.length });
+  return EXIT.OK;
+}
+
+function cmdSocExport(argv: string[]): number {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: {
+      format: { type: "string" },
+      out: { type: "string" },
+      help: { type: "boolean", short: "h" },
+    },
+    allowPositionals: true,
+  });
+  if (values.help) {
+    err(helpFor.soc);
+    return EXIT.OK;
+  }
+  const [assessmentPath] = positionals;
+  if (!assessmentPath || !values.format || !values.out) {
+    err("usage: cg soc export <assessment> --format docx --out file");
+    return EXIT.INVALID;
+  }
+  if (values.format !== "docx") {
+    err(`unknown --format '${values.format}'`);
+    return EXIT.INVALID;
+  }
+  const { catalogue } = catalogueOrThrow();
+  const assessment = loadAssessment(assessmentPath, new Set(answerableQuestionIds(catalogue)));
+  if (!assessment.soc) {
+    err("assessment has no SOC maturity answers");
+    return EXIT.INVALID;
+  }
+  writeFileSync(values.out, buildSocDocx(catalogue, assessment));
+  err(`Wrote ${values.out}`);
+  out({ out: values.out, format: values.format });
   return EXIT.OK;
 }
 
