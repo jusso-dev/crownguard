@@ -27,6 +27,7 @@ import {
   groupWarning,
   KILL_SWITCH_QUESTION,
   highRiskNotification,
+  isValidEmail,
   parseKillSwitchNote,
   shareWithDta,
   type AiReadiness,
@@ -447,8 +448,11 @@ function Entry({
   const removeAiUseCase = useStore((s) => s.removeAiUseCase);
   const jewels = useStore((s) => s.assessment.jewels);
   const upsertJewel = useStore((s) => s.upsertJewel);
+  const [emailTouched, setEmailTouched] = useState(false);
   const e = r.entry;
   const set = (patch: Partial<AiUseCase>) => update(e.id, patch);
+  const emailInvalid = emailTouched && e.ownerEmail.trim() !== "" && !isValidEmail(e.ownerEmail);
+  const reviewOrderInvalid = e.inherentRisk === "high" && Boolean(e.lastReview && e.nextReview && e.nextReview < e.lastReview);
   const model = catalogue.aiRegister!.model;
   const setCriteria = (c: AiCriterion, on: boolean) => {
     if (c === "none") return set({ criteria: on ? ["none"] : [] });
@@ -515,9 +519,28 @@ function Entry({
           <Field label={aiFieldLabels.ownerName}>
             <input className={inputClass} value={e.ownerName} maxLength={200} autoComplete="off" onChange={(x) => set({ ownerName: x.target.value })} />
           </Field>
-          <Field label={aiFieldLabels.ownerEmail}>
-            <input className={inputClass} type="email" value={e.ownerEmail} maxLength={254} autoComplete="off" onChange={(x) => set({ ownerEmail: x.target.value })} />
-          </Field>
+          <div>
+            <label htmlFor={`${e.id}-owner-email`} className="text-sm font-medium text-ink">
+              {aiFieldLabels.ownerEmail}
+            </label>
+            <input
+              id={`${e.id}-owner-email`}
+              className={`${inputClass} mt-1.5 ${emailInvalid ? "border-danger!" : ""}`}
+              type="email"
+              value={e.ownerEmail}
+              maxLength={254}
+              autoComplete="off"
+              aria-invalid={emailInvalid || undefined}
+              aria-describedby={emailInvalid ? `${e.id}-owner-email-err` : undefined}
+              onChange={(x) => set({ ownerEmail: x.target.value })}
+              onBlur={() => setEmailTouched(true)}
+            />
+            {emailInvalid && (
+              <p id={`${e.id}-owner-email-err`} className="mt-1 text-xs text-danger">
+                Enter an email address such as name@agency.gov.au.
+              </p>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -570,9 +593,26 @@ function Entry({
               <Field label={aiFieldLabels.lastReview} hint="Needed in the register for a high inherent risk">
                 <input className={`${inputClass} max-w-48`} type="date" value={e.lastReview ?? ""} onChange={(x) => set({ lastReview: x.target.value || undefined })} />
               </Field>
-              <Field label={aiFieldLabels.nextReview} hint="At least every 12 months">
-                <input className={`${inputClass} max-w-48`} type="date" value={e.nextReview ?? ""} onChange={(x) => set({ nextReview: x.target.value || undefined })} />
-              </Field>
+              <div>
+                <label htmlFor={`${e.id}-next-review`} className="text-sm font-medium text-ink">
+                  {aiFieldLabels.nextReview}
+                </label>
+                <span className="mt-0.5 block text-xs text-muted">At least every 12 months</span>
+                <input
+                  id={`${e.id}-next-review`}
+                  className={`${inputClass} mt-1.5 max-w-48 ${reviewOrderInvalid ? "border-danger!" : ""}`}
+                  type="date"
+                  value={e.nextReview ?? ""}
+                  aria-invalid={reviewOrderInvalid || undefined}
+                  aria-describedby={reviewOrderInvalid ? `${e.id}-next-review-err` : undefined}
+                  onChange={(x) => set({ nextReview: x.target.value || undefined })}
+                />
+                {reviewOrderInvalid && (
+                  <p id={`${e.id}-next-review-err`} className="mt-1 text-xs text-danger">
+                    The next review date is earlier than the last review date.
+                  </p>
+                )}
+              </div>
             </>
           )}
         </div>
@@ -625,7 +665,9 @@ function Entry({
                       <li key={jewel.id} className="flex flex-wrap items-center gap-2">
                         <BandBadge band={risk.band} />
                         <span className="text-ink">{jewel.name}</span>
-                        <span className="font-mono text-xs text-muted">{riskScore(risk.score)} · {risk.gaps.length} open control gaps</span>
+                        <span className="font-mono text-xs text-muted">
+                          {riskScore(risk.score)} · {risk.gaps.length} open control {risk.gaps.length === 1 ? "gap" : "gaps"}
+                        </span>
                       </li>
                     ) : null,
                   )}

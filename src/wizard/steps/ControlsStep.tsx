@@ -1,16 +1,19 @@
+import { useRef, useState } from "react";
 import { catalogue } from "../../content/catalogue";
 import { useEnsurePlatforms } from "../../content/useCatalogue";
 import type { Question } from "../../content/schema";
 import { e8Title } from "../../engine/maturity";
-import { activeQuestions, effectiveAnswers, needsReason } from "../../engine/risk";
+import { activeQuestions, effectiveAnswers, isGap, needsReason } from "../../engine/risk";
 import { answerLabels, type Answer } from "../../format/vocab";
 import type { Evidence } from "../../format/schema";
 import { showFoundApps } from "../FoundApps";
 import { useStore } from "../store";
 import { stepIndex } from "../flow";
-import { Button, Progress, SeverityBadge, StepHeader } from "../ui";
+import { Button, focusHeading, Progress, SeverityBadge, StepHeader } from "../ui";
 import { AnswerButtons, AnswerState, NaReason, References, ReportNote, refChip } from "../AnswerFields";
 import { ScanImport, stamp, statusStyle } from "../ScanImport";
+
+type QuestionFilter = "all" | "unanswered" | "gaps" | "needs-reason";
 
 export function ControlsStep() {
   const assessment = useStore((s) => s.assessment);
@@ -26,13 +29,37 @@ export function ControlsStep() {
   // The open section is saved with the assessment so you come back to where you left off.
   const active = useStore((s) => s.assessment.progress?.section);
   const setActive = useStore((s) => s.setSection);
+  const [filter, setFilter] = useState<QuestionFilter>("all");
+  const sectionHeading = useRef<HTMLHeadingElement>(null);
   const group = groups.find((g) => g.key === active) ?? groups[0];
   const answers = effectiveAnswers(assessment);
   const answered = questions.filter((q) => answers[q.id]).length;
+  const totalMissingReasons = questions.filter((q) => needsReason(assessment, q.id)).length;
 
   if (!ready) return <StepHeader title="Controls">Loading control questions…</StepHeader>;
   if (!group) return <StepHeader title="Controls">Add at least one crown jewel to see the relevant controls.</StepHeader>;
   const index = groups.indexOf(group);
+  const matchesFilter = (q: Question, f: QuestionFilter) => {
+    if (f === "unanswered") return !answers[q.id];
+    if (f === "gaps") return isGap(answers[q.id]);
+    if (f === "needs-reason") return needsReason(assessment, q.id);
+    return true;
+  };
+  const effectiveFilter: QuestionFilter = filter === "needs-reason" && totalMissingReasons === 0 ? "all" : filter;
+  const visibleQuestions = group.questions.filter((q) => matchesFilter(q, effectiveFilter));
+  const otherMatchingGroup =
+    effectiveFilter !== "all" && visibleQuestions.length === 0
+      ? groups.find((g) => g.key !== group.key && g.questions.some((q) => matchesFilter(q, effectiveFilter)))
+      : undefined;
+  const sectionUnanswered = group.questions.filter((q) => !answers[q.id]).length;
+  const sectionGaps = group.questions.filter((q) => isGap(answers[q.id])).length;
+  const sectionNeedsReason = group.questions.filter((q) => needsReason(assessment, q.id)).length;
+  const filterOptions: { id: QuestionFilter; label: string; count: number }[] = [
+    { id: "all", label: "All", count: group.questions.length },
+    { id: "unanswered", label: "Unanswered", count: sectionUnanswered },
+    { id: "gaps", label: "Open gaps", count: sectionGaps },
+    ...(totalMissingReasons > 0 ? [{ id: "needs-reason" as const, label: "Needs N/A reason", count: sectionNeedsReason }] : []),
+  ];
 
   return (
     <>
@@ -70,8 +97,30 @@ export function ControlsStep() {
 
       <section className="mt-8">
         <p className="mono-label text-muted">{group.platform}</p>
-        <h2 className="mt-1.5 text-[1.375rem] font-semibold leading-tight">{group.domain.name}</h2>
+        <h2 ref={sectionHeading} tabIndex={-1} className="mt-1.5 text-[1.375rem] font-semibold leading-tight outline-none">
+          {group.domain.name}
+        </h2>
         <p className="mt-1.5 max-w-[68ch] text-sm text-ink-2">{group.domain.description}</p>
+        <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter questions in this section" data-testid="controls-filter">
+          {filterOptions.map((opt) => {
+            const on = effectiveFilter === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setFilter(opt.id)}
+                className={`min-h-8 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs transition-colors duration-150 ${
+                  on
+                    ? "border-ink bg-ink font-medium text-paper"
+                    : "border-field bg-surface text-ink-2 [@media(hover:hover)]:hover:border-ink/45 [@media(hover:hover)]:hover:text-ink"
+                }`}
+              >
+                {opt.label} <span className={`ml-1 font-mono tabular-nums ${on ? "text-paper/80" : "text-muted"}`}>({opt.count})</span>
+              </button>
+            );
+          })}
+        </div>
         {group.domain.appGrants && (
           <p className="mt-3 max-w-[68ch] rounded-[var(--radius-control)] border border-rule bg-surface px-4 py-2.5 text-sm text-ink-2" data-testid="found-apps-link">
             Looking for AI tools people have already connected? The AI register step has a &ldquo;Found apps&rdquo; panel that reads an app consent
@@ -89,12 +138,42 @@ export function ControlsStep() {
           </p>
         )}
         <div className="mt-6 space-y-3">
-          {group.questions.map((q) => (
-            <QuestionCard key={q.id} q={q} />
-          ))}
+          {visibleQuestions.length > 0 ? (
+            visibleQuestions.map((q) => <QuestionCard key={q.id} q={q} />)
+          ) : (
+            <div className="rounded-[var(--radius-card)] border border-rule bg-surface p-5 text-sm text-ink-2" role="status">
+              <p>
+                No questions in {group.domain.name} match the &ldquo;{filterOptions.find((o) => o.id === effectiveFilter)?.label}&rdquo; filter.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {otherMatchingGroup && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setActive(otherMatchingGroup.key);
+                      focusHeading(sectionHeading);
+                    }}
+                  >
+                    Go to {otherMatchingGroup.domain.name} →
+                  </Button>
+                )}
+                <Button variant="ghost" onClick={() => setFilter("all")}>
+                  Show all questions
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
         {index < groups.length - 1 && (
-          <Button variant="secondary" className="mt-6" onClick={() => { setActive(groups[index + 1].key); window.scrollTo({ top: 0 }); }}>
+          <Button
+            variant="secondary"
+            className="mt-6"
+            onClick={() => {
+              setActive(groups[index + 1].key);
+              window.scrollTo({ top: 0 });
+              focusHeading(sectionHeading);
+            }}
+          >
             Next section: {groups[index + 1].domain.name} →
           </Button>
         )}
