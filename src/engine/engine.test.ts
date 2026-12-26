@@ -3,7 +3,7 @@ import { catalogue } from "../content/catalogue";
 import type { Question } from "../content/schema";
 import { emptyAssessment } from "../format/empty";
 import { essentialEight } from "./maturity";
-import { activeQuestions, assessAll, assessJewel, bandOf, gapStats, impactOf, likelihoodOf, scoreOf } from "./risk";
+import { activeQuestions, assessAll, assessJewel, bandOf, explainJewelRisk, gapStats, impactBreakdown, impactOf, likelihoodOf, scoreOf } from "./risk";
 import { buildRoadmap } from "./roadmap";
 import type { Answer } from "../format/vocab";
 import type { Assessment, CrownJewel } from "../format/schema";
@@ -91,6 +91,60 @@ describe("scoring", () => {
     expect(r.likelihood).toBe(4);
     expect(r.band).toBe("High");
     expect(r.confidence).toBe(1);
+  });
+
+  it("explains impact uplift, gap ratio, exposures and critical-control floor accurately", () => {
+    expect(impactBreakdown(jewel({ confidentiality: 3, integrity: 2, availability: 2 }))).toEqual({
+      base: 3,
+      uplift: 0,
+      hasObligations: false,
+      isHighlyConfidential: false,
+      capped: false,
+      impact: 3,
+    });
+    expect(impactBreakdown(jewel({ confidentiality: 5, regulations: ["privacy-act"], classification: "highly-confidential" }))).toEqual({
+      base: 5,
+      uplift: 1,
+      hasObligations: true,
+      isHighlyConfidential: true,
+      capped: true,
+      impact: 5,
+    });
+
+    const qs = [
+      q("MS-ID-001", { severity: "critical" }),
+      q("MS-ID-002", { severity: "high" }),
+      q("MS-ID-003", { severity: "high" }),
+      q("MS-ID-004", { severity: "high" }),
+      q("MS-ID-005", { severity: "high" }),
+    ];
+    // 1 critical gap out of 16 total weight -> gap ratio 0.25 -> raw likelihood 2.0, floored to 3 by open critical gap.
+    const floored = explainJewelRisk(jewel({ confidentiality: 3, integrity: 3, availability: 3 }), qs, {
+      "MS-ID-001": "no",
+      "MS-ID-002": "yes",
+      "MS-ID-003": "yes",
+      "MS-ID-004": "yes",
+      "MS-ID-005": "yes",
+    });
+    expect(floored.weightedGapRatio).toBeCloseTo(0.25);
+    expect(floored.gapContribution).toBeCloseTo(1);
+    expect(floored.rawLikelihood).toBeCloseTo(2);
+    expect(floored.criticalGapCount).toBe(1);
+    expect(floored.criticalFloorApplied).toBe(true);
+    expect(floored.likelihood).toBe(3);
+    expect(floored.score).toBe(9);
+    expect(floored.band).toBe("Medium");
+
+    // Adding 2 exposures pushes raw likelihood to 3.0, so the critical floor is no longer needed.
+    const unfloored = explainJewelRisk(
+      jewel({ confidentiality: 3, integrity: 3, availability: 3, exposures: ["guest-access", "standing-admin"] }),
+      qs,
+      { "MS-ID-001": "no", "MS-ID-002": "yes", "MS-ID-003": "yes", "MS-ID-004": "yes", "MS-ID-005": "yes" },
+    );
+    expect(unfloored.exposureContribution).toBeCloseTo(1);
+    expect(unfloored.rawLikelihood).toBeCloseTo(3);
+    expect(unfloored.criticalFloorApplied).toBe(false);
+    expect(unfloored.likelihood).toBe(3);
   });
 
   it("includes an aws-ai-agents finding at the question's severity", () => {
