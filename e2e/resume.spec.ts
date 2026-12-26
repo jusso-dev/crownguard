@@ -53,6 +53,20 @@ test("coming back resumes at the same step and section with answers intact", asy
   await expect(page.locator("article[data-question]").first().getByRole("radio", { name: "No", exact: true })).toHaveAttribute("aria-checked", "true");
 });
 
+test("Ctrl/Cmd+S saves the assessment directly from the resume card", async ({ page }) => {
+  await startAndStopMidway(page);
+  await page.reload();
+  await expect(page.getByText("Welcome back")).toBeVisible();
+
+  const dl = page.waitForEvent("download");
+  await page.keyboard.press("ControlOrMeta+s");
+  const download = await dl;
+  expect(download.suggestedFilename()).toBe("resume-health.crownguard.json");
+  const saved = JSON.parse(await readFile(await download.path(), "utf8"));
+  expect(saved.org.name).toBe("Resume Health");
+  await expect(page.getByText("Welcome back")).toBeVisible();
+});
+
 test("starting a new assessment from the welcome screen clears the old one", async ({ page }) => {
   await startAndStopMidway(page);
   await page.reload();

@@ -9,6 +9,12 @@ test("no request leaves the app's origin during a full assessment", async ({ pag
     if (!url.startsWith("data:") && !url.startsWith("blob:") && new URL(url).origin !== origin) external.push(url);
   });
   await runJourney(page, "Microsoft 365", { jewelCount: 2 });
+  const csv = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download risk register (CSV)" }).click();
+  await csv;
+  const xlsx = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download workbook (XLSX)" }).click();
+  await xlsx;
   expect(external).toEqual([]);
 });
 

@@ -61,3 +61,18 @@ test("a transparent logo that would vanish on the cover colour gets a white pane
   await page.getByTestId("logo-input").setInputFiles("e2e/fixtures/logo.svg");
   await expect(page.getByRole("radiogroup", { name: "Logo background on the cover" }).getByRole("radio", { name: "White panel" })).toHaveAttribute("aria-checked", "true");
 });
+
+test("cover preview title reflects standalone AI register and standalone SOC modes", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "AI use-case register only" }).click();
+  await page.getByLabel("Organisation name").fill("Riverbend Health");
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Branding/ }).click();
+  await expect(page.locator("figure")).toContainText("AI use-case register");
+
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Remove from this browser" }).click();
+  await page.getByRole("button", { name: "SOC maturity only" }).click();
+  await page.getByLabel("Organisation name").fill("Riverbend Health");
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Branding/ }).click();
+  await expect(page.locator("figure")).toContainText("SOC maturity assessment");
+});

@@ -46,12 +46,11 @@ export function ControlsStep() {
     if (f === "needs-reason") return needsReason(assessment, q.id);
     return true;
   };
-  const effectiveFilter: QuestionFilter = filter === "needs-reason" && totalMissingReasons === 0 ? "all" : filter;
   // Keep the actively edited question mounted until focus leaves it so answering or typing an N/A reason never unmounts mid-keystroke.
-  const visibleQuestions = group.questions.filter((q) => matchesFilter(q, effectiveFilter) || q.id === editingQuestionId);
+  const visibleQuestions = group.questions.filter((q) => matchesFilter(q, filter) || q.id === editingQuestionId);
   const otherMatchingGroup =
-    effectiveFilter !== "all" && visibleQuestions.length === 0
-      ? groups.find((g) => g.key !== group.key && g.questions.some((q) => matchesFilter(q, effectiveFilter)))
+    filter !== "all" && visibleQuestions.length === 0
+      ? groups.find((g) => g.key !== group.key && g.questions.some((q) => matchesFilter(q, filter)))
       : undefined;
   const sectionUnanswered = group.questions.filter((q) => !answers[q.id]).length;
   const sectionGaps = group.questions.filter((q) => isGap(answers[q.id])).length;
@@ -60,7 +59,7 @@ export function ControlsStep() {
     { id: "all", label: "All", count: group.questions.length },
     { id: "unanswered", label: "Unanswered", count: sectionUnanswered },
     { id: "gaps", label: "Open gaps", count: sectionGaps },
-    ...(totalMissingReasons > 0 ? [{ id: "needs-reason" as const, label: "Needs N/A reason", count: sectionNeedsReason }] : []),
+    ...(totalMissingReasons > 0 || filter === "needs-reason" ? [{ id: "needs-reason" as const, label: "Needs N/A reason", count: sectionNeedsReason }] : []),
   ];
 
   return (
@@ -108,7 +107,7 @@ export function ControlsStep() {
         <p className="mt-1.5 max-w-[68ch] text-sm text-ink-2">{group.domain.description}</p>
         <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter questions in this section" data-testid="controls-filter">
           {filterOptions.map((opt) => {
-            const on = effectiveFilter === opt.id;
+            const on = filter === opt.id;
             return (
               <button
                 key={opt.id}
@@ -158,13 +157,14 @@ export function ControlsStep() {
           ) : (
             <div className="rounded-[var(--radius-card)] border border-rule bg-surface p-5 text-sm text-ink-2" role="status">
               <p>
-                No questions in {group.domain.name} match the &ldquo;{filterOptions.find((o) => o.id === effectiveFilter)?.label}&rdquo; filter.
+                No questions in {group.domain.name} match the &ldquo;{filterOptions.find((o) => o.id === filter)?.label}&rdquo; filter.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {otherMatchingGroup && (
                   <Button
                     variant="secondary"
                     onClick={() => {
+                      setEditingQuestionId(null);
                       setActive(otherMatchingGroup.key);
                       focusHeading(sectionHeading);
                     }}
@@ -172,7 +172,14 @@ export function ControlsStep() {
                     Go to {otherMatchingGroup.domain.name} →
                   </Button>
                 )}
-                <Button variant="ghost" onClick={() => setFilter("all")}>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setEditingQuestionId(null);
+                    setFilter("all");
+                    focusHeading(sectionHeading);
+                  }}
+                >
                   Show all questions
                 </Button>
               </div>
