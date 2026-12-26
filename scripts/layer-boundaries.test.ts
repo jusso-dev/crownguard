@@ -3,11 +3,15 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import ts from "typescript";
 import { loadConfigFromFile } from "vite";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const eslint = new ESLint({ cwd: root });
 const ruleId = "local/layer-boundaries";
+
+beforeAll(async () => {
+  await eslint.lintText("", { filePath: "src/format/warmup.ts" });
+}, 60_000);
 
 async function probe(filePath: string, code: string, forbidden?: string, otherRules = false) {
   const [result] = await eslint.lintText(code, { filePath });

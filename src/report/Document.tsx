@@ -12,7 +12,7 @@ import { AiRegisterSection } from "./sections/AiRegister";
 import { EssentialsSection } from "./sections/Essentials";
 import { IdcfSection } from "./sections/Idcf";
 import { SocSection } from "./sections/Soc";
-import { firstSentence } from "./text";
+import { exceedsLength, firstSentence, truncateText } from "./text";
 
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
 
@@ -24,17 +24,14 @@ const protects = (jewels: { name: string }[]) =>
       : `${jewels.slice(0, 2).map((j) => j.name).join(", ")} and ${jewels.length - 2} more`;
 
 /**
- * Register rows don't split across pages, so a long "Supports" entry (up to 2,000 characters) would be cut off at the
- * page foot. Past this length the cell gets a shortened version and the full text is printed below the table.
+ * Table rows don't split across pages, so a long free-text cell would be cut off at the page foot. Past these
+ * lengths the cell gets a shortened version and the full text is printed below the table.
  */
 const SUPPORTS_CELL_MAX = 160;
-const supportsInFull = (t: string) => Array.from(t).length > SUPPORTS_CELL_MAX;
-const supportsCell = (t: string) => {
-  if (!supportsInFull(t)) return t;
-  const cut = Array.from(t).slice(0, SUPPORTS_CELL_MAX).join("");
-  const space = cut.lastIndexOf(" ");
-  return `${(space > SUPPORTS_CELL_MAX / 2 ? cut.slice(0, space) : cut).trimEnd()}… (in full below)`;
-};
+const NA_REASON_CELL_MAX = 240;
+const PROFILE_CELL_MAX = 280;
+const supportsInFull = (t: string) => exceedsLength(t, SUPPORTS_CELL_MAX);
+const supportsCell = (t: string) => truncateText(t, SUPPORTS_CELL_MAX, "… (in full below)");
 
 /** Who scanned what and when: "Prowler (AWS) 5.44.0, account 123456789012, 9 Oct 2026 at 3:04 pm". */
 const evidenceHeader = (ev: Evidence) =>
@@ -177,7 +174,7 @@ function About({ model }: { model: ReportModel }) {
             (imp) =>
               `${imp.applied} answer${plural(imp.applied, "", "s")} pre-filled from an automated ${imp.source}${imp.toolVersion ? ` ${imp.toolVersion}` : ""} scan of ${imp.tenant} run ${stampText(new Date(imp.scannedAt))}, then reviewed by the assessor`,
           ),
-          ...(ismBaseline ? [`ISM baseline shown: ${ismBaseline.label} — ${ismBaseline.findings.length} of ${ismBaseline.totalFindings} findings touch controls it includes`] : []),
+          ...(ismBaseline ? [`ISM baseline shown: ${ismBaseline.label} (${ismBaseline.findings.length} of ${ismBaseline.totalFindings} findings touch controls it includes)`] : []),
         ]}
       />
       <Text style={s.h2}>Standards and guidance assessed against</Text>
@@ -287,7 +284,7 @@ function ExecutiveSummary({ model }: { model: ReportModel }) {
             <View key={r.jewel.id} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 3.5, borderBottomWidth: 0.5, borderColor: line }}>
               <Badge {...bandColors[r.band]}>{r.band.toUpperCase()}</Badge>
               <Text style={{ flex: 1, fontWeight: 600 }}>{r.jewel.name}</Text>
-              <Text style={s.small}>{riskScore(r.score)} · {r.gaps.length} gaps</Text>
+              <Text style={s.small}>{riskScore(r.score)} · {r.gaps.length} {plural(r.gaps.length, "gap")}</Text>
             </View>
           ))}
         </View>
@@ -490,6 +487,7 @@ function FindingCard({ finding: f, ismBaseline }: { finding: Finding; ismBaselin
 
 function NotApplicable({ model }: { model: ReportModel }) {
   const { s } = useTheme();
+  const longReasons = model.notApplicable.filter((r) => exceedsLength(r.reason, NA_REASON_CELL_MAX));
   return (
     <Section id="not-applicable" title="Controls marked not applicable" lead="Controls the organisation answered N/A, with the reason it gave. They are left out of scoring, so check each reason holds: a wrong N/A hides a real gap.">
       <Table
@@ -501,9 +499,19 @@ function NotApplicable({ model }: { model: ReportModel }) {
               <Text style={s.small}>{r.question.id} · {r.question.severity}</Text>
             </View>
           ) },
-          { header: "Reason given", width: "50%", render: (r) => r.reason },
+          { header: "Reason given", width: "50%", render: (r) => truncateText(r.reason, NA_REASON_CELL_MAX, "… (in full below)") },
         ]}
       />
+      {longReasons.length > 0 && (
+        <View style={{ marginTop: 10 }}>
+          {longReasons.map((r) => (
+            <Text key={r.question.id} style={{ ...s.p, fontSize: 8.5 }}>
+              <Text style={{ fontWeight: 600 }}>{r.question.id} reason: </Text>
+              {r.reason}
+            </Text>
+          ))}
+        </View>
+      )}
     </Section>
   );
 }
@@ -758,9 +766,21 @@ function SocExecutiveSummary({ model }: { model: SocReportModel }) {
             rows={profileRows}
             columns={[
               { header: "Field", width: "28%", render: ([k]) => <Text style={{ fontWeight: 600 }}>{k}</Text> },
-              { header: "Recorded detail", width: "72%", render: ([, v]) => v },
+              { header: "Recorded detail", width: "72%", render: ([, v]) => truncateText(v, PROFILE_CELL_MAX, "… (in full below)") },
             ]}
           />
+          {profileRows.some(([, v]) => exceedsLength(v, PROFILE_CELL_MAX)) && (
+            <View style={{ marginTop: 10 }}>
+              {profileRows
+                .filter(([, v]) => exceedsLength(v, PROFILE_CELL_MAX))
+                .map(([k, v]) => (
+                  <Text key={k} style={{ ...s.p, fontSize: 8.5 }}>
+                    <Text style={{ fontWeight: 600 }}>{k}: </Text>
+                    {v}
+                  </Text>
+                ))}
+            </View>
+          )}
         </>
       )}
     </Section>

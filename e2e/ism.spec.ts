@@ -13,5 +13,5 @@ test("ISMs map into findings and the PDF, and a chosen baseline annotates withou
   // The chosen baseline annotates the findings that touch it and adds a count to the summary.
   expect(all).toContain("Touches the ISM PROTECTED baseline");
   expect(all).toMatch(/The PROTECTED baseline covers \d+ of the \d+ findings in this report/);
-  await expect(page.getByText(/PROTECTED — \d+ of \d+ findings annotated/)).toBeVisible();
+  await expect(page.getByText(/PROTECTED: \d+ of \d+ findings annotated/)).toBeVisible();
 });

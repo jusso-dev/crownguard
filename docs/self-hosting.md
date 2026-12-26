@@ -48,11 +48,11 @@ No custom domain is configured for the public GitHub Pages deploy yet; productio
 
 ### Optional migration banner
 
-Build with `VITE_CANONICAL_ORIGIN` set to the new origin (for example `https://crownguard.example`). When that build is still served from the legacy origin `https://jusso-dev.github.io`, the app shows a banner: this address shares an origin with other sites — save a file, then open the new address. The legacy page cannot read the new origin's storage (and must not try).
+Build with `VITE_CANONICAL_ORIGIN` set to the new origin (for example `https://crownguard.example`). When that build is still served from the legacy origin `https://jusso-dev.github.io`, the app shows a banner: this address shares an origin with other sites, so save a file and open the new address. The legacy page cannot read the new origin's storage (and must not try).
 
 Leave `VITE_CANONICAL_ORIGIN` unset (the default, including CI) for no banner and no behaviour change.
 
 ## Related
 
-- [Threat model](./threat-model.md) — what is stored where and who can read it
-- [File format](./file-format.md) — saved `.crownguard.json` shape (plain or encrypted envelope)
+- [Threat model](./threat-model.md): what is stored where and who can read it
+- [File format](./file-format.md): saved `.crownguard.json` shape (plain or encrypted envelope)

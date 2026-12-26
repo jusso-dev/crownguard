@@ -32,7 +32,7 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
       {r.share.due && (
         <Text style={{ ...s.p, fontWeight: r.share.overdue ? 600 : undefined, color: r.share.overdue ? warning : undefined }}>
           Next share with the DTA due {dayText(r.share.due)}, counted from {r.share.basis === "shared" ? "the last share" : "the register's creation"}
-          {r.share.overdue ? " — overdue" : r.share.soon ? " (due within 30 days)" : ""}.
+          {r.share.overdue ? " (overdue)" : r.share.soon ? " (due within 30 days)" : ""}.
         </Text>
       )}
       {r.examples > 0 && (
@@ -91,7 +91,6 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
                 .join(" · ")}
             </Text>
             {x.entry.criteria.length > 0 && <Text style={s.small}>Appendix C: {x.entry.criteria.map((c) => aiCriteria[c]).join("; ")}</Text>}
-            {x.entry.description && <Text style={{ fontSize: 8.5, marginTop: 4, lineHeight: 1.35 }}>{x.entry.description}</Text>}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 5 }}>
               {x.themes.map((t) =>
                 t.status === "Not asked" ? null : (
@@ -102,6 +101,8 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
               )}
             </View>
           </View>
+          {/* Descriptions can run to 4,000 characters, so they sit outside the unbreakable header block and wrap across pages. */}
+          {x.entry.description && <Text style={{ fontSize: 8.5, marginTop: 5, lineHeight: 1.35 }}>{x.entry.description}</Text>}
           {x.jewels.length > 0 && (
             <Text style={{ fontSize: 8.5, marginTop: 5 }}>
               <Text style={{ fontWeight: 600 }}>Crown jewels it can reach: </Text>

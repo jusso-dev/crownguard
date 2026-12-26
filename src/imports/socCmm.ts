@@ -420,7 +420,7 @@ export async function importSocCmmWorkbook(
   const wb = await readXlsxWorkbook(bytes);
   const ovrName = wb.sheetNames.find((n) => n.trim().toLowerCase() === "results - ovr");
   if (!ovrName) {
-    throw new Error("this workbook doesn't have a 'Results - OVR' sheet — choose an official SOC-CMM Excel workbook (.xlsx)");
+    throw new Error("this workbook doesn't have a 'Results - OVR' sheet; choose an official SOC-CMM Excel workbook (.xlsx)");
   }
 
   const [ovr, pro, intro] = await Promise.all([
