@@ -1,7 +1,7 @@
-# Control ids in the ASD ISM OSCAL catalog at release tag v2026.09.4 (catalog version 2026.09.4),
-# taken from ISM_catalog.json in https://github.com/AustralianCyberSecurityCentre/ism-oscal/tree/v2026.09.4.
+# Control ids in the ASD ISM OSCAL catalog at release tag v2026.12.18 (catalog version 2026.12.18),
+# taken from ISM_catalog.json in https://github.com/AustralianCyberSecurityCentre/ism-oscal/tree/v2026.12.18.
 # One id per line, in ASD's own spelling (ism-1504; content/frameworks/ism.yaml shows ISM-1504),
-# covering all 1192 controls including any the generator routes to its withdrawn list.
+# covering all 1228 controls including any the generator routes to its withdrawn list.
 # Regenerate together with content/frameworks/ism.yaml: `pnpm ism:build -- --tag <tag>`.
 ism-0009
 ism-0027
@@ -689,20 +689,6 @@ ism-1686
 ism-1687
 ism-1688
 ism-1689
-ism-1690
-ism-1691
-ism-1692
-ism-1693
-ism-1694
-ism-1695
-ism-1696
-ism-1697
-ism-1698
-ism-1699
-ism-1700
-ism-1701
-ism-1702
-ism-1703
 ism-1704
 ism-1705
 ism-1706
@@ -742,8 +728,6 @@ ism-1746
 ism-1748
 ism-1749
 ism-1750
-ism-1751
-ism-1752
 ism-1753
 ism-1754
 ism-1755
@@ -850,16 +834,9 @@ ism-1866
 ism-1867
 ism-1868
 ism-1869
-ism-1870
-ism-1871
 ism-1872
-ism-1873
 ism-1874
 ism-1875
-ism-1876
-ism-1877
-ism-1878
-ism-1879
 ism-1880
 ism-1881
 ism-1882
@@ -880,11 +857,6 @@ ism-1896
 ism-1897
 ism-1898
 ism-1899
-ism-1900
-ism-1901
-ism-1902
-ism-1903
-ism-1904
 ism-1905
 ism-1906
 ism-1907
@@ -901,7 +873,6 @@ ism-1917
 ism-1918
 ism-1919
 ism-1920
-ism-1921
 ism-1922
 ism-1924
 ism-1926
@@ -967,7 +938,6 @@ ism-1985
 ism-1986
 ism-1987
 ism-1988
-ism-1989
 ism-1990
 ism-1991
 ism-1992
@@ -1146,6 +1116,72 @@ ism-2164
 ism-2165
 ism-2166
 ism-2167
+ism-2168
+ism-2169
+ism-2170
+ism-2171
+ism-2172
+ism-2173
+ism-2174
+ism-2175
+ism-2176
+ism-2177
+ism-2178
+ism-2179
+ism-2180
+ism-2181
+ism-2182
+ism-2183
+ism-2184
+ism-2185
+ism-2186
+ism-2187
+ism-2188
+ism-2189
+ism-2190
+ism-2191
+ism-2192
+ism-2193
+ism-2194
+ism-2195
+ism-2196
+ism-2197
+ism-2198
+ism-2199
+ism-2200
+ism-2201
+ism-2202
+ism-2203
+ism-2204
+ism-2205
+ism-2206
+ism-2207
+ism-2208
+ism-2209
+ism-2210
+ism-2211
+ism-2212
+ism-2213
+ism-2214
+ism-2215
+ism-2216
+ism-2217
+ism-2218
+ism-2219
+ism-2220
+ism-2221
+ism-2222
+ism-2223
+ism-2224
+ism-2225
+ism-2226
+ism-2227
+ism-2228
+ism-2229
+ism-2230
+ism-2231
+ism-2232
+ism-2233
 ism-principle-det-01
 ism-principle-det-02
 ism-principle-det-03

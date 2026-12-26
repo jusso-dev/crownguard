@@ -101,10 +101,10 @@
   url: https://www.cyber.gov.au/ism
   retrieved: 2026-10-10
 - id: asd-ism-oscal
-  title: ISM OSCAL catalog (release v2026.09.4)
+  title: ISM OSCAL catalog (release v2026.12.18)
   publisher: Australian Signals Directorate
-  url: https://github.com/AustralianCyberSecurityCentre/ism-oscal/releases/tag/v2026.09.4
-  retrieved: 2026-10-10
+  url: https://github.com/AustralianCyberSecurityCentre/ism-oscal/releases/tag/v2026.12.18
+  retrieved: 2026-12-22
 - id: asd-essentials-what
   title: What is the Essentials?
   publisher: Australian Signals Directorate
