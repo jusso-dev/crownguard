@@ -276,7 +276,7 @@ function ResumeCard({
         <div className="border-t border-rule bg-paper px-7 py-4 text-sm text-ink-2">
           <p>
             You followed a link to the {linkedMode === "soc" ? "SOC maturity assessment" : "AI use-case register"}. Starting
-            it gives you a fresh, standalone assessment and removes this one from {THIS} — use{" "}
+            it gives you a fresh, standalone assessment and removes this one from {THIS}. Use{" "}
             <strong className="font-medium text-ink">Save file</strong> first to keep it.
           </p>
           <Button variant="secondary" className="mt-3" onClick={onStartLinked}>
@@ -373,7 +373,7 @@ function StartCard({
           </h1>
           <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-ink-2">
             Pick a quick assessment below, import an official SOC-CMM workbook or cloud scan, or run the full
-            crown-jewel assessment. Everything runs {HERE} — nothing leaves your device.
+            crown-jewel assessment. Everything runs {HERE}, so nothing leaves your device.
           </p>
         </div>
 
@@ -698,7 +698,7 @@ export function App() {
         setScreen("wizard");
         setNotice({
           kind: "warn",
-          text: `Opened ${a.org.name || "assessment"} read-only. Nothing will be saved from here — reload the page to update crownguard before you work on this file.`,
+          text: `Opened ${a.org.name || "assessment"} read-only. Nothing will be saved from here; reload the page to update crownguard before you work on this file.`,
         });
       },
       (e: unknown) => {

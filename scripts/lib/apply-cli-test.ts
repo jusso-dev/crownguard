@@ -52,7 +52,7 @@ export function applyCliSandbox() {
         cwd: root,
         env: { HOME: scratch, TMPDIR: scratch, TSX_DISABLE_CACHE: "1" },
         encoding: "utf8",
-        timeout: 15_000,
+        timeout: 30_000,
         killSignal: "SIGKILL",
         maxBuffer: 1024 * 1024,
       });

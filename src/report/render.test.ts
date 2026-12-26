@@ -129,7 +129,7 @@ describe("PDF report", () => {
     const text = await pdfText(a);
     expect(text).toContain("The PROTECTED baseline covers");
     expect(text).toContain(`Touches the ISM PROTECTED baseline: ${touched.controls.join(", ")}`);
-    expect(text).toContain(`ISM baseline shown: PROTECTED — ${annotated.ismBaseline!.findings.length} of ${annotated.ismBaseline!.totalFindings} findings`);
+    expect(text).toContain(`ISM baseline shown: PROTECTED (${annotated.ismBaseline!.findings.length} of ${annotated.ismBaseline!.totalFindings} findings`);
     expect(await pdfText({ ...a, ismBaseline: undefined })).not.toContain("Touches the ISM PROTECTED baseline");
   }, 120_000);
 
@@ -337,7 +337,7 @@ describe("AI register dates and bases", () => {
 
     // Dates: who confirmed the worked-out ones, and the six-monthly share counted from the last one, now past.
     expect(text).toContain("confirmed by the accountable official on 15 September 2026");
-    expect(text).toContain("Next share with the DTA due 1 June 2026, counted from the last share — overdue.");
+    expect(text).toContain("Next share with the DTA due 1 June 2026, counted from the last share (overdue).");
 
     // Every open gap says which requirement it comes from, so a binding "must" is never confused with best practice.
     expect(text).toMatch(/\((No|Unknown|Partial|Unanswered) · (Agentic AI addendum: (must|should)|Policy: must|AI technical standard: must|DTA or ASD guidance)\) Fix:/);

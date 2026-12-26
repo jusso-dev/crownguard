@@ -281,7 +281,7 @@ describe("register dates", () => {
       data: ["personal", "sensitive"],
     } as never;
     const text = highRiskNotification(e as never);
-    expect(text).toContain("Type of AI: Generative AI — Example Notetaker.");
+    expect(text).toContain("Type of AI: Generative AI (Example Notetaker).");
     expect(text).toContain("Intended application: Joins Teams meetings and writes summaries.");
     expect(text).toContain("inherent risk High");
     expect(text).toContain("impact assessment dated 2026-09-01");

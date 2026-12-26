@@ -34,7 +34,7 @@ const out = (value: unknown) => {
   console.log(typeof value === "string" ? value : JSON.stringify(value, null, 2));
 };
 
-const helpTop = `crownguard headless CLI — local files only, no network.
+const helpTop = `crownguard headless CLI: local files only, no network.
 
 Usage:
   pnpm cg <command> [options]

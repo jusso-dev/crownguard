@@ -306,7 +306,7 @@ const sensibilities: { key: string; text: string }[] = [
 export function highRiskNotification(e: AiUseCase): string {
   const sensitivities = sensibilities.filter((s) => e.data.includes(s.key as AiUseCase["data"][number])).map((s) => s.text);
   return [
-    `Type of AI: ${e.technology.map((t) => aiTechnologies[t]).join(", ") || "not recorded"}${e.product ? ` — ${e.product}` : ""}.`,
+    `Type of AI: ${e.technology.map((t) => aiTechnologies[t]).join(", ") || "not recorded"}${e.product ? ` (${e.product})` : ""}.`,
     `Intended application: ${e.description || e.name || "not recorded"}.`,
     `How the risk rating was reached: inherent risk ${e.inherentRisk ? aiRiskRatings[e.inherentRisk] : "not recorded"}${
       e.impactAssessmentDate ? `, impact assessment dated ${e.impactAssessmentDate}` : ", no impact assessment date recorded"

@@ -4,20 +4,20 @@ crownguard targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA. Automated
 
 ## How it is tested
 
-- **Automated, every CI run.** `e2e/a11y.spec.ts` runs [axe-core](https://github.com/dequelabs/axe-core) (MIT, a devDependency — nothing is loaded at runtime) against the production build with the WCAG 2.0, 2.1 and 2.2 A and AA tags. Any violation fails the build except ones in the short, commented allowlist in the spec. Scans run with reduced motion honoured, so axe never samples a colour mid-transition.
+- **Automated, every CI run.** `e2e/a11y.spec.ts` runs [axe-core](https://github.com/dequelabs/axe-core) (MIT, a devDependency; nothing is loaded at runtime) against the production build with the WCAG 2.0, 2.1 and 2.2 A and AA tags. Any violation fails the build except ones in the short, commented allowlist in the spec. Scans run with reduced motion honoured, so axe never samples a colour mid-transition.
 - **Keyboard and focus.** `e2e/keyboard.spec.ts` covers what axe can't: the skip link, page titles, focus moving to each new step's heading and the step announcement, the step rail's announcements, visible focus rings, focus order, focus not obscured by the sticky header, the radio widgets from the keyboard, target size (SC 2.5.8, including its inline and spacing exceptions) and reflow at 320px (a 1280px window at 400% zoom).
 - **Colour.** `src/theme/tokens.test.ts` checks every design-token pair in `src/index.css` at unit-test level: text at 4.5:1 (SC 1.4.3) and control boundaries at 3:1 (SC 1.4.11), so a colour can't drift below AA unnoticed.
 
 ## Design decisions worth knowing
 
-- **Focus and the sticky header.** Focused elements scroll clear of the header (WCAG 2.2 SC 2.4.11) using a per-element `scroll-margin-top` set from the header's measured height. It is not `scroll-padding-top` on the scroller on purpose: scroll-padding applies to the header's own buttons as well, and since no scroll can move them out of the padding strip, browsers drag the whole page around trying — including the page you were halfway through saving from.
+- **Focus and the sticky header.** Focused elements scroll clear of the header (WCAG 2.2 SC 2.4.11) using a per-element `scroll-margin-top` set from the header's measured height. It is not `scroll-padding-top` on the scroller on purpose: scroll-padding applies to the header's own buttons as well, and since no scroll can move them out of the padding strip, browsers drag the whole page around trying, including the page you were halfway through saving from.
 - **Locked steps are discoverable.** Steps you can't enter yet are `aria-disabled` and focusable rather than `disabled`, and say what unlocks them ("Complete Organisation first"), so screen-reader users know the step exists.
 - **Completed steps announce as "Completed: Organisation"** rather than a bare "✓".
 - **Step changes are announced** in a polite live region ("Step 3 of 9, Crown jewels") as focus moves to the new step's heading.
 
 ## Known limitations
 
-- **The PDF report is not tagged.** Its structure isn't exposed to screen readers and it doesn't reflow. Use the on-screen Review step with assistive technology; PDF tagging is tracked separately.
+- **The PDF report is not tagged.** Its structure isn't exposed to screen readers and it doesn't reflow. Use the on-screen Review step and the CSV/XLSX risk register export with assistive technology; PDF tagging is tracked separately.
 - **Cover preview colours.** The branding cover preview draws the report's own colours, so if you choose brand colours with low contrast the preview text can be hard to read. The report itself darkens text to stay readable (see the note on the Branding step).
 - **A screen-reader pass is a human job.** The VoiceOver and NVDA run-throughs below have not been run yet; everything marked "automated" above is verified on every CI run instead.
 - This is a self-assessment tool, not a formal third-party audit.
@@ -25,7 +25,7 @@ crownguard targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA. Automated
 ## How to report a problem
 
 - Security-sensitive issues: [SECURITY.md](../SECURITY.md)
-- Everything else: [GitHub issues](https://github.com/jusso-dev/crownguard/issues) (label `accessibility` if you can). Say what you were doing, what you expected and what happened — a screenshot or the step name is enough.
+- Everything else: [GitHub issues](https://github.com/jusso-dev/crownguard/issues) (label `accessibility` if you can). Say what you were doing, what you expected and what happened; a screenshot or the step name is enough.
 
 ## Manual checklist (WCAG 2.2 AA)
 
@@ -96,13 +96,13 @@ SOC maturity → AI register → review → branding → report) and of the stan
 
 | Check | Result |
 | --- | --- |
-| Complete both flows with the keyboard alone | Pass — automated (`e2e/keyboard.spec.ts`) |
-| First Tab reaches "Skip to main content"; Enter puts focus in `main` | Pass — automated |
-| Focus moves to the new step's heading after Next/Back, and the step is announced | Pass — automated |
-| Step rail: completed and locked steps announced; locked steps don't navigate | Pass — automated (accessibility snapshot) |
-| Focused elements aren't hidden under the sticky header when tabbing backwards | Pass — automated |
-| Radio groups (controls answers, impact ratings, SOC and AI choices) work with arrows, Home and End | Pass — automated |
-| VoiceOver (macOS) full Microsoft journey and AI register | **NOT RUN** — needs a human |
-| NVDA (Windows) full Microsoft journey and AI register | **NOT RUN** — needs a human |
+| Complete both flows with the keyboard alone | Pass (automated, `e2e/keyboard.spec.ts`) |
+| First Tab reaches "Skip to main content"; Enter puts focus in `main` | Pass (automated) |
+| Focus moves to the new step's heading after Next/Back, and the step is announced | Pass (automated) |
+| Step rail: completed and locked steps announced; locked steps don't navigate | Pass (automated, accessibility snapshot) |
+| Focused elements aren't hidden under the sticky header when tabbing backwards | Pass (automated) |
+| Radio groups (controls answers, impact ratings, SOC and AI choices) work with arrows, Home and End | Pass (automated) |
+| VoiceOver (macOS) full Microsoft journey and AI register | **NOT RUN** (needs a human) |
+| NVDA (Windows) full Microsoft journey and AI register | **NOT RUN** (needs a human) |
 
 Do not mark the screen-reader rows done without a real pass on real hardware.

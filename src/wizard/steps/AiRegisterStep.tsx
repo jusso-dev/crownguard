@@ -290,7 +290,7 @@ function KeyDates() {
             {share?.due
               ? `Next share with the DTA due ${dayText(share.due)}, counted from ${
                   share.basis === "shared" ? "the last share" : "the register's creation"
-                }${share.overdue ? " — overdue" : share.soon ? " — due within 30 days" : ""}.`
+                }${share.overdue ? " (overdue)" : share.soon ? " (due within 30 days)" : ""}.`
               : "Record the date the register was created and crownguard works out when the next share with the DTA is due."}
           </p>
         </Card>

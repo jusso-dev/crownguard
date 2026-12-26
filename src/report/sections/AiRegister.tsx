@@ -32,7 +32,7 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
       {r.share.due && (
         <Text style={{ ...s.p, fontWeight: r.share.overdue ? 600 : undefined, color: r.share.overdue ? warning : undefined }}>
           Next share with the DTA due {dayText(r.share.due)}, counted from {r.share.basis === "shared" ? "the last share" : "the register's creation"}
-          {r.share.overdue ? " — overdue" : r.share.soon ? " (due within 30 days)" : ""}.
+          {r.share.overdue ? " (overdue)" : r.share.soon ? " (due within 30 days)" : ""}.
         </Text>
       )}
       {r.examples > 0 && (

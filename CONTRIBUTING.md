@@ -112,4 +112,4 @@ The Pages deploy is the last job in the CI workflow, so a commit whose tests fai
 `.github/workflows/` are pinned to full commit SHAs with the tag in a comment; `scripts/workflows.test.ts` fails the
 build if that's undone or if a job widens its permissions. Dependabot keeps the actions and npm dependencies current,
 dependency review rejects new dependencies with a known high-severity vulnerability or a licence we haven't accepted,
-and CodeQL and OpenSSF Scorecard run on the repo. Please report security issues privately — see [SECURITY.md](SECURITY.md).
+and CodeQL and OpenSSF Scorecard run on the repo. Please report security issues privately; see [SECURITY.md](SECURITY.md).

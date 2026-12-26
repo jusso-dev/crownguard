@@ -67,6 +67,16 @@ it is indicative and none of it is calculated from Essential Eight levels.
 ```sh
 pnpm cg render riverbend.crownguard.json report.pdf
 pnpm cg render riverbend.crownguard.json ai-register.pdf --kind ai-register
+pnpm cg render riverbend.crownguard.json soc-maturity.pdf --kind soc
+```
+
+### Risk register export
+
+Export the crown-jewel risk register (CSV) or multi-sheet workbook with risk register, 30/60/90-day remediation roadmap, not-applicable controls and scoring summary (XLSX):
+
+```sh
+pnpm cg risk-register export riverbend.crownguard.json --format csv --out risk-register.csv
+pnpm cg risk-register export riverbend.crownguard.json --format xlsx --out risk-register.xlsx
 ```
 
 ### AI register export

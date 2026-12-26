@@ -174,7 +174,7 @@ function About({ model }: { model: ReportModel }) {
             (imp) =>
               `${imp.applied} answer${plural(imp.applied, "", "s")} pre-filled from an automated ${imp.source}${imp.toolVersion ? ` ${imp.toolVersion}` : ""} scan of ${imp.tenant} run ${stampText(new Date(imp.scannedAt))}, then reviewed by the assessor`,
           ),
-          ...(ismBaseline ? [`ISM baseline shown: ${ismBaseline.label} — ${ismBaseline.findings.length} of ${ismBaseline.totalFindings} findings touch controls it includes`] : []),
+          ...(ismBaseline ? [`ISM baseline shown: ${ismBaseline.label} (${ismBaseline.findings.length} of ${ismBaseline.totalFindings} findings touch controls it includes)`] : []),
         ]}
       />
       <Text style={s.h2}>Standards and guidance assessed against</Text>

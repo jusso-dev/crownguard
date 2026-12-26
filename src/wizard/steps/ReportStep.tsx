@@ -121,7 +121,7 @@ export function ReportStep() {
         </StepHeader>
       ) : mode === "soc" ? (
         <StepHeader title="Download your executive SOC report">
-          Build a branded executive PDF and an editable Word (.docx) report directly in your browser — including the
+          Build a branded executive PDF and an editable Word (.docx) report directly in your browser, including the
           executive summary, domain radar, aspect profile, improvement priorities, capability gaps
           {socWorkbook?.nistCsf ? `, ${socWorkbook.nistCsf.version} alignment` : ""} and assessor notes.
         </StepHeader>
@@ -222,7 +222,7 @@ export function ReportStep() {
             <dt className="text-muted">Roadmap actions</dt><dd>{model ? model.roadmap.length : "…"}</dd>
             <dt className="text-muted">ISM baseline</dt>
             <dd>
-              {ism ? `${ism.label} — ${ism.findings.length} of ${ism.totalFindings} findings annotated` : "Not shown"}
+              {ism ? `${ism.label}: ${ism.findings.length} of ${ism.totalFindings} findings annotated` : "Not shown"}
             </dd>
             <dt className="text-muted">ASD Essentials</dt>
             <dd>{model?.essentials ? `${model.essentials.framework.name}, indicative` : "Not shown"}</dd>
