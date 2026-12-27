@@ -52,7 +52,8 @@ progress bars, links and focus rings. Under 5 % of any viewport. Selected option
 
 ## Microinteractions stance
 - Silent success: autosave shows in the header status line, never a toast.
-- Destructive actions (Clear data, Start new) confirm; everything else is immediate.
+- Destructive actions (Clear data, Start new, removing something the user recorded) confirm and say what is lost;
+  everything else is immediate.
 - Focus ring: 2 px cobalt, 2 px offset, appears instantly.
 - Hover styles only under `@media (hover: hover)`.
 

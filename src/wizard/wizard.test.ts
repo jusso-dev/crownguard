@@ -141,6 +141,37 @@ describe("SOC maturity in the store", () => {
   });
 });
 
+describe("confirming something that can't be undone", () => {
+  it("counts a yes only while the assessment it was asked about is still open", async () => {
+    const { useStore } = await import("./store");
+    const { platform } = await import("../platform");
+    const { confirmAction } = await import("./confirmAction");
+    const ask = vi.spyOn(platform, "confirm");
+    try {
+      ask.mockResolvedValue(true);
+      expect(await confirmAction("Remove it?")).toBe(true);
+      ask.mockResolvedValue(false);
+      expect(await confirmAction("Remove it?")).toBe(false);
+
+      // Another assessment opens before the answer.
+      ask.mockImplementation(async () => {
+        useStore.getState().load(emptyAssessment());
+        return true;
+      });
+      expect(await confirmAction("Remove it?")).toBe(false);
+      // Editing the same one doesn't make the answer stale.
+      ask.mockImplementation(async () => {
+        useStore.getState().setNote("MS-ID-001", "Still the same assessment");
+        return true;
+      });
+      expect(await confirmAction("Remove it?")).toBe(true);
+    } finally {
+      ask.mockRestore();
+      useStore.getState().reset();
+    }
+  });
+});
+
 describe("owners and due dates in the store", () => {
   it("records, edits and clears a plan, leaving nothing behind in the file", async () => {
     const { useStore } = await import("./store");

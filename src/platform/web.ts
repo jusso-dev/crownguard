@@ -89,6 +89,7 @@ export const webPlatform: Platform = {
     download(filename, data, type);
     return "downloaded";
   },
+  confirm: async (message) => window.confirm(message),
   autosaveError: () => undefined,
   listRecent: async () => [],
   onOpenRequest: () => () => {},

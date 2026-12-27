@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 import { Button, Field, inputClass } from "./ui";
 import { isEphemeralMode, protectionError, protectionOperation, protectionSnapshot, setEphemeralMode, subscribeProtection } from "./persistence";
 import { getSessionPassphrase, hasSessionPassphrase } from "./sessionSecrets";
+import { confirmAction } from "./confirmAction";
 import { applyProtection } from "./store";
 import { unlockProgress } from "./unlock";
 import { HERE, THIS } from "./where";
@@ -97,7 +98,8 @@ export function PassphraseFields({
 
   async function clearProtection() {
     if (protectionSnapshot() === "pending") return;
-    if (!window.confirm(`Remove passphrase protection? Progress ${HERE} will be stored as plain JSON again. Any encrypted recovery backup stays unchanged and still requires its original passphrase.`)) return;
+    if (!(await confirmAction(`Remove passphrase protection? Progress ${HERE} will be stored as plain JSON again. Any encrypted recovery backup stays unchanged and still requires its original passphrase.`))) return;
+    if (!mounted.current || protectionSnapshot() === "pending") return;
     const operation = applyProtection(null);
     const revision = protectionOperation();
     const ok = await operation;
@@ -236,12 +238,12 @@ export function EphemeralToggle({
 }) {
   const on = useEphemeralMode();
 
-  function toggle(next: boolean) {
+  async function toggle(next: boolean) {
     if (next) {
       if (
-        !window.confirm(
+        !(await confirmAction(
           `Don't keep this assessment ${HERE}? Use Save file first if you want a copy. Reloading will lose the assessment. The choice itself is remembered.`,
-        )
+        ))
       ) {
         return;
       }
@@ -260,7 +262,7 @@ export function EphemeralToggle({
         type="checkbox"
         className="mt-1"
         checked={on}
-        onChange={(e) => toggle(e.target.checked)}
+        onChange={(e) => void toggle(e.target.checked)}
       />
       <span>
         <span className="font-medium text-ink">Don&apos;t keep this assessment {HERE}</span>
@@ -347,9 +349,9 @@ export function UnlockCard({
             variant="danger"
             type="button"
             disabled={busy}
-            onClick={() => {
+            onClick={async () => {
               if (busy) return;
-              if (window.confirm(`Remove the encrypted progress from ${THIS}? You will need a saved file to get it back.`)) {
+              if (await confirmAction(`Remove the encrypted progress from ${THIS}? You will need a saved file to get it back.`)) {
                 onForget();
               }
             }}

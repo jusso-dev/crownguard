@@ -48,6 +48,8 @@ https://jusso-dev.github.io/crownguard/.
 | 5 | Set a passphrase, change an answer, quit. Run `sqlite3 <app data>/crownguard.db "select value from autosave"` and search the output and the database file for the organisation name (`grep -a "Offline Test" crownguard.db`). | Only the encrypted envelope (`crownguardEncrypted`), and no match for the name. | |
 | 6 | Reopen crownguard, unlock with the passphrase. | The assessment loads. | |
 | 7 | Linux only: double-click a `.crownguard.json` file in the file manager. | crownguard opens it. | |
+| 8 | On Crown jewels, choose **Remove** on one and press **Cancel**. Then choose **Remove from this device** and press **Cancel**. | A native prompt each time. Nothing is removed. | |
+| 9 | Do both again, pressing **OK**. | The crown jewel goes. Then the start screen, with nothing to resume. | |
 
 ## 4. No outbound connections
 

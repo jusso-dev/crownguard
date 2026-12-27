@@ -4,6 +4,7 @@ import type { SocQuestion } from "../../content/schema";
 import { isRating, levelFor, socMaturity } from "../../engine/soc";
 import { socProviders, socScaleTop, type SocAnswer, type SocProvider } from "../../format/vocab";
 import { NOTE_MAX } from "../../format/schema";
+import { confirmAction } from "../confirmAction";
 import { useStore } from "../store";
 import { modeOf } from "../flow";
 import { Button, Card, FieldGroup, Progress, StepHeader, focusHeading, inputClass, radioKeys, radioTab } from "../ui";
@@ -180,8 +181,8 @@ export function SocStep() {
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="ghost"
-                onClick={() => {
-                  if (confirm("Switch from the imported workbook to crownguard's 37-question self-assessment? Rounded scores will stay pre-filled so you can edit them.")) {
+                onClick={async () => {
+                  if (await confirmAction("Switch from the imported workbook to crownguard's 37-question self-assessment? Rounded scores will stay pre-filled so you can edit them.")) {
                     useStore.getState().clearSocWorkbook();
                   }
                 }}
@@ -191,8 +192,8 @@ export function SocStep() {
               {!standalone && (
                 <Button
                   variant="ghost"
-                  onClick={() => {
-                    if (confirm("Remove the imported SOC-CMM workbook from this assessment?")) setSocIncluded(false);
+                  onClick={async () => {
+                    if (await confirmAction("Remove SOC maturity from this assessment? The imported workbook, its scores and notes, and any targets you set will be lost.")) setSocIncluded(false);
                   }}
                 >
                   Remove SOC maturity
@@ -478,8 +479,8 @@ export function SocStep() {
           {!standalone && (
             <Button
               variant="ghost"
-              onClick={() => {
-                if (confirm("Remove the SOC maturity answers from this assessment?")) setSocIncluded(false);
+              onClick={async () => {
+                if (await confirmAction("Remove SOC maturity from this assessment? Its answers, notes and targets will be lost.")) setSocIncluded(false);
               }}
             >
               Remove SOC maturity

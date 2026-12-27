@@ -5,7 +5,8 @@ import { tiers, type AssetType, type Tier } from "../../content/schema";
 import { suggestDsl } from "../../engine/idcf";
 import { impactBreakdown, impactOf, RISK_SCALE } from "../../engine/risk";
 import { classifications, dsls, exposures, impactRatings, regulations, type Classification, type Dsl, type ImpactRating, type Regulation } from "../../format/vocab";
-import { type CrownJewel } from "../../format/schema";
+import type { Assessment, CrownJewel } from "../../format/schema";
+import { confirmAction } from "../confirmAction";
 import { useStore } from "../store";
 import { Button, Card, CheckboxPill, Field, FieldGroup, inputClass, radioKeys, radioTab, StepHeader } from "../ui";
 
@@ -137,7 +138,8 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
                 <Button
                   variant="ghost"
                   aria-label={`Remove ${j.name}`}
-                  onClick={() => {
+                  onClick={async () => {
+                    if (!(await confirmAction(removalWarning(j, useStore.getState().assessment)))) return;
                     removeJewel(j.id);
                     if (editing?.id === j.id) setEditing(null);
                     requestAnimationFrame(() => addRef.current?.focus());
@@ -153,6 +155,13 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
       {editing && <JewelForm key={editing.id} asset={asset} initial={editing} onDone={closeForm} />}
     </Card>
   );
+}
+
+/** What removing a crown jewel loses, including the AI use cases that link to it. */
+function removalWarning(jewel: CrownJewel, { aiRegister }: Assessment): string {
+  const linked = aiRegister?.entries.filter((e) => e.jewels.includes(jewel.id)).length ?? 0;
+  const links = linked ? ` ${linked} AI use case${linked === 1 ? "" : "s"} will no longer link to it.` : "";
+  return `Remove “${jewel.name.trim() || "this crown jewel"}”? Its ratings, exposures and description will be lost.${links}`;
 }
 
 function JewelForm({ asset, initial, onDone }: { asset: AssetType; initial: CrownJewel; onDone: () => void }) {
