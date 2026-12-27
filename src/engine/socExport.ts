@@ -1,6 +1,6 @@
 import type { Catalogue } from "../content/schema";
 import type { Assessment } from "../format/schema";
-import { socProviders, stampText } from "../format/vocab";
+import { dayText, ISO_DATE, socProviders, stampText } from "../format/vocab";
 import { formatAbn, isValidAbn } from "./abn";
 import { toCsv } from "./aiExport";
 import { pct } from "./percent";
@@ -8,8 +8,32 @@ import type { ExportTable } from "./riskExport";
 import { levelFor, socMaturity } from "./soc";
 
 const fmt = (n: number | null, decimals = 2) => (n === null ? "" : n.toFixed(decimals));
+const mean2 = (ns: number[]) => (ns.length ? Math.round((ns.reduce((a, b) => a + b, 0) / ns.length + Number.EPSILON) * 100) / 100 : null);
 
-/** Status label for one SOC aspect, matching the PDF and DOCX reports. */
+/**
+ * Gap computed from the rounded score and target printed beside it, so a row showing e.g. maturity 3.0 against
+ * target 3.0 never displays a non-zero gap from unrounded rounding drift.
+ */
+export function displayGap(target: number, score: number, decimals: number): number {
+  const factor = 10 ** decimals;
+  const roundedTarget = Math.round(Number(target.toFixed(decimals)) * factor);
+  const roundedScore = Math.round(Number(score.toFixed(decimals)) * factor);
+  return Math.max(0, roundedTarget - roundedScore) / factor;
+}
+
+function safeUpdatedStamp(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (ISO_DATE.test(trimmed)) {
+    const d = new Date(`${trimmed}T00:00:00Z`);
+    if (!Number.isNaN(d.getTime()) && d.toISOString().startsWith(trimmed)) return dayText(trimmed);
+    return trimmed;
+  }
+  const d = new Date(trimmed);
+  return Number.isNaN(d.getTime()) ? trimmed : stampText(d);
+}
+
+/** Status label for one SOC aspect, shared by the PDF, DOCX, CSV and XLSX exports. */
 export function socAspectStatus(
   aspect: { inScope: boolean; maturity: number | null; capability: number | null },
   target: { maturity: number; capability?: number },
@@ -17,9 +41,9 @@ export function socAspectStatus(
   if (!aspect.inScope) return "Out of scope";
   if (aspect.maturity === null && aspect.capability === null) return "Not assessed";
   if (aspect.maturity !== null && aspect.maturity < target.maturity) return "Below target";
-  if (target.capability !== undefined && aspect.capability !== null && aspect.capability < target.capability) return "Capability gap";
+  if (target.capability !== undefined && aspect.capability !== null && aspect.capability < target.capability) return "Capability below target";
   if (aspect.maturity === null) return "Maturity not assessed";
-  return "On target";
+  return "At or above target";
 }
 
 function requireSoc(catalogue: Catalogue, assessment: Assessment) {
@@ -65,13 +89,10 @@ export function socAspectsTable(catalogue: Catalogue, assessment: Assessment): E
     for (const aspect of domain.aspects) {
       const wbAspect = wbAspectByKey.get(`${domain.id}:${aspect.id}`);
       const status = socAspectStatus(aspect, domain.target);
-      const matGap =
-        aspect.inScope && aspect.maturity !== null
-          ? Math.max(0, Math.round((domain.target.maturity - aspect.maturity + Number.EPSILON) * 100) / 100)
-          : null;
+      const matGap = aspect.inScope && aspect.maturity !== null ? displayGap(domain.target.maturity, aspect.maturity, decimals) : null;
       const capGap =
         aspect.inScope && domain.target.capability !== undefined && aspect.capability !== null
-          ? Math.max(0, Math.round((domain.target.capability - aspect.capability + Number.EPSILON) * 100) / 100)
+          ? displayGap(domain.target.capability, aspect.capability, decimals)
           : null;
 
       let completeness = "";
@@ -137,11 +158,8 @@ export function socDomainsTable(catalogue: Catalogue, assessment: Assessment): E
     "Total aspects",
   ];
   const rows = result.domains.map((d) => {
-    const matGap = d.maturity !== null ? Math.max(0, Math.round((d.target.maturity - d.maturity + Number.EPSILON) * 100) / 100) : null;
-    const capGap =
-      d.target.capability !== undefined && d.capability !== null
-        ? Math.max(0, Math.round((d.target.capability - d.capability + Number.EPSILON) * 100) / 100)
-        : null;
+    const matGap = d.maturity !== null ? displayGap(d.target.maturity, d.maturity, decimals) : null;
+    const capGap = d.target.capability !== undefined && d.capability !== null ? displayGap(d.target.capability, d.capability, decimals) : null;
     return [
       d.name,
       fmt(d.maturity, decimals),
@@ -171,7 +189,7 @@ export function socPrioritiesTable(catalogue: Catalogue, assessment: Assessment)
     p.aspect.name,
     p.score.toFixed(decimals),
     p.target.toFixed(decimals),
-    p.gap.toFixed(decimals),
+    displayGap(p.target, p.score, decimals).toFixed(decimals),
     p.next ? `${p.next.level} (${p.next.name})` : "",
     p.next?.description ?? "",
   ]);
@@ -204,29 +222,55 @@ export function socSummaryRows(catalogue: Catalogue, assessment: Assessment, asA
     result.overall === null
       ? "Not assessed"
       : `${result.overall.toFixed(decimals)} / 5 (${levelFor(model.scales.maturity, result.overall).name})`;
+  const capDomains = result.domains.filter((d) => d.capability !== null);
+  const overallCapability = mean2(capDomains.map((d) => d.capability!));
+  const overallCapabilityTarget = mean2(capDomains.map((d) => d.target.capability).filter((v): v is number => v !== undefined));
+  const hasCapDomains = result.domains.some((d) => d.target.capability !== undefined || d.capability !== null);
+  const overallCapText =
+    overallCapability === null
+      ? "Not assessed"
+      : `${overallCapability.toFixed(decimals)} / 3 (${levelFor(model.scales.capability, overallCapability).name})`;
+  const answersAsAt = safeUpdatedStamp(assessment.updatedAt);
 
   return [
-    ["Organisation", assessment.org.name || "Untitled organisation"],
+    ["Organisation", assessment.org.name.trim() || "Untitled organisation"],
     ...(assessment.org.abn && isValidAbn(assessment.org.abn) ? [["ABN", formatAbn(assessment.org.abn)]] : []),
     ["Protective marking", assessment.branding.marking],
     ...(assessment.branding.preparedFor ? [["Prepared for", assessment.branding.preparedFor]] : []),
     ...(assessment.branding.preparedBy ? [["Prepared by", assessment.branding.preparedBy]] : []),
     ["Exported", `${stampText(asAt)} from crownguard`],
-    ["Answers as at", stampText(new Date(assessment.updatedAt))],
+    ...(answersAsAt ? [["Answers as at", answersAsAt]] : []),
     ["Source", wb ? `${wb.fileName}${wb.version ? ` (SOC-CMM v${wb.version})` : ""}` : "Crownguard indicative SOC maturity questions"],
     ...(soc.provider ? [["Operating model", socProviders[soc.provider]]] : []),
     ...(profile?.assessmentDate ? [["Assessment date", profile.assessmentDate]] : []),
     ...(profile?.assessors ? [["Assessors", profile.assessors]] : []),
+    ...(profile?.departments ? [["Department(s)", profile.departments]] : []),
+    ...(profile?.assessmentType ? [["Assessment type", profile.assessmentType]] : []),
+    ...(profile?.assessmentStyle ? [["Assessment style", profile.assessmentStyle]] : []),
     ...(profile?.sector ? [["Sector", profile.sector]] : []),
+    ...(profile?.businessSize ? [["Organisation size", profile.businessSize]] : []),
+    ...(profile?.organisationalModel ? [["SOC model", profile.organisationalModel]] : []),
     ...(profile?.socSize ? [["SOC size", profile.socSize]] : []),
+    ...(profile?.yearsOperating ? [["Years operating", profile.yearsOperating]] : []),
+    ...(profile?.region ? [["Region", profile.region]] : []),
+    ...(profile?.geographicOperation ? [["Geographic operation", profile.geographicOperation]] : []),
     ...(profile?.scope ? [["Scope", profile.scope]] : []),
     ...(profile?.purpose ? [["Purpose", profile.purpose]] : []),
     [wb ? "Overall maturity" : "Indicative overall maturity", overallText],
     ["Overall target", `${result.overallTarget.toFixed(decimals)} / 5`],
+    ...(hasCapDomains ? [[wb ? "Overall capability" : "Indicative overall capability", overallCapText]] : []),
+    ...(overallCapabilityTarget !== null ? [["Overall capability target", `${overallCapabilityTarget.toFixed(decimals)} / 3`]] : []),
     ...(wb ? [] : [["Questions answered", `${result.answered} of ${result.total} (${pct(result.confidence, "0%")} confidence)`]]),
     ["Maturity priorities below target", String(result.priorities.length)],
     ["Capability gaps below target", String(result.capabilityGaps.length)],
-    ...(wb?.nistCsf ? [["NIST CSF mapping", `${wb.nistCsf.version} (${wb.nistCsf.functions.length} functions)`]] : []),
+    ...(wb?.nistCsf
+      ? [
+          [
+            "NIST CSF mapping",
+            `${wb.nistCsf.version} (${wb.nistCsf.functions.length} ${wb.nistCsf.functions.length === 1 ? "function" : "functions"})`,
+          ],
+        ]
+      : []),
     ...(profile?.notes ? [["Workbook notes", profile.notes]] : []),
     [
       "Accessibility note",

@@ -1,5 +1,6 @@
 import { Circle, Line, Link, Polygon, Svg, Text, View } from "@react-pdf/renderer";
 import { levelFor, type SocResult } from "../../engine/soc";
+import { displayGap, socAspectStatus } from "../../engine/socExport";
 import type { SocProvider } from "../../format/vocab";
 import { Section } from "../layout";
 import { SOC_PRIORITIES_SHOWN, type ReportModel } from "../model";
@@ -13,46 +14,50 @@ const providerLine: Record<SocProvider, string> = {
 };
 
 const fmtScore = (n: number | null, precise: boolean) => (n === null ? "–" : n.toFixed(precise ? 2 : 1));
-const round2 = (n: number) => Math.round(n * 100) / 100;
-const round1 = (n: number) => Math.round(n * 10) / 10;
+const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
 
 /** SOC maturity results (self-assessed or imported from an official SOC-CMM workbook), with CC BY-SA attribution. */
 export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
   const { theme, s } = useTheme();
   const { model, result, notes, workbook } = soc;
   const precise = Boolean(workbook);
+  const digits = precise ? 2 : 1;
   const one = (n: number | null) => fmtScore(n, precise);
-  const round = precise ? round2 : round1;
   const maturityName = (n: number) => levelFor(model.scales.maturity, n).name;
+  const showRadar = result.domains.length >= 3;
+  const tiles: [string, string, string][] = [
+    [workbook ? "Overall maturity" : "Indicative overall", result.overall === null ? "–" : `${one(result.overall)} / 5`, `Mean of the domains; target ${one(result.overallTarget)}`],
+    ["Domains at or above target", `${soc.onTarget} of ${soc.assessed}`, soc.assessed < result.domains.length ? `${result.domains.length - soc.assessed} left out of scoring` : "maturity, against each domain's target"],
+    workbook
+      ? [
+          "Overall capability",
+          soc.overallCapability === null ? "–" : `${one(soc.overallCapability)} / 3`,
+          soc.overallCapabilityTarget !== null ? `Technology & services; target ${one(soc.overallCapabilityTarget)}` : "Technology & services",
+        ]
+      : ["Questions answered", `${result.answered} of ${result.total}`, result.unknown ? `${result.unknown} unknown, scored 0` : "none unknown"],
+  ];
   return (
     <Section
       id="soc"
       title={workbook ? "SOC-CMM maturity and capability profile" : "SOC maturity (indicative)"}
       lead={
         workbook
-          ? `Results imported from ${workbook.fileName}${workbook.version ? ` (SOC-CMM® v${workbook.version})` : ""}, covering ${soc.aspects} aspects across ${result.domains.length} domains (maturity 0–5, with capability 0–3 for technology and services).`
-          : `An indicative self-assessment of the organisation's security operations, rated 0–5 for each of the ${soc.aspects} aspects in the ${model.domains.length} domains of the SOC-CMM® v${soc.version} model, with a 0–3 capability rating for technology and services. It is separate from the crown-jewel risk ratings and doesn't change them.`
+          ? `Results imported from ${workbook.fileName}${workbook.version ? ` (SOC-CMM® v${workbook.version})` : ""}, covering ${soc.aspects} ${plural(soc.aspects, "aspect")} across ${result.domains.length} ${plural(result.domains.length, "domain")} (maturity 0–5, with capability 0–3 for technology and services).`
+          : `An indicative self-assessment of the organisation's security operations, rated 0–5 for each of the ${soc.aspects} ${plural(soc.aspects, "aspect")} in the ${model.domains.length} ${plural(model.domains.length, "domain")} of the SOC-CMM® v${soc.version} model, with a 0–3 capability rating for technology and services. It is separate from the crown-jewel risk ratings and doesn't change them.`
       }
     >
       {soc.provider && <Text style={s.p}>{providerLine[soc.provider]}</Text>}
-      <View style={{ flexDirection: "row", gap: 16, alignItems: "center", marginTop: 4 }}>
-        <SocRadar result={result} color={theme.heading} accent={theme.accent} precise={precise} />
-        <StatTiles
-          column
-          tiles={[
-            [workbook ? "Overall maturity" : "Indicative overall", result.overall === null ? "–" : `${one(result.overall)} / 5`, `Mean of the domains; target ${one(result.overallTarget)}`],
-            ["Domains at or above target", `${soc.onTarget} of ${soc.assessed}`, soc.assessed < result.domains.length ? `${result.domains.length - soc.assessed} left out of scoring` : "maturity, against each domain's target"],
-            workbook
-              ? [
-                  "Overall capability",
-                  soc.overallCapability === null ? "–" : `${one(soc.overallCapability)} / 3`,
-                  soc.overallCapabilityTarget !== null ? `Technology & services; target ${one(soc.overallCapabilityTarget)}` : "Technology & services",
-                ]
-              : ["Questions answered", `${result.answered} of ${result.total}`, result.unknown ? `${result.unknown} unknown, scored 0` : "none unknown"],
-          ]}
-        />
-      </View>
-      <Text style={{ ...s.small, marginBottom: 8 }}>Solid shape: maturity by domain. Dashed line: target. Rings mark levels 1 to 5.</Text>
+      {showRadar ? (
+        <>
+          <View style={{ flexDirection: "row", gap: 16, alignItems: "center", marginTop: 4 }}>
+            <SocRadar result={result} color={theme.heading} accent={theme.accent} precise={precise} />
+            <StatTiles column tiles={tiles} />
+          </View>
+          <Text style={{ ...s.small, marginBottom: 8 }}>Solid shape: maturity by domain. Dashed line: target. Rings mark levels 1 to 5.</Text>
+        </>
+      ) : (
+        <StatTiles tiles={tiles} />
+      )}
 
       <Table
         rows={result.domains}
@@ -62,7 +67,7 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
           { header: "Level", width: "19%", render: (d) => (d.maturity === null ? "–" : maturityName(d.maturity)) },
           { header: "Target", width: "9%", render: (d) => one(d.target.maturity) },
           // From the rounded figures beside it, so the row adds up.
-          { header: "Gap", width: "8%", render: (d) => (d.maturity === null ? "–" : one(Math.max(0, round(d.target.maturity) - round(d.maturity)))) },
+          { header: "Gap", width: "8%", render: (d) => (d.maturity === null ? "–" : one(displayGap(d.target.maturity, d.maturity, digits))) },
           { header: "Capability", width: "22%", render: (d) => (d.target.capability === undefined ? "–" : d.capability === null ? "Not assessed" : `${one(d.capability)} / 3 (target ${one(d.target.capability)})`) },
           { header: "Aspects", width: "13%", render: (d) => `${d.aspects.filter((a) => a.inScope).length} of ${d.aspects.length} scored` },
         ]}
@@ -74,21 +79,10 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
         <View key={d.id} wrap={false} style={{ marginBottom: 8 }}>
           <Text style={{ ...s.h3, color: theme.heading }}>{d.name}</Text>
           {d.aspects.map((a) => {
-            const unassessed = a.inScope && a.maturity === null && a.capability === null;
             const below = a.inScope && a.maturity !== null && a.maturity < d.target.maturity;
             const capBelow = a.inScope && d.target.capability !== undefined && a.capability !== null && a.capability < d.target.capability;
-            const status = !a.inScope
-              ? "Out of scope"
-              : unassessed
-                ? "Not assessed"
-                : below
-                  ? "Below target"
-                  : capBelow
-                    ? "Capability below target"
-                    : a.maturity === null
-                      ? "Maturity not assessed"
-                      : "At or above target";
-            const statusColor = !a.inScope || unassessed || (!below && !capBelow && a.maturity === null) ? muted : below || capBelow ? warning : good;
+            const status = socAspectStatus(a, d.target);
+            const statusColor = status === "At or above target" ? good : below || capBelow ? warning : muted;
             return (
               <View key={a.id} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 3 }}>
                 <Text style={{ width: 134, fontSize: 8.5 }}>{a.name}</Text>
@@ -133,7 +127,11 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
               <Note text={p.question ? notes[p.question.id] : undefined} indent />
             </View>
           ))}
-          {result.priorities.length > SOC_PRIORITIES_SHOWN && <Text style={s.small}>+ {result.priorities.length - SOC_PRIORITIES_SHOWN} more aspects below target, shown in the aspect profile.</Text>}
+          {result.priorities.length > SOC_PRIORITIES_SHOWN && (
+            <Text style={s.small}>
+              + {result.priorities.length - SOC_PRIORITIES_SHOWN} more {plural(result.priorities.length - SOC_PRIORITIES_SHOWN, "aspect")} below target, shown in the aspect profile.
+            </Text>
+          )}
         </>
       )}
       {result.capabilityGaps.length > 0 && (
@@ -190,7 +188,9 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
             </Text>
           ))}
           {soc.workbookComments.length > 40 && (
-            <Text style={s.small}>+ {soc.workbookComments.length - 40} more comments in the imported workbook.</Text>
+            <Text style={s.small}>
+              + {soc.workbookComments.length - 40} more {plural(soc.workbookComments.length - 40, "comment")} in the imported workbook.
+            </Text>
           )}
         </>
       )}
@@ -231,35 +231,92 @@ function Note({ text, indent }: { text: string | undefined; indent?: boolean }) 
   return <Text style={{ fontSize: 8, fontStyle: "italic", lineHeight: 1.35, ...(indent ? { marginTop: 1, marginLeft: 18 } : {}) }}>Note: {text}</Text>;
 }
 
-/** Five-axis radar of domain maturity (0-5) against target. Capability is left off: it uses a different scale. */
+const RADAR_WIDTH = 224;
+const RADAR_HEIGHT = 196;
+const RADAR_CENTER = { x: RADAR_WIDTH / 2, y: RADAR_HEIGHT / 2 };
+const RADAR_RADIUS = 52;
+const RADAR_LABEL_WIDTH = 56;
+const RADAR_LABEL_HEIGHT = 22;
+
+/** Label boxes around the radar, kept clear of the outer ring and strictly inside the container bounds. */
+export function radarLabelLayout(count: number): { left: number; top: number; width: number; align: "left" | "center" | "right" }[] {
+  if (count < 3) return [];
+  const point = (i: number, v: number) => {
+    const angle = -Math.PI / 2 + (2 * Math.PI * i) / count;
+    return {
+      x: RADAR_CENTER.x + RADAR_RADIUS * (v / 5) * Math.cos(angle),
+      y: RADAR_CENTER.y + RADAR_RADIUS * (v / 5) * Math.sin(angle),
+    };
+  };
+  return Array.from({ length: count }, (_, i) => {
+    const angle = -Math.PI / 2 + (2 * Math.PI * i) / count;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const edge = point(i, 5);
+    const pad = 5;
+    let left: number;
+    let align: "left" | "center" | "right";
+    if (cos > 0.65) {
+      left = edge.x + pad;
+      align = "left";
+    } else if (cos < -0.65) {
+      left = edge.x - pad - RADAR_LABEL_WIDTH;
+      align = "right";
+    } else {
+      const out = point(i, 6.1);
+      left = out.x - RADAR_LABEL_WIDTH / 2;
+      align = "center";
+    }
+    let top: number;
+    if (sin < -0.65) {
+      top = edge.y - 23;
+    } else if (sin > 0.65) {
+      top = edge.y + pad;
+    } else {
+      top = edge.y - 10;
+    }
+    return {
+      left: Math.max(0, Math.min(RADAR_WIDTH - RADAR_LABEL_WIDTH, left)),
+      top: Math.max(0, Math.min(RADAR_HEIGHT - RADAR_LABEL_HEIGHT, top)),
+      width: RADAR_LABEL_WIDTH,
+      align,
+    };
+  });
+}
+
+/** Multi-axis radar of domain maturity (0-5) against target. Capability is left off: it uses a different scale. */
 function SocRadar({ result, color, accent, precise = false }: { result: SocResult; color: string; accent: string; precise?: boolean }) {
-  const size = 210;
-  const c = { x: size / 2, y: 104 };
-  const R = 64;
   const n = result.domains.length;
+  if (n < 3) return null;
   const point = (i: number, v: number) => {
     const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
-    return { x: c.x + R * (v / 5) * Math.cos(angle), y: c.y + R * (v / 5) * Math.sin(angle) };
+    return { x: RADAR_CENTER.x + RADAR_RADIUS * (v / 5) * Math.cos(angle), y: RADAR_CENTER.y + RADAR_RADIUS * (v / 5) * Math.sin(angle) };
   };
   const shape = (values: (number | null)[]) =>
     values
       .flatMap((v, i) => (v === null ? [] : [point(i, v)]))
       .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
       .join(" ");
-  const assessed = result.domains.filter((d) => d.maturity !== null).length;
+  const assessedPoints = result.domains.flatMap((d, i) => (d.maturity === null ? [] : [point(i, d.maturity)]));
+  const labels = radarLabelLayout(n);
   return (
-    <View style={{ width: size, height: 200, position: "relative" }}>
-      <Svg width={size} height={200}>
+    <View style={{ width: RADAR_WIDTH, height: RADAR_HEIGHT, position: "relative" }}>
+      <Svg width={RADAR_WIDTH} height={RADAR_HEIGHT}>
         {[1, 2, 3, 4, 5].map((ring) => (
           <Polygon key={ring} points={shape(result.domains.map(() => ring))} fill="none" stroke={line} strokeWidth={ring === 5 ? 0.8 : 0.5} />
         ))}
         {result.domains.map((d, i) => {
           const end = point(i, 5);
           // A domain with every aspect out of scope isn't plotted: its axis is dashed instead of reading as 0.
-          return <Line key={d.id} x1={c.x} y1={c.y} x2={end.x} y2={end.y} stroke={line} strokeWidth={0.5} {...(d.maturity === null ? { strokeDasharray: "2,2" } : {})} />;
+          return <Line key={d.id} x1={RADAR_CENTER.x} y1={RADAR_CENTER.y} x2={end.x} y2={end.y} stroke={line} strokeWidth={0.5} {...(d.maturity === null ? { strokeDasharray: "2,2" } : {})} />;
         })}
         <Polygon points={shape(result.domains.map((d) => d.target.maturity))} fill="none" stroke={accent} strokeWidth={1} strokeDasharray="3,2" />
-        {assessed > 1 && <Polygon points={shape(result.domains.map((d) => d.maturity))} fill={color} fillOpacity={0.18} stroke={color} strokeWidth={1.2} />}
+        {assessedPoints.length >= 3 && (
+          <Polygon points={assessedPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")} fill={color} fillOpacity={0.18} stroke={color} strokeWidth={1.2} />
+        )}
+        {assessedPoints.length === 2 && (
+          <Line x1={assessedPoints[0].x} y1={assessedPoints[0].y} x2={assessedPoints[1].x} y2={assessedPoints[1].y} stroke={color} strokeWidth={1.2} />
+        )}
         {result.domains.map((d, i) => {
           if (d.maturity === null) return null;
           const p = point(i, d.maturity);
@@ -267,11 +324,11 @@ function SocRadar({ result, color, accent, precise = false }: { result: SocResul
         })}
       </Svg>
       {result.domains.map((d, i) => {
-        const p = point(i, 6.3);
+        const box = labels[i];
         return (
-          <View key={d.id} style={{ position: "absolute", left: p.x - 40, top: p.y - 9, width: 80 }}>
-            <Text style={{ fontSize: 7.5, fontWeight: 600, textAlign: "center" }}>{d.name}</Text>
-            <Text style={{ fontSize: 7, color: muted, textAlign: "center" }}>{d.maturity === null ? "not assessed" : d.maturity.toFixed(precise ? 2 : 1)}</Text>
+          <View key={d.id} style={{ position: "absolute", left: box.left, top: box.top, width: box.width }}>
+            <Text style={{ fontSize: 7.5, fontWeight: 600, textAlign: box.align }}>{d.name}</Text>
+            <Text style={{ fontSize: 7, color: muted, textAlign: box.align }}>{d.maturity === null ? "not assessed" : d.maturity.toFixed(precise ? 2 : 1)}</Text>
           </View>
         );
       })}

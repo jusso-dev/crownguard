@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { crc32 as nodeCrc32 } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { buildXlsx, columnName, crc32, xmlText, zipStore } from "./xlsx";
+import { buildXlsx, clampCellText, columnName, crc32, XLSX_CELL_MAX, xmlText, zipStore } from "./xlsx";
 
 /** Reads a stored zip back through its central directory, checking each entry against its local header. */
 function unzip(zip: Uint8Array) {
@@ -67,5 +67,29 @@ describe("XLSX writer", () => {
     expect(sheet).not.toContain("<f>");
     expect(sheet).toContain('<col min="1" max="1" width="30" customWidth="1"/>');
     expect(files.get("xl/workbook.xml")).toContain('name="About  notes "');
+  });
+
+  it("caps cell text at Excel's 32,767-character limit without splitting surrogate pairs", () => {
+    const exact = "a".repeat(XLSX_CELL_MAX);
+    expect(clampCellText(exact)).toBe(exact);
+
+    const oversized = "x".repeat(45_000);
+    const clamped = clampCellText(oversized);
+    expect(clamped.length).toBeLessThanOrEqual(XLSX_CELL_MAX);
+    expect(clamped.endsWith("… (truncated)")).toBe(true);
+
+    // Leading ASCII char forces an emoji surrogate pair onto the exact slice boundary.
+    const emojiOversized = `a${"😀".repeat(20_000)}`;
+    const clampedEmoji = clampCellText(emojiOversized);
+    expect(clampedEmoji.length).toBeLessThanOrEqual(XLSX_CELL_MAX);
+    expect(clampedEmoji.endsWith("… (truncated)")).toBe(true);
+    expect(Array.from(clampedEmoji).every((ch) => !/^[\uD800-\uDFFF]$/.test(ch))).toBe(true);
+
+    const files = unzip(buildXlsx([{ name: "Notes", rows: [[oversized]] }]));
+    const sheet = files.get("xl/worksheets/sheet1.xml")!;
+    const match = /<t xml:space="preserve">([^<]*)<\/t>/.exec(sheet);
+    expect(match).not.toBeNull();
+    expect(match![1].length).toBeLessThanOrEqual(XLSX_CELL_MAX);
+    expect(match![1].endsWith("… (truncated)")).toBe(true);
   });
 });

@@ -23,7 +23,7 @@ import {
 } from "../engine/risk";
 import { buildRoadmap, phases, type RoadmapItem } from "../engine/roadmap";
 import { socMaturity, type SocResult } from "../engine/soc";
-import type { SocProvider, Answer } from "../format/vocab";
+import { ISO_DATE, type SocProvider, type Answer } from "../format/vocab";
 import { idcfRows, jewelDsl, systemCell, type IdcfCell, type IdcfRow, type JewelDsl } from "../engine/idcf";
 import { ismBaselineReport, type IsmBaselineSummary } from "../engine/ism";
 import { essentials as essentialsResult, transitionGaps, type DomainResult, type EssentialsResult, type TransitionGap } from "../engine/essentials";
@@ -47,7 +47,8 @@ export interface DocumentHeader {
   branding: Assessment["branding"];
   theme: ReportTheme;
   generatedAt: Date;
-  answersAsAt: Date;
+  /** When the assessment was last updated, or null when the saved timestamp isn't a valid date. */
+  answersAsAt: Date | null;
 }
 
 interface FrameworkRow {
@@ -195,7 +196,7 @@ export interface ReportModel {
 
 /**
  * The standalone AI use-case register report: the register itself and the sources behind it, with none of the
- * crown-jewel scoring — `buildAiRegisterReport` never calls the crown-jewel engine.
+ * crown-jewel scoring; `buildAiRegisterReport` never calls the crown-jewel engine.
  */
 export interface AiRegisterReportModel {
   header: DocumentHeader;
@@ -205,7 +206,7 @@ export interface AiRegisterReportModel {
 
 /**
  * The standalone SOC maturity report: the SOC-CMM self-assessment and its sources, with none of the crown-jewel
- * scoring — `buildSocReport` never calls the crown-jewel engine.
+ * scoring; `buildSocReport` never calls the crown-jewel engine.
  */
 export interface SocReportModel {
   header: DocumentHeader;
@@ -213,8 +214,19 @@ export interface SocReportModel {
   sources: Source[];
 }
 
+const parseValidDate = (raw: string): Date | null => {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (ISO_DATE.test(trimmed)) {
+    const d = new Date(`${trimmed}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(trimmed) ? d : null;
+  }
+  const d = new Date(trimmed);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
 const headerOf = (a: Assessment, generatedAt: Date): DocumentHeader => ({
-  org: a.org.name,
+  org: a.org.name.trim() || "Organisation",
   abn: a.org.abn && isValidAbn(a.org.abn) ? formatAbn(a.org.abn) : undefined,
   branding: a.branding,
   theme: {
@@ -224,8 +236,8 @@ const headerOf = (a: Assessment, generatedAt: Date): DocumentHeader => ({
     accent: a.branding.accent,
     tint: tint(a.branding.primary, 0.9),
   },
-  generatedAt,
-  answersAsAt: new Date(a.updatedAt),
+  generatedAt: Number.isNaN(generatedAt.getTime()) ? new Date() : generatedAt,
+  answersAsAt: parseValidDate(a.updatedAt),
 });
 
 const sourcesOf = (catalogue: Catalogue, ids: Iterable<string>): Source[] =>
@@ -249,7 +261,7 @@ function socSliceOf(catalogue: Catalogue, model: SocModel, socQuestions: SocQues
   const aspects = result.domains.flatMap((d) => d.aspects);
   const assessed = result.domains.filter((d) => d.maturity !== null);
   const capDomains = result.domains.filter((d) => d.capability !== null);
-  const capTargets = result.domains.map((d) => d.target.capability).filter((v): v is number => v !== undefined);
+  const capTargets = capDomains.map((d) => d.target.capability).filter((v): v is number => v !== undefined);
   const mean2 = (ns: number[]) => (ns.length ? Math.round((ns.reduce((a, b) => a + b, 0) / ns.length + Number.EPSILON) * 100) / 100 : null);
   const workbook = input.workbook;
   const workbookComments =
@@ -290,7 +302,7 @@ function aiRegisterOf(catalogue: Catalogue, assessment: Assessment, model: AiReg
     ...aiRegisterSummary(catalogue, assessment, risks, generatedAt),
     model,
     share: shareWithDta(assessment, generatedAt),
-    dateConfirmation: confirmed?.by ? { by: confirmed.by, on: confirmed.on || undefined } : undefined,
+    dateConfirmation: confirmed?.by ? { by: confirmed.by, on: confirmed.on.trim() || undefined } : undefined,
   };
 }
 

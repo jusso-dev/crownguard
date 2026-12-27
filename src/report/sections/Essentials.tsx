@@ -37,35 +37,44 @@ export function EssentialsSection({ essentials: e }: { essentials: NonNullable<R
           { header: "Not assessed", width: "12%", render: (d) => String(d.counts["not-assessed"]) },
         ]}
       />
-      {e.domains.map((d) => (
-        <View key={d.id}>
-          <Text style={s.h2} minPresenceAhead={80}>
-            {d.name} ({phaseText(d).toLowerCase()})
-          </Text>
-          <Table
-            rows={d.principles.flatMap((p) => p.actions.flatMap((a) => (a.rating === null ? [] : [{ p, a, rating: a.rating }])).map((x, i) => ({ ...x, first: i === 0 })))}
-            columns={[
-              {
-                header: "Principle",
-                width: "24%",
-                render: ({ p, first }) =>
-                  first ? (
-                    <View style={{ gap: 2 }}>
-                      <Text style={{ fontWeight: 600 }}>{p.id} {p.name}</Text>
-                      <RatingBadge rating={p.rating} />
-                    </View>
-                  ) : (
-                    ""
-                  ),
-              },
-              { header: "Action", width: "16%", render: ({ a }) => idText(a.id) },
-              { header: "What it asks (shortened)", width: "30%", render: ({ a }) => a.title },
-              { header: "Rating", width: "14%", render: ({ rating }) => <RatingBadge rating={rating} /> },
-              { header: "Questions", width: "16%", render: ({ a }) => a.evidence.map((x) => x.question.id).join(", ") || "None asked" },
-            ]}
-          />
-        </View>
-      ))}
+      {e.domains.map((d) => {
+        const rows = d.principles.flatMap((p) =>
+          p.actions.flatMap((a) => (a.rating === null ? [] : [{ p, a, rating: a.rating }])).map((x, i) => ({ ...x, first: i === 0 })),
+        );
+        return (
+          <View key={d.id}>
+            <Text style={s.h2} minPresenceAhead={80}>
+              {d.name} ({phaseText(d).toLowerCase()})
+            </Text>
+            {rows.length === 0 ? (
+              <Text style={s.p}>No applicable actions in this domain: all mapped controls were confirmed not applicable.</Text>
+            ) : (
+              <Table
+                rows={rows}
+                columns={[
+                  {
+                    header: "Principle",
+                    width: "24%",
+                    render: ({ p, first }) =>
+                      first ? (
+                        <View style={{ gap: 2 }}>
+                          <Text style={{ fontWeight: 600 }}>{p.id} {p.name}</Text>
+                          <RatingBadge rating={p.rating} />
+                        </View>
+                      ) : (
+                        ""
+                      ),
+                  },
+                  { header: "Action", width: "16%", render: ({ a }) => idText(a.id) },
+                  { header: "What it asks (shortened)", width: "30%", render: ({ a }) => a.title },
+                  { header: "Rating", width: "14%", render: ({ rating }) => <RatingBadge rating={rating} /> },
+                  { header: "Questions", width: "16%", render: ({ a }) => a.evidence.map((x) => x.question.id).join(", ") || "None asked" },
+                ]}
+              />
+            )}
+          </View>
+        );
+      })}
       <Text style={s.h2} minPresenceAhead={80}>Essential Eight to Essentials gap view</Text>
       <Text style={{ ...s.small, marginBottom: 6 }}>
         Gap analysis finding, not a rating. ASD&apos;s transition guide maps each Essential Eight strategy to Essentials principles; the class here comes

@@ -6,8 +6,8 @@ import { pct } from "../../engine/percent";
 import { Section } from "../layout";
 import type { AiRegisterSlice } from "../model";
 import { Badge, exampleColors, line, muted, severityColors, StatTiles, Table, themeStatusColors, useTheme, warning, caution } from "../primitives";
-import { answerText, dayText } from "../../format/vocab";
-import { firstSentence } from "../text";
+import { answerText } from "../../format/vocab";
+import { firstSentence, safeDayText } from "../text";
 import { riskScore } from "../../engine/risk";
 
 const GAPS_SHOWN = 8;
@@ -26,12 +26,12 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
       {r.dateConfirmation && (
         <Text style={s.p}>
           Worked-out dates confirmed by {r.dateConfirmation.by}
-          {r.dateConfirmation.on ? ` on ${dayText(r.dateConfirmation.on)}` : ""}.
+          {r.dateConfirmation.on ? ` on ${safeDayText(r.dateConfirmation.on)}` : ""}.
         </Text>
       )}
       {r.share.due && (
         <Text style={{ ...s.p, fontWeight: r.share.overdue ? 600 : undefined, color: r.share.overdue ? warning : undefined }}>
-          Next share with the DTA due {dayText(r.share.due)}, counted from {r.share.basis === "shared" ? "the last share" : "the register's creation"}
+          Next share with the DTA due {safeDayText(r.share.due)}, counted from {r.share.basis === "shared" ? "the last share" : "the register's creation"}
           {r.share.overdue ? " (overdue)" : r.share.soon ? " (due within 30 days)" : ""}.
         </Text>
       )}
@@ -44,7 +44,11 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
       )}
       <StatTiles
         tiles={[
-          ["Use cases", String(r.entries.length), r.undetermined ? `${r.undetermined} not yet checked for scope` : "all checked for scope"],
+          [
+            "Use cases",
+            String(r.entries.length),
+            r.entries.length === 0 ? "none recorded yet" : r.undetermined ? `${r.undetermined} not yet checked for scope` : "all checked for scope",
+          ],
           ["In scope", String(r.inScope), `${r.highRisk} rated high inherent risk`],
           ["Open readiness gaps", String(r.openGaps), r.criticalGaps ? `${r.criticalGaps} critical` : "none critical"],
           ["Register fields missing", String(r.missingFields), "across all use cases"],
@@ -69,7 +73,7 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
             { header: "Scope", width: "11%", render: (x) => scopeText(x.inScope) },
             { header: "Inherent / residual", width: "13%", render: (x) => `${x.entry.inherentRisk ? aiRiskRatings[x.entry.inherentRisk] : "–"} / ${x.entry.residualRisk ? aiRiskRatings[x.entry.residualRisk] : "–"}` },
             { header: "Readiness", width: "12%", render: (x) => (x.score === null ? "Not answered" : pct(x.score)) },
-            { header: "Gaps", width: "12%", render: (x) => `${x.gaps.length}${x.missing.length ? ` · ${x.missing.length} fields` : ""}` },
+            { header: "Gaps", width: "12%", render: (x) => `${x.gaps.length}${x.missing.length ? ` · ${x.missing.length} ${x.missing.length === 1 ? "field" : "fields"}` : ""}` },
           ]}
         />
       )}
@@ -127,7 +131,11 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
                   </Text>
                 </View>
               ))}
-              {x.gaps.length > GAPS_SHOWN && <Text style={s.small}>+ {x.gaps.length - GAPS_SHOWN} further gaps in the register export.</Text>}
+              {x.gaps.length > GAPS_SHOWN && (
+                <Text style={s.small}>
+                  + {x.gaps.length - GAPS_SHOWN} further {x.gaps.length - GAPS_SHOWN === 1 ? "gap" : "gaps"} in the register export.
+                </Text>
+              )}
             </View>
           )}
           {x.missing.length > 0 && (
@@ -150,7 +158,7 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
       <Text style={s.h2} minPresenceAhead={80}>Key dates</Text>
       {r.model.dates.map((d) => (
         <View key={d.text} wrap={false} style={{ flexDirection: "row", gap: 8, marginBottom: 3 }}>
-          <Text style={{ width: 92, fontSize: 8.5, fontWeight: 600 }}>{d.date ? `${dayText(d.date)}${d.derived ? "*" : ""}` : "Ongoing"}</Text>
+          <Text style={{ width: 92, fontSize: 8.5, fontWeight: 600 }}>{d.date ? `${safeDayText(d.date)}${d.derived ? "*" : ""}` : "Ongoing"}</Text>
           <Text style={{ flex: 1, fontSize: 8.5, lineHeight: 1.35 }}>{d.text}</Text>
         </View>
       ))}

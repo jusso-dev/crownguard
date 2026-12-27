@@ -79,15 +79,31 @@ export function zipStore(files: { name: string; data: Uint8Array }[], at = new D
   return out;
 }
 
+/** Excel's hard limit per cell (UTF-16 characters). */
+export const XLSX_CELL_MAX = 32_767;
+const XLSX_TRUNCATED_SUFFIX = "… (truncated)";
+
+// eslint-disable-next-line no-control-regex
+const XML_ILLEGAL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+
 /** Escapes text for XML and drops the control characters XML 1.0 can't carry. */
 export const xmlText = (s: string) =>
   s
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+    .replace(XML_ILLEGAL_CHARS, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+
+/** Cap a cell string at Excel's 32,767-character limit without splitting a UTF-16 surrogate pair. */
+export function clampCellText(s: string): string {
+  const clean = s.replace(XML_ILLEGAL_CHARS, "");
+  if (clean.length <= XLSX_CELL_MAX) return clean;
+  let cut = clean.slice(0, XLSX_CELL_MAX - XLSX_TRUNCATED_SUFFIX.length);
+  const last = cut.charCodeAt(cut.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1);
+  return `${cut}${XLSX_TRUNCATED_SUFFIX}`;
+}
 
 /** A1-style column letters: 0 is A, 26 is AA. */
 export function columnName(i: number): string {
@@ -117,7 +133,7 @@ function sheetXml({ rows, header, widths }: Sheet): string {
   const data = rows
     .map((row, r) => {
       const style = header && r === 0 ? 1 : 2;
-      const cells = row.map((v, c) => `<c r="${columnName(c)}${r + 1}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xmlText(v)}</t></is></c>`).join("");
+      const cells = row.map((v, c) => `<c r="${columnName(c)}${r + 1}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xmlText(clampCellText(v))}</t></is></c>`).join("");
       return `<row r="${r + 1}">${cells}</row>`;
     })
     .join("");

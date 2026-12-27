@@ -77,7 +77,7 @@ function Cover({ coverLine }: { coverLine: string }) {
             {b.preparedFor && <Text>Prepared for: {b.preparedFor}</Text>}
             {b.preparedBy && <Text>Prepared by: {b.preparedBy}</Text>}
             <Text>Generated: {stampText(h.generatedAt)}</Text>
-            <Text>Answers as at: {stampText(h.answersAsAt)}</Text>
+            {h.answersAsAt && <Text>Answers as at: {stampText(h.answersAsAt)}</Text>}
           </View>
           <Text style={{ textAlign: "center", fontSize: 9, fontWeight: 700, letterSpacing: 1.2 }}>{b.marking}</Text>
         </View>
