@@ -124,12 +124,13 @@ crownguard can suggest a level, but never fills it in for you.
 
 ### 3. Controls
 
-Only the questions relevant to your crown jewels and licences are asked, grouped by domain, with quick filters for
-all questions, unanswered items, open gaps and N/A answers missing a reason. Each one explains why it
-matters, what "yes" looks like and how to fix it, names any licence the fix needs, and lists the Microsoft, Google or AWS
-pages it comes from plus its CIS, Essential Eight, NIST CSF 2.0 and IDCF mappings. Unknown counts as a gap; N/A needs a
-reason. Answers can be pre-filled from a scan you have already run: M365-Secure for Microsoft 365, Prowler for AWS
-and Azure, or ScubaGoggles for Google Workspace.
+Only the questions relevant to your crown jewels and licences are asked, grouped by domain, with quick filters for all
+questions, unanswered items, open gaps and N/A answers missing a reason. **Find a question** searches every section at
+once by words, control ID or framework reference (such as ISM-1508) and takes you straight to it. Each one explains
+why it matters, what "yes" looks like and how to fix it, names any licence the fix needs, and lists the Microsoft,
+Google or AWS pages it comes from plus its CIS, Essential Eight, NIST CSF 2.0 and IDCF mappings. Unknown counts as a
+gap; N/A needs a reason. Answers can be pre-filled from a scan you have already run: M365-Secure for Microsoft 365,
+Prowler for AWS and Azure, or ScubaGoggles for Google Workspace.
 
 <p align="center"><img src="docs/screenshots/04-controls.png" alt="Controls step showing a Conditional Access question with its explanation, recommendation, licence note and references" width="100%"></p>
 

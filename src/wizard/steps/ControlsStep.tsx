@@ -4,8 +4,10 @@ import { useEnsurePlatforms } from "../../content/useCatalogue";
 import type { Question } from "../../content/schema";
 import { e8Title } from "../../engine/maturity";
 import { activeQuestions, effectiveAnswers, isGap, isSatisfied, needsReason } from "../../engine/risk";
-import { answerLabels, type Answer } from "../../format/vocab";
+import { answerLabels, answerText, type Answer } from "../../format/vocab";
 import type { Evidence } from "../../format/schema";
+import { focusQuestion } from "../a11y";
+import { FindQuestion } from "../FindQuestion";
 import { showFoundApps } from "../FoundApps";
 import { useStore } from "../store";
 import { stepIndex } from "../flow";
@@ -72,6 +74,20 @@ export function ControlsStep() {
       </StepHeader>
       <Progress value={questions.length ? answered / questions.length : 0} label={`${answered} of ${questions.length} answered`} />
       <ScanImport />
+      <FindQuestion
+        questions={questions}
+        sectionOf={(q) => groups.find((g) => g.questions.includes(q))?.domain.name ?? ""}
+        statusOf={(q) => (needsReason(assessment, q.id) ? "N/A, reason needed" : answerText(assessment.answers[q.id]))}
+        onPick={(q) => {
+          const target = groups.find((g) => g.questions.includes(q));
+          if (!target) return;
+          // A filter could be hiding it.
+          setEditingQuestionId(null);
+          setFilter("all");
+          setActive(target.key);
+          focusQuestion(q.id);
+        }}
+      />
 
       <nav className="mt-8 flex flex-wrap gap-x-1 border-b border-rule" aria-label="Control sections">
         {groups.map((g) => {
