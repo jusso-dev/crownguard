@@ -25,7 +25,7 @@ import {
 import { summariseSocResume } from "./wizard/resumeSummary";
 import { toEncryptedSaveFile, toSaveFile } from "./format/saveFile";
 import { getSessionPassphrase, hasLockedEnvelope, setSessionPassphrase } from "./wizard/sessionSecrets";
-import { hasProgress, storageAvailable, useReachable, useStep, useStore } from "./wizard/store";
+import { hasProgress, sameWork, storageAvailable, useReachable, useStep, useStore } from "./wizard/store";
 import { currentStep, modeOf, stepIndex, stepsFor, stepsOf, type StepId } from "./wizard/flow";
 import { Button, Card, Field, inputClass } from "./wizard/ui";
 import { forgetProgress } from "./wizard/unlock";
@@ -637,8 +637,14 @@ export function App() {
   const [screen, setScreen] = useState<"start" | "resume" | "wizard">("start");
   const [fileSave, setFileSave] = useState<{ file: string; at: string; downloaded: boolean }>();
   const [saver] = useState(() => platform.createFileSaver());
-  /** Assessment object at the last successful file save; undefined when unsaved or edited since. */
+  /** The assessment as its file last held it, from a save or from opening it; undefined when it was never in one. */
   const lastSavedAssessment = useRef<Assessment | undefined>(undefined);
+  /** Whether replacing or losing the open assessment would lose work that isn't in a file. */
+  const hasUnsavedWork = useCallback(() => {
+    const { assessment: current, readOnly } = useStore.getState();
+    const saved = lastSavedAssessment.current;
+    return !readOnly && hasProgress(current) && !(saved && sameWork(saved, current));
+  }, []);
   /** Bumps on every file open so stale async platform loads or decryptions cannot land over a newer open. */
   const openSeq = useRef(0);
   /** The encrypted file waiting for its passphrase, so a later save can go back to it. */
@@ -741,15 +747,13 @@ export function App() {
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!isEphemeralMode()) return;
-      const current = useStore.getState().assessment;
-      if (!hasProgress(current)) return;
-      if (lastSavedAssessment.current === current) return;
+      if (!hasUnsavedWork()) return;
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, []);
+  }, [hasUnsavedWork]);
 
   const go = (i: number) => {
     if (i > reachable) return;
@@ -800,13 +804,20 @@ export function App() {
       return;
     }
     if (seq !== openSeq.current) return;
+    const open = useStore.getState().assessment;
+    if (hasUnsavedWork() && !sameWork(open, parsed.assessment)) {
+      const replace = await confirmAction(
+        `Open ${parsed.assessment.org.name.trim() || file?.name || "this file"}? It will replace ${open.org.name.trim() || "the assessment you have open"} ${HERE}, which has work that may not be saved to a file. Choose Cancel, then Save file, if you want to keep it.`,
+      );
+      if (!replace || seq !== openSeq.current) return;
+    }
     // Clear read-only before load() so the newly opened assessment actually persists to autosave.
     if (useStore.getState().readOnly) useStore.getState().setReadOnly(false);
     // Only update the session passphrase once the decrypted assessment has been validated and accepted.
     if (passphrase !== undefined) setSessionPassphrase(passphrase);
     load(parsed.assessment);
     saver.reset();
-    lastSavedAssessment.current = undefined;
+    lastSavedAssessment.current = useStore.getState().assessment;
     // On desktop, Save (Ctrl/⌘ S) now goes back to the file that was opened.
     if (file) saver.adopt(file);
     setFileSave(undefined);

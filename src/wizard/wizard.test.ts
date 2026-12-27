@@ -141,6 +141,16 @@ describe("SOC maturity in the store", () => {
   });
 });
 
+describe("telling whether work would be lost", () => {
+  it("ignores where the assessment was left, but not a change to it", async () => {
+    const { sameWork } = await import("./store");
+    const a = { ...emptyAssessment(), notes: { "MS-ID-001": "Tracked in CHG-1042." } };
+    expect(sameWork(a, { ...a, progress: { step: 5 }, updatedAt: "2027-01-01T00:00:00.000Z" })).toBe(true);
+    expect(sameWork(a, { ...a, notes: {} })).toBe(false);
+    expect(sameWork(a, { ...a, org: { ...a.org, name: "Riverbend Health" } })).toBe(false);
+  });
+});
+
 describe("confirming something that can't be undone", () => {
   it("counts a yes only while the assessment it was asked about is still open", async () => {
     const { useStore } = await import("./store");
