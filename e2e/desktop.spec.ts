@@ -599,8 +599,8 @@ test("standalone SOC exports Word (.docx), CSV and XLSX through native save dial
   await page.getByLabel("Organisation name").fill("Riverbend Health");
   await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Report/ }).click();
 
-  await page.getByRole("button", { name: "Download executive DOCX report" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Executive DOCX report saved." })).toBeVisible();
+  await page.getByRole("button", { name: "Download SOC maturity report (Word)" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "SOC maturity report saved." })).toBeVisible();
   const docxSaveCall = [...d.calls].reverse().find((c) => c.cmd === "plugin:dialog|save");
   expect((docxSaveCall?.args as { options: { filters: unknown } }).options.filters).toEqual([
     { name: "Word document", extensions: ["docx"] },

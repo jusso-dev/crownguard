@@ -175,11 +175,19 @@ test("README screenshots", async ({ page }) => {
 
   // 8. Branding
   await page.getByLabel("Prepared by").fill("Alex Chen, IT Manager");
+  // Filling the last field scrolls the page by an amount that varies between runs, so start from the top.
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    window.scrollTo(0, 0);
+  });
   await shot(page, "12-branding");
   await next(page);
 
   // 9. Report: download the PDF and render its key pages.
+  // The downloads are below the summary and options, and are what the picture is for.
+  await page.getByRole("button", { name: "Download accessible report (web page)" }).evaluate((b) => b.scrollIntoView({ block: "center" }));
   await shot(page, "13-report");
+  await page.evaluate(() => window.scrollTo(0, 0));
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Generate PDF report" }).click();
   const pdfPath = join(OUT, "report.pdf");
