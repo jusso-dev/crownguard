@@ -1,0 +1,67 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { loadCatalogueFromDisk } from "../content/disk";
+import { exampleEntries } from "../engine/aiExamples";
+import type { Assessment } from "../format/schema";
+import { fixtureAssessment } from "./fixture";
+import { buildReportHtml } from "./html";
+import { buildReport } from "./model";
+import { focusText, strengthsText, tocFor } from "./narrative";
+
+const { catalogue } = loadCatalogueFromDisk();
+const at = new Date("2026-12-28T01:02:03Z");
+const everything = (platforms = ["microsoft"]): Assessment => {
+  const a = fixtureAssessment(catalogue, platforms);
+  return {
+    ...a,
+    essentials: { chapter: "enterprise-it" },
+    soc: { answers: { [catalogue.soc!.questions[0].id]: 2 }, outOfScope: [] },
+    aiRegister: { entries: exampleEntries(a) },
+  } as Assessment;
+};
+const escaped = (t: string) => t.replace(/&/g, "&amp;").replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+
+describe("the accessible web page report", () => {
+  it.each([["microsoft"], ["google"], ["aws"]])("has every section of the %s PDF, in order, each with a heading and a link to it", (platform) => {
+    const a = everything([platform]);
+    const page = buildReportHtml(catalogue, a, at);
+    const model = buildReport(catalogue, a, at);
+    const headings = [...page.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g)].map((m) => [m[1], m[2]]);
+    expect(headings).toEqual([["contents", "Contents"], ...tocFor(model).map((t) => [t.id, escaped(t.title)])]);
+    for (const { id } of tocFor(model)) expect(page).toContain(`href="#${id}"`);
+    for (const text of [strengthsText(model), focusText(model)]) expect(page).toContain(escaped(text));
+    for (const { jewel } of model.risks) expect(page).toContain(`<h3>${escaped(jewel.name)}</h3>`);
+    for (const { items } of model.findings) for (const f of items) expect(page).toContain(`<h4>${escaped(f.question.question)}</h4>`);
+    expect(page).not.toMatch(/undefined|\[object|NaN|Invalid Date/);
+    expect(page).not.toContain("This PDF is not tagged");
+  });
+
+  it("shows anything typed as text, never as markup", () => {
+    const attack = `"><img src=x onerror=alert(1)><script>alert(1)</script>'&`;
+    const a = everything();
+    a.org.name = attack;
+    a.branding = { ...a.branding, preparedBy: attack, preparedFor: attack };
+    a.jewels[0] = { ...a.jewels[0], name: attack, description: attack, businessProcesses: attack };
+    a.aiRegister!.entries[0] = { ...a.aiRegister!.entries[0], name: attack, ownerName: attack };
+    const gap = Object.keys(a.answers).find((id) => a.answers[id] === "no")!;
+    const na = Object.keys(a.answers).find((id) => a.answers[id] === "na" && a.notes[id])!;
+    a.notes = { ...a.notes, [gap]: attack, [na]: attack };
+    a.actions = { [gap]: { owner: attack } };
+    const page = buildReportHtml(catalogue, a, at);
+    expect(page).not.toMatch(/<script|<img|onerror=alert\(1\)>/);
+    expect(page.split("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;").length).toBeGreaterThan(9);
+  });
+
+  it("loads nothing and runs nothing", () => {
+    const page = buildReportHtml(catalogue, everything(), at);
+    expect(page).toContain(`content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"`);
+    expect(page).not.toMatch(/<(script|link|iframe|object|form)\b|\ssrc="http|url\(|@import/);
+  });
+
+  it("still reads as a report with no crown jewels or answers", () => {
+    const a = { ...fixtureAssessment(catalogue, ["aws"]), jewels: [], answers: {}, notes: {} };
+    const page = buildReportHtml(catalogue, a, at);
+    expect(page).toContain("No crown jewels are recorded on the selected platforms.");
+    expect(page).not.toMatch(/undefined|\[object|NaN/);
+  });
+});

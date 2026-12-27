@@ -12,7 +12,7 @@ import { AiRegisterSection } from "./sections/AiRegister";
 import { EssentialsSection } from "./sections/Essentials";
 import { IdcfSection } from "./sections/Idcf";
 import { SocSection } from "./sections/Soc";
-import { aiSummaryText, checkExamples, checkSetting, evidenceHeader, focusText, planSentence, plural, protects, scopeItems, socSummaryText, strengthsText, tocFor } from "./narrative";
+import { aiSummaryText, checkExamples, checkSetting, evidenceHeader, focusText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
 import { exceedsLength, firstSentence, truncateText } from "./text";
 
 /**
@@ -580,27 +580,9 @@ function References({ model }: { model: ReportModel }) {
   const { s } = useTheme();
   return (
     <Section id="references" title="References" lead={`Guidance consulted for the questions in this report. Retrieved dates show when each source was last checked${model.sourcesLastChecked ? `; the watch last ran on ${model.sourcesLastChecked}` : ""}.`}>
-      {model.idcf && (
-        <Text style={{ ...s.small, marginBottom: 8 }}>
-          Contains material adapted from the Industry Data Classification Framework, © Commonwealth of Australia 2026 and © Commonwealth Scientific and
-          Industrial Research Organisation (CSIRO) 2026, licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0), and from “IDCF: A guide to system
-          security”, Australian Government Department of Home Affairs, CC BY 3.0 AU. Summaries are crownguard&apos;s own and do not imply endorsement.
-        </Text>
-      )}
-      {model.ism.length > 0 && (
-        <Text style={{ ...s.small, marginBottom: 8 }}>
-          ISM control titles are shortened statements from the Information Security Manual, © Commonwealth of Australia 2024, generated from ASD&apos;s ISM
-          OSCAL catalogue and used under CC BY 4.0 (creativecommons.org/licenses/by/4.0), Coat of Arms and ASD logo excepted. The shortening is
-          crownguard&apos;s own and does not imply endorsement.
-        </Text>
-      )}
-      {model.essentials && (
-        <Text style={{ ...s.small, marginBottom: 8 }}>
-          ASD Essentials action titles are shortened statements from ASD&apos;s {model.essentials.framework.name}, © Commonwealth of Australia 2026, used under CC
-          BY 4.0 (creativecommons.org/licenses/by/4.0), Coat of Arms and ASD logo excepted. The shortening and the indicative ratings are crownguard&apos;s
-          own and do not imply endorsement.
-        </Text>
-      )}
+      {sourceNotices(model).map((t) => (
+        <Text key={t} style={{ ...s.small, marginBottom: 8 }}>{t}</Text>
+      ))}
       <SourceList sources={model.sources} />
     </Section>
   );

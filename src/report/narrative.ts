@@ -1,3 +1,4 @@
+import { notVerifiedText, type IdcfCell } from "../engine/idcf";
 import { isOverdue } from "../engine/roadmap";
 import { pct } from "../engine/percent";
 import { riskScore } from "../engine/risk";
@@ -129,5 +130,29 @@ export function scopeItems(model: ReportModel): string[] {
       return `${imp.applied} answer${plural(imp.applied, "", "s")} pre-filled from an automated ${imp.source}${imp.toolVersion ? ` ${imp.toolVersion}` : ""} scan of ${imp.tenant}${scanned ? ` run ${scanned}` : ""}, then reviewed by the assessor`;
     }),
     ...(ismBaseline ? [`ISM baseline shown: ${ismBaseline.label} (${ismBaseline.findings.length} of ${ismBaseline.totalFindings} ${plural(ismBaseline.totalFindings, "finding")} ${ismBaseline.findings.length === 1 ? "touches" : "touch"} controls it includes)`] : []),
+  ];
+}
+
+export const idcfCellText = (c: IdcfCell) =>
+  c.status === "gaps"
+    ? `Gaps: ${c.gaps.map((q) => q.id).join(", ")}${c.notVerified.length ? `. Not verified: ${notVerifiedText(c.notVerified)}` : ""}`
+    : c.status === "not-verified"
+      ? `Not verified: ${notVerifiedText(c.notVerified)}`
+      : c.status === "clear"
+        ? "No gaps found in the questions asked"
+        : "Not assessed";
+
+export const idcfText = {
+  intro: "The Industry Data Classification Framework (IDCF), published by the Department of Home Affairs in 2026, gives each item of data one of six Data Security Levels, from DSL-0 to DSL-5+. Each level states the protection the data needs against physical, cyber and authorised-person events. The IDCF does not prescribe controls. It treats cyber controls equivalent to Essential Eight Maturity Level 1, 2 or 3 as meeting the cyber part of DSL-2, DSL-3 or DSL-4, and names Microsoft's Essential Eight guidance for Microsoft 365 and the CIS Google Workspace Benchmark for Google Workspace. The tables show, for each platform and level, whether the questions asked found gaps. Premises security, personnel vetting, training and, for DSL-4, data residency and jurisdiction are largely outside a cloud configuration review, so no level is shown as met.",
+  limits: "Microsoft 365 at Essential Eight Maturity Level 3 \"may be\" DSL-4 appropriate, by agreement with the data recipient. Devices that cache or sync the data are part of the system. The IDCF has no certification or assurance process: a data owner should seek assurance, for example a Statement of System Security, before relying on a system for a given level.",
+  unclassified: "Crown jewels without a level are not classified under the IDCF; under the IDCF, unlabelled data is unclassified, not DSL-0.",
+};
+
+/** Copyright and licence notices the report has to carry for the material it uses. */
+export function sourceNotices(model: ReportModel): string[] {
+  return [
+    ...(model.idcf ? ["Contains material adapted from the Industry Data Classification Framework, © Commonwealth of Australia 2026 and © Commonwealth Scientific and Industrial Research Organisation (CSIRO) 2026, licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0), and from “IDCF: A guide to system security”, Australian Government Department of Home Affairs, CC BY 3.0 AU. Summaries are crownguard's own and do not imply endorsement."] : []),
+    ...(model.ism.length ? ["ISM control titles are shortened statements from the Information Security Manual, © Commonwealth of Australia 2024, generated from ASD's ISM OSCAL catalogue and used under CC BY 4.0 (creativecommons.org/licenses/by/4.0), Coat of Arms and ASD logo excepted. The shortening is crownguard's own and does not imply endorsement."] : []),
+    ...(model.essentials ? [`ASD Essentials action titles are shortened statements from ASD's ${model.essentials.framework.name}, © Commonwealth of Australia 2026, used under CC BY 4.0 (creativecommons.org/licenses/by/4.0), Coat of Arms and ASD logo excepted. The shortening and the indicative ratings are crownguard's own and do not imply endorsement.`] : []),
   ];
 }

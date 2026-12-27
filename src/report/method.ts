@@ -20,7 +20,7 @@ const essentialsWeights = andList(
  * The method and limitations, one paragraph each. The scoring numbers are read from the engine, so the published
  * method can't drift from the code that applies it.
  */
-export function methodParagraphs(model: ReportModel): string[] {
+export function methodParagraphs(model: ReportModel, format: "pdf" | "html" = "pdf"): string[] {
   return [
     "This is a self-assessment. Answers were provided by the organisation and have not been independently verified. Treat it as a structured starting point for a security conversation, not as an audit or certification.",
     "Questions are drawn from current Microsoft, Google and AWS security guidance and mapped to CIS Benchmarks, the ASD Essential Eight Maturity Model, NIST CSF 2.0 and the Department of Home Affairs Industry Data Classification Framework. Each question cites its sources in the references section.",
@@ -67,7 +67,9 @@ export function methodParagraphs(model: ReportModel): string[] {
           "Readiness is an indicative self-check, not a policy compliance finding or a DTA assessment. Risk ratings come from the agency's own AI impact assessment; crownguard records them and doesn't work them out. The register doesn't change the crown-jewel risk ratings: any exposure it suggests must be ticked on the crown jewel itself.",
         ]
       : []),
-    "This PDF is not tagged for accessibility; until react-pdf can emit a structure tree, use the crownguard app and the CSV/XLSX risk register as the accessible alternatives.",
+    ...(format === "pdf"
+      ? ["This PDF is not tagged for screen readers. For assistive technology, use the accessible web page version of this report, from the same step of crownguard, or the CSV and XLSX risk register."]
+      : []),
     `crownguard is independent open-source software and is not affiliated with or endorsed by Microsoft, Google, Amazon Web Services, CIS, ASD, NIST, the Department of Home Affairs, CSIRO${model.aiRegister ? ", the Digital Transformation Agency" : ""}${model.soc ? " or SOC-CMM" : ""}. Product names are trademarks of their owners.`,
     ...(model.sourcesLastChecked ? [`Sources last checked: ${model.sourcesLastChecked}.`] : []),
   ];
