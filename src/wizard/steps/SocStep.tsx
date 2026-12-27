@@ -58,9 +58,9 @@ function SocWorkbookImportCard({ compact = false }: { compact?: boolean }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-ink">Already completed the official SOC-CMM Excel workbook?</p>
           <p className="mt-0.5 text-xs text-muted">
-            Import your <span className="font-mono">.xlsx</span> file (SOC-CMM v2.3 or v2.4, Basic or Advanced) to keep
-            its exact maturity, capability, target, NIST CSF and comment values for an executive PDF and Word (.docx)
-            report. Everything stays in your browser.
+            Import your <span className="font-mono">.xlsx</span> file (SOC-CMM v2.3 or v2.4, Basic or Advanced, up to 25 MB)
+            to keep its exact maturity, capability, target, NIST CSF and comment values for an executive PDF, Word (.docx),
+            CSV or XLSX report. Everything stays in your browser.
           </p>
         </div>
         <Button variant="secondary" loading={busy} onClick={() => input.current?.click()}>
@@ -233,6 +233,53 @@ export function SocStep() {
               </tbody>
             </table>
           </div>
+
+          <details className="mt-5 border-t border-rule pt-4 text-sm" data-testid="soc-workbook-details">
+            <summary className="cursor-pointer font-medium text-ink-2 transition-colors [@media(hover:hover)]:hover:text-ink">
+              Inspect imported aspect scores{commentTotal > 0 ? ` and ${commentTotal} assessor comment${commentTotal === 1 ? "" : "s"}` : ""}
+            </summary>
+            <div className="mt-4 space-y-5">
+              {wb.domains.map((d) => (
+                <div key={d.id}>
+                  <h3 className="text-sm font-semibold text-ink">{d.name}</h3>
+                  <div className="mt-2 overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead className="mono-label text-left text-muted [&_th]:whitespace-nowrap [&_th]:pb-2 [&_th]:pr-3 [&_th]:font-medium">
+                        <tr>
+                          <th>Aspect</th>
+                          <th>Scope</th>
+                          <th>Maturity</th>
+                          <th>Capability</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-rule tabular-nums [&_td]:py-1.5 [&_td]:pr-3">
+                        {d.aspects.map((a) => (
+                          <tr key={a.id}>
+                            <td className="font-medium text-ink">{a.name}</td>
+                            <td className="text-muted">{a.inScope ? "In scope" : "Out of scope"}</td>
+                            <td>{!a.inScope ? "–" : a.maturity === null ? "Not assessed" : `${fmt(a.maturity, true)} / 5`}</td>
+                            <td>{!a.inScope || a.capability === null ? "–" : `${fmt(a.capability, true)} / 3`}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {d.aspects.some((a) => (a.comments?.length ?? 0) > 0) && (
+                    <ul className="mt-2.5 space-y-1.5 text-xs text-ink-2">
+                      {d.aspects.flatMap((a) =>
+                        (a.comments ?? []).map((c, idx) => (
+                          <li key={`${a.id}-${c.ref}-${idx}`} className="rounded-[var(--radius-control)] border border-rule bg-paper px-3 py-2">
+                            <span className="font-medium text-ink">{a.name}</span>
+                            {c.ref ? <span className="ml-1.5 font-mono text-[0.6875rem] text-muted">({c.ref})</span> : null}: {c.text}
+                          </li>
+                        )),
+                      )}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+          </details>
         </Card>
         <div className="mt-4">
           <Provider value={soc.provider} />

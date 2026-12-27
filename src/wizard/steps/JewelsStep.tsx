@@ -140,7 +140,7 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
                   onClick={() => {
                     removeJewel(j.id);
                     if (editing?.id === j.id) setEditing(null);
-                    if (jewels.length === 1) requestAnimationFrame(() => addRef.current?.focus());
+                    requestAnimationFrame(() => addRef.current?.focus());
                   }}
                 >
                   Remove
@@ -165,6 +165,12 @@ function JewelForm({ asset, initial, onDone }: { asset: AssetType; initial: Crow
   return (
     <form
       className="mt-4 space-y-6 rounded-[var(--radius-control)] border border-rule-2 bg-paper p-4 sm:p-5"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented) {
+          e.preventDefault();
+          onDone();
+        }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         upsertJewel({ ...j, name: j.name.trim() || asset.name });

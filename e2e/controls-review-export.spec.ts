@@ -28,6 +28,9 @@ test("Controls filters keep the actively edited N/A card mounted mid-keystroke a
   await startMicrosoft(page);
   const addFirst = page.getByRole("button", { name: /^Add crown jewel:/ }).first();
   await addFirst.click();
+  await page.keyboard.press("Escape");
+  await expect(addFirst).toBeFocused();
+  await addFirst.click();
   await page.getByRole("button", { name: "Save crown jewel" }).click();
   await expect(addFirst).toBeFocused();
   await next(page);

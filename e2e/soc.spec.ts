@@ -135,6 +135,12 @@ test("importing an official SOC-CMM workbook keeps custom sector, exact scores a
   await expect(summary).toContainText("NIST CSF 2.0 alignment included");
   await expect(summary).toContainText("1 assessor comment");
 
+  const details = summary.getByTestId("soc-workbook-details");
+  await details.locator("summary").click();
+  await expect(details).toContainText("Business Drivers");
+  await expect(details).toContainText("Out of scope");
+  await expect(details).toContainText("Executive charter reviewed annually.");
+
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
 
