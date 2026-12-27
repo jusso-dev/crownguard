@@ -105,7 +105,7 @@ export function ScanImport() {
   return (
     <section className="mt-6 rounded-[var(--radius-card)] border border-rule bg-surface" aria-label="Import automated scan results">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-5">
-        <div className="min-w-0 flex-1">
+        <div className="w-full min-w-0 sm:w-auto sm:flex-1">
           <p className="text-sm font-medium text-ink">Already run a scan? Pre-fill answers from it.</p>
           <p className="mt-0.5 text-xs text-muted">
             Optional. Each file is read in your browser only. Up to 8 MB (8,000,000 bytes) and 50,000 input records,

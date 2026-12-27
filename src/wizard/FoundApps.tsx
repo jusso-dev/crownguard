@@ -121,7 +121,7 @@ export function FoundApps({ state, setState }: { state: FoundAppsState; setState
   return (
     <section ref={panel} className="mt-6 rounded-[var(--radius-card)] border border-rule bg-surface" aria-label="Found apps" data-testid="found-apps" id="found-apps">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-5">
-        <div className="min-w-0 flex-1">
+        <div className="w-full min-w-0 sm:w-auto sm:flex-1">
           <p className="text-sm font-medium text-ink">Found apps: find the AI people have already connected.</p>
           <p className="mt-0.5 text-xs text-muted">
             Optional. Export the list of apps people have granted access to (Microsoft Entra ID or Google Workspace) and crownguard sorts
