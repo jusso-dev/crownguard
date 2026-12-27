@@ -99,6 +99,8 @@ export function SocStep() {
   const active = useStore((s) => s.assessment.progress?.socSection);
   const setActive = useStore((s) => s.setSocSection);
   const heading = useRef<HTMLHeadingElement>(null);
+  const [filter, setFilter] = useState<"all" | "unanswered">("all");
+  const [editingId, setEditingId] = useState<string | null>(null);
   const module = catalogue.soc;
   const standalone = modeOf(assessment) === "soc";
 
@@ -265,7 +267,10 @@ export function SocStep() {
               key={d.id}
               type="button"
               aria-current={selected ? "true" : undefined}
-              onClick={() => setActive(d.id)}
+              onClick={() => {
+                setEditingId(null);
+                setActive(d.id);
+              }}
               className={`-mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm transition-colors duration-150 ${
                 selected ? "border-accent font-medium text-ink" : "border-transparent text-muted [@media(hover:hover)]:hover:border-rule-2 [@media(hover:hover)]:hover:text-ink"
               }`}
@@ -295,42 +300,127 @@ export function SocStep() {
             Leave an aspect out of scoring only when your organisation genuinely doesn&apos;t need it. If you need it but don&apos;t have it, rate it 0.
           </p>
         )}
-        {domainResult.aspects.map((aspect) => (
-          <div key={aspect.id} className="mt-8" data-aspect={aspect.id}>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-sans text-base font-semibold tracking-normal">{aspect.name}</h3>
-              {domain.scopable && (
-                <label className="inline-flex items-center gap-2 text-sm text-ink-2">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-[var(--color-accent)]"
-                    aria-label={`${aspect.name}: not needed here (leave out of scoring)`}
-                    checked={!aspect.inScope}
-                    onChange={(e) => useStore.getState().setSocScope(aspect.id, !e.target.checked)}
-                  />
-                  Not needed here (leave out of scoring)
-                </label>
-              )}
-            </div>
-            {aspect.inScope ? (
-              <div className="mt-3 space-y-3">
-                {questions
-                  .filter((q) => q.aspect === aspect.id)
-                  .map((q) => (
-                    <SocQuestionCard key={q.id} q={q} />
-                  ))}
+        {(() => {
+          const isAnswered = (q: SocQuestion) => soc.answers[q.id] === "unknown" || isRating(q, soc.answers[q.id]);
+          const domainQs = domainResult.aspects.flatMap((a) => (a.inScope ? questions.filter((q) => q.aspect === a.id) : []));
+          const domainUnanswered = domainQs.filter((q) => !isAnswered(q)).length;
+          const visibleCount =
+            filter === "all"
+              ? domainQs.length
+              : domainQs.filter((q) => !isAnswered(q) || q.id === editingId).length;
+          const otherUnanswered =
+            filter === "unanswered" && visibleCount === 0
+              ? result.domains.find(
+                  (d) =>
+                    d.id !== domain.id &&
+                    d.aspects.some((a) => a.inScope && questions.some((q) => q.aspect === a.id && !isAnswered(q))),
+                )
+              : undefined;
+          return (
+            <>
+              <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter SOC questions in this domain" data-testid="soc-filter">
+                {(
+                  [
+                    { id: "all", label: "All", count: domainQs.length },
+                    { id: "unanswered", label: "Unanswered", count: domainUnanswered },
+                  ] as const
+                ).map((opt) => {
+                  const on = filter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => {
+                        setEditingId(null);
+                        setFilter(opt.id);
+                      }}
+                      className={`min-h-8 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs transition-colors duration-150 ${
+                        on
+                          ? "border-ink bg-ink font-medium text-paper"
+                          : "border-field bg-surface text-ink-2 [@media(hover:hover)]:hover:border-ink/45 [@media(hover:hover)]:hover:text-ink"
+                      }`}
+                    >
+                      {opt.label}{" "}
+                      <span className={`ml-1 font-mono tabular-nums ${on ? "text-paper/80" : "text-muted"}`}>({opt.count})</span>
+                    </button>
+                  );
+                })}
               </div>
-            ) : (
-              <p className="mt-2 text-sm text-muted">Left out of scoring and out of the {domain.name.toLowerCase()} score.</p>
-            )}
-          </div>
-        ))}
+              {filter === "unanswered" && visibleCount === 0 ? (
+                <div className="mt-6 rounded-[var(--radius-card)] border border-rule bg-surface p-5 text-sm text-ink-2" role="status">
+                  <p>Every in-scope question in {domain.name} has been answered.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {otherUnanswered && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setEditingId(null);
+                          setActive(otherUnanswered.id);
+                          window.scrollTo({ top: 0 });
+                          focusHeading(heading);
+                        }}
+                      >
+                        Go to {otherUnanswered.name} →
+                      </Button>
+                    )}
+                    <Button variant="ghost" onClick={() => setFilter("all")}>
+                      Show all questions
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                domainResult.aspects.map((aspect) => {
+                  const aspectQs = questions
+                    .filter((q) => q.aspect === aspect.id)
+                    .filter((q) => filter === "all" || !isAnswered(q) || q.id === editingId);
+                  if (filter === "unanswered" && (!aspect.inScope || aspectQs.length === 0)) return null;
+                  return (
+                    <div key={aspect.id} className="mt-8" data-aspect={aspect.id}>
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h3 className="font-sans text-base font-semibold tracking-normal">{aspect.name}</h3>
+                        {domain.scopable && (
+                          <label className="inline-flex items-center gap-2 text-sm text-ink-2">
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-[var(--color-accent)]"
+                              aria-label={`${aspect.name}: not needed here (leave out of scoring)`}
+                              checked={!aspect.inScope}
+                              onChange={(e) => useStore.getState().setSocScope(aspect.id, !e.target.checked)}
+                            />
+                            Not needed here (leave out of scoring)
+                          </label>
+                        )}
+                      </div>
+                      {aspect.inScope ? (
+                        <div className="mt-3 space-y-3">
+                          {aspectQs.map((q) => (
+                            <SocQuestionCard
+                              key={q.id}
+                              q={q}
+                              onEditStart={() => setEditingId(q.id)}
+                              onEditEnd={() => setEditingId((cur) => (cur === q.id ? null : cur))}
+                            />
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-sm text-muted">Left out of scoring and out of the {domain.name.toLowerCase()} score.</p>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </>
+          );
+        })()}
         <div className="mt-8 flex flex-wrap items-center gap-3">
           {index < model.domains.length - 1 && (
             <Button
               variant="secondary"
               onClick={() => {
+                setEditingId(null);
                 setActive(model.domains[index + 1].id);
+                window.scrollTo({ top: 0 });
                 // Start the next domain at its heading, for keyboard and screen-reader users too.
                 focusHeading(heading);
               }}
@@ -449,7 +539,15 @@ function Targets() {
   );
 }
 
-function SocQuestionCard({ q }: { q: SocQuestion }) {
+function SocQuestionCard({
+  q,
+  onEditStart,
+  onEditEnd,
+}: {
+  q: SocQuestion;
+  onEditStart: () => void;
+  onEditEnd: () => void;
+}) {
   const soc = useStore((s) => s.assessment.soc);
   const setSocAnswer = useStore((s) => s.setSocAnswer);
   const setSocNote = useStore((s) => s.setSocNote);
@@ -476,7 +574,14 @@ function SocQuestionCard({ q }: { q: SocQuestion }) {
   );
 
   return (
-    <article className="rounded-[var(--radius-card)] border border-rule bg-surface p-5 sm:p-6" data-soc-question={q.id}>
+    <article
+      className="rounded-[var(--radius-card)] border border-rule bg-surface p-5 sm:p-6"
+      data-soc-question={q.id}
+      onFocus={onEditStart}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onEditEnd();
+      }}
+    >
       <div className="flex items-center gap-2.5">
         <span className="mono-label rounded-[4px] bg-sunken px-1.5 py-0.5 text-muted">{q.kind === "maturity" ? "Maturity" : "Capability"} 0–{socScaleTop[q.kind]}</span>
         <span className="font-mono text-[0.6875rem] text-muted">{q.id}</span>

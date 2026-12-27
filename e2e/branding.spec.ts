@@ -76,3 +76,19 @@ test("cover preview title reflects standalone AI register and standalone SOC mod
   await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Branding/ }).click();
   await expect(page.locator("figure")).toContainText("SOC maturity assessment");
 });
+
+test("Reset default colours restores the original palette", async ({ page }) => {
+  await page.goto("./#/soc");
+  await page.getByLabel("Organisation name").fill("Riverbend Health");
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Branding/ }).click();
+  await expect(page.getByRole("heading", { name: "Brand the report" })).toBeFocused();
+  const primary = page.getByLabel("Primary colour", { exact: true });
+  const initial = await primary.inputValue();
+  await expect(page.getByRole("button", { name: "Reset default colours" })).toHaveCount(0);
+  await primary.fill("#4A1942");
+  await primary.blur();
+  await expect(page.getByRole("button", { name: "Reset default colours" })).toBeVisible();
+  await page.getByRole("button", { name: "Reset default colours" }).click();
+  await expect(primary).toHaveValue(initial);
+  await expect(page.getByRole("button", { name: "Reset default colours" })).toHaveCount(0);
+});

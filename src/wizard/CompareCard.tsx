@@ -8,6 +8,7 @@ import { parseAssessment } from "../format/parse";
 import type { Assessment } from "../format/schema";
 import { answerText, stampText } from "../format/vocab";
 import { assertAssessmentBytes, stripBom } from "../imports/limits";
+import { modeOf } from "./flow";
 import { BandBadge, Button, Card } from "./ui";
 
 const signedPct = (delta: number | null) => {
@@ -69,6 +70,7 @@ export function CompareCard({
     }
   }
 
+  const mode = modeOf(current);
   const diff: AssessmentDiff | undefined = baseline ? diffAssessments(catalogue, baseline.assessment, current) : undefined;
   const changedJewels = diff ? diff.jewels.filter((j) => j.status !== "unchanged") : [];
   const changedE8 = diff ? diff.e8.filter((r) => r.before !== r.after) : [];
@@ -79,9 +81,13 @@ export function CompareCard({
       <div className="mt-3 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-[68ch] text-xs leading-relaxed text-muted">
-            Choose a previous <span className="font-mono">.crownguard.json</span> file to track posture movement, closed
-            gaps, regressions and crown-jewel risk changes. Read locally in your browser only; your current assessment
-            is not modified.
+            Choose a previous <span className="font-mono">.crownguard.json</span> file to track{" "}
+            {mode === "soc"
+              ? "overall and per-domain SOC maturity movement"
+              : mode === "ai-register"
+                ? "AI use-case additions, removals and readiness gap changes"
+                : "posture movement, closed gaps, regressions and crown-jewel risk changes"}
+            . Read locally in your browser only; your current assessment is not modified.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" loading={busy} onClick={() => input.current?.click()}>
@@ -121,6 +127,82 @@ export function CompareCard({
               this assessment.
             </p>
 
+            {mode === "soc" ? (
+              diff.soc ? (
+                <div className="space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <DeltaTile
+                      label="Overall SOC maturity"
+                      value={`${diff.soc.overallBefore === null ? "Not assessed" : diff.soc.overallBefore.toFixed(2)} → ${diff.soc.overallAfter === null ? "Not assessed" : diff.soc.overallAfter.toFixed(2)}`}
+                      delta={diff.soc.delta === null ? "n/a" : signedNum(diff.soc.delta, 2)}
+                      tone={diff.soc.delta === null || diff.soc.delta === 0 ? "neutral" : diff.soc.delta > 0 ? "good" : "bad"}
+                    />
+                    <DeltaTile
+                      label="Domains compared"
+                      value={String(diff.soc.domains.length)}
+                      delta={`${diff.soc.domains.filter((d) => (d.delta ?? 0) > 0).length} improved`}
+                      tone={diff.soc.domains.some((d) => (d.delta ?? 0) > 0) ? "good" : "neutral"}
+                    />
+                  </div>
+                  <Card className="overflow-x-auto bg-paper p-4">
+                    <h3 className="mb-2 text-sm font-semibold text-ink">Domain maturity movement</h3>
+                    <table className="w-full text-xs">
+                      <thead className="mono-label text-left text-muted [&_th]:pb-2 [&_th]:pr-3 [&_th]:font-medium">
+                        <tr><th>Domain</th><th>Baseline</th><th>Current</th><th>Change</th></tr>
+                      </thead>
+                      <tbody className="divide-y divide-rule tabular-nums [&_td]:py-2 [&_td]:pr-3">
+                        {diff.soc.domains.map((d) => (
+                          <tr key={d.id}>
+                            <td className="font-medium text-ink">{d.name}</td>
+                            <td>{d.before === null ? "Not assessed" : d.before.toFixed(2)}</td>
+                            <td>{d.after === null ? "Not assessed" : d.after.toFixed(2)}</td>
+                            <td className={d.delta === null || d.delta === 0 ? "text-muted" : d.delta > 0 ? "font-medium text-ok" : "font-medium text-danger"}>
+                              {d.delta === null ? "n/a" : signedNum(d.delta, 2)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </Card>
+                </div>
+              ) : (
+                <p className="text-xs text-muted">Neither assessment contains SOC maturity scores to compare.</p>
+              )
+            ) : mode === "ai-register" ? (
+              diff.aiRegister ? (
+                <div className="space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <DeltaTile
+                      label="Use cases"
+                      value={`${diff.aiRegister.entriesBefore} → ${diff.aiRegister.entriesAfter}`}
+                      delta={signedNum(diff.aiRegister.entriesAfter - diff.aiRegister.entriesBefore)}
+                      tone="neutral"
+                    />
+                    <DeltaTile
+                      label="Open readiness gaps"
+                      value={`${diff.aiRegister.openGapsBefore} → ${diff.aiRegister.openGapsAfter}`}
+                      delta={signedNum(diff.aiRegister.openGapsDelta)}
+                      tone={diff.aiRegister.openGapsDelta === 0 ? "neutral" : diff.aiRegister.openGapsDelta < 0 ? "good" : "bad"}
+                    />
+                    <DeltaTile
+                      label="Register changes"
+                      value={`+${diff.aiRegister.added.length} / -${diff.aiRegister.removed.length}`}
+                      delta="Added / removed"
+                      tone="neutral"
+                    />
+                  </div>
+                  {(diff.aiRegister.added.length > 0 || diff.aiRegister.removed.length > 0) && (
+                    <div className="rounded-[var(--radius-control)] border border-rule bg-paper p-3.5 text-xs text-ink-2 space-y-1">
+                      {diff.aiRegister.added.length > 0 && <p><span className="font-medium text-ink">Added: </span>{diff.aiRegister.added.join(", ")}</p>}
+                      {diff.aiRegister.removed.length > 0 && <p><span className="font-medium text-ink">Removed: </span>{diff.aiRegister.removed.join(", ")}</p>}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-muted">Neither assessment contains AI register entries to compare.</p>
+              )
+            ) : (
+            <>
             <div className="grid gap-3 sm:grid-cols-4">
               <DeltaTile
                 label="Control posture"
@@ -254,6 +336,8 @@ export function CompareCard({
                   ))}
                 </ul>
               </details>
+            )}
+            </>
             )}
           </div>
         )}

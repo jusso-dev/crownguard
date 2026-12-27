@@ -1,11 +1,12 @@
 import { formatAbn, isValidAbn } from "../../engine/abn";
+import { emptyAssessment } from "../../format/empty";
 import type { Mode } from "../../format/vocab";
 import { readableOn, textOn, tooLightForText } from "../../theme/color";
 import { ColorField } from "../ColorField";
 import { modeOf } from "../flow";
 import { LogoField } from "../LogoField";
 import { useStore } from "../store";
-import { Card, Field, inputClass, StepHeader, radioKeys, radioTab } from "../ui";
+import { Button, Card, Field, inputClass, StepHeader, radioKeys, radioTab } from "../ui";
 
 const coverTitles: Record<Mode, string> = {
   full: "Crown-jewel risk assessment",
@@ -19,6 +20,8 @@ export function BrandingStep() {
   const { assessment, setBranding } = useStore();
   const b = assessment.branding;
   const custom = !markings.includes(b.marking);
+  const defaults = emptyAssessment().branding;
+  const customColours = b.primary !== defaults.primary || b.accent !== defaults.accent;
 
 
   return (
@@ -63,6 +66,17 @@ export function BrandingStep() {
             <ColorField label="Primary colour" value={b.primary} onChange={(primary) => setBranding({ primary })} />
             <ColorField label="Accent colour" value={b.accent} onChange={(accent) => setBranding({ accent })} />
           </div>
+          {customColours && (
+            <div>
+              <Button
+                variant="ghost"
+                className="min-h-8 px-2.5 py-1 text-xs"
+                onClick={() => setBranding({ primary: defaults.primary, accent: defaults.accent })}
+              >
+                Reset default colours
+              </Button>
+            </div>
+          )}
           {tooLightForText(b.primary) && (
             <p className="text-sm text-warn">
               The primary colour is light, so headings will use a darker shade ({readableOn(b.primary).toUpperCase()}) to stay readable.
@@ -82,7 +96,7 @@ export function BrandingStep() {
             </select>
           </Field>
           {custom && (
-            <Field label="Custom protective marking">
+            <Field label="Custom protective marking" hint="Up to 80 characters. Printed in full in every page header and footer.">
               <input className={inputClass} maxLength={80} value={b.marking} onChange={(e) => setBranding({ marking: e.target.value })} placeholder="Marking text" />
             </Field>
           )}

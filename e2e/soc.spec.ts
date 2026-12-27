@@ -95,6 +95,18 @@ test("SOC maturity answers work like radio buttons from the keyboard, and each s
   await expect(page.getByRole("button", { name: new RegExp(`^${controlsSection}`) })).toHaveAttribute("aria-current", "true");
   await next(page);
   await expect(page.getByRole("heading", { level: 2, name: "People" })).toBeVisible();
+
+  // Filter to unanswered SOC questions: answering keeps the active card mounted until focus leaves it.
+  const socFilter = page.getByTestId("soc-filter");
+  await socFilter.getByRole("button", { name: /^Unanswered/ }).click();
+  const firstPeopleCard = page.locator("article[data-soc-question]").first();
+  const firstId = await firstPeopleCard.getAttribute("data-soc-question");
+  const initialCount = await page.locator("article[data-soc-question]").count();
+  await firstPeopleCard.getByRole("radio", { name: /^2 / }).click();
+  await expect(page.locator(`article[data-soc-question="${firstId}"]`)).toBeVisible();
+  await socFilter.getByRole("button", { name: /^Unanswered/ }).focus();
+  await expect(page.locator(`article[data-soc-question="${firstId}"]`)).toHaveCount(0);
+  await expect(page.locator("article[data-soc-question]")).toHaveCount(initialCount - 1);
 });
 
 test("importing an official SOC-CMM workbook keeps custom sector, exact scores and exports an offline Word (.docx) report", async ({ page, baseURL }) => {

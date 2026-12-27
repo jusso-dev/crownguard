@@ -526,6 +526,8 @@ function SocReview() {
           </ul>
         </Card>
       )}
+
+      <CompareCard current={assessment} />
     </>
   );
 }
@@ -597,6 +599,8 @@ function AiRegisterReview() {
           </Card>
         </>
       )}
+
+      <CompareCard current={assessment} />
     </>
   );
 }
