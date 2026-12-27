@@ -27,7 +27,7 @@ import {
   socScaleTop,
   essentialsChapters,
   exposures,
-  isoDate,
+  savedDate,
 } from "./vocab";
 
 const keys = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as [K, ...K[]];
@@ -312,9 +312,9 @@ export const assessmentSchema = z.looseObject({
             criteria: z.array(z.enum(keys(aiCriteria))),
             inherentRisk: z.enum(keys(aiRiskRatings)).optional(),
             residualRisk: z.enum(keys(aiRiskRatings)).optional(),
-            impactAssessmentDate: isoDate.optional(),
-            lastReview: isoDate.optional(),
-            nextReview: isoDate.optional(),
+            impactAssessmentDate: savedDate.optional(),
+            lastReview: savedDate.optional(),
+            nextReview: savedDate.optional(),
             autonomy: z.enum(keys(aiAutonomy)).optional(),
             access: z.enum(keys(aiAccess)).optional(),
             data: z.array(z.enum(keys(aiData))),

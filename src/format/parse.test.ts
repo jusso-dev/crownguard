@@ -6,7 +6,7 @@ import { detectSchemaVersion, migrate, migrations } from "./migrations";
 import { parseAssessment } from "./parse";
 import { SCHEMA_URL, toSaveFile } from "./saveFile";
 import { emptyAssessment } from "./empty";
-import { dayText, isIsoDate } from "./vocab";
+import { dayText, isIsoDate, isoDate } from "./vocab";
 
 const fixtureText = (name: string) => readFileSync(new URL(`../../e2e/fixtures/${name}`, import.meta.url), "utf8");
 const fixture = (name: string) => JSON.parse(fixtureText(name)) as Record<string, unknown>;
@@ -521,10 +521,19 @@ describe("frozen files from schema 3, 4 and 5", () => {
         ],
       },
     };
-    const badResult = parseAssessment(badDateAssessment);
-    expect(badResult.kind).toBe("error");
-    if (badResult.kind === "error") {
-      expect(badResult.issues[0]).toMatch(/^aiRegister\.entries\.0\.impactAssessmentDate:/);
-    }
+    // Earlier builds open such files, so one impossible date must not lock someone out of the whole assessment.
+    const opened = parseAssessment(badDateAssessment);
+    expect(opened.kind).toBe("ok");
+    if (opened.kind === "ok") expect(opened.assessment.aiRegister?.entries[0].impactAssessmentDate).toBe("2026-02-31");
+
+    // Something that isn't shaped like a date is still refused, and crownguard's own content stays strict.
+    const [entry] = badDateAssessment.aiRegister.entries;
+    const malformed = parseAssessment({
+      ...badDateAssessment,
+      aiRegister: { entries: [{ ...entry, impactAssessmentDate: "31/02/2026" }] },
+    });
+    expect(malformed.kind).toBe("error");
+    if (malformed.kind === "error") expect(malformed.issues[0]).toMatch(/^aiRegister\.entries\.0\.impactAssessmentDate:/);
+    expect(isoDate.safeParse("2026-02-31").success).toBe(false);
   });
 });

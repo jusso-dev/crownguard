@@ -134,4 +134,10 @@ export type EssentialsChapter = (typeof essentialsChapters)[number];
 /** The prefix ASD puts on each chapter's action ids, e.g. IT.PRO-13.4 and CL.GOV-01.x1. */
 export const essentialsActionPrefix = { "enterprise-it": "IT", cloud: "CL" } as const satisfies Record<EssentialsChapter, string>;
 
-export const isoDate = z.string().regex(ISO_DATE, "YYYY-MM-DD").refine(isIsoDate, "valid calendar date (YYYY-MM-DD)");
+/**
+ * A date field in a saved assessment. Checks the shape only: one impossible date such as `2026-02-31` must never stop
+ * a whole file from opening, and the engine already treats it as no date.
+ */
+export const savedDate = z.string().regex(ISO_DATE, "YYYY-MM-DD");
+/** A date in crownguard's own content, where an impossible calendar date is a mistake to fix. */
+export const isoDate = savedDate.refine(isIsoDate, "valid calendar date (YYYY-MM-DD)");
