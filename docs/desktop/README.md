@@ -39,7 +39,7 @@ pnpm tauri:build   # installers in src-tauri/target/release/bundle/ (unsigned un
 |---|---|
 | Autosaved progress, the list of recent files and the update setting | `crownguard.db` (SQLite) in the app data folder |
 | Saved assessments | `.crownguard.json` files wherever you save them |
-| PDF, XLSX and CSV exports | Wherever you save them |
+| PDF, Word (`.docx`), XLSX, CSV, TXT and Markdown exports | Wherever you save them |
 
 The app data folder is:
 
@@ -78,6 +78,10 @@ everything.
   file onto the app, or use **Open file**.
 - **This device** at the foot of the window lists recent files. The list is only a shortcut: it opens the system's
   open dialog at that file, so the app never reads a file you haven't picked.
+- Assessment files opened, saved or handed over by the operating system are capped at 32 MiB (33,554,432 UTF-8 bytes),
+  matching the web app and the SQLite backend. If an unexpected UI render error occurs, the local recovery screen lets
+  you save a `.crownguard.json` backup through the native save dialog (encrypted with your active session passphrase
+  when set) without sending anything over the network.
 
 ## Backing up assessments
 

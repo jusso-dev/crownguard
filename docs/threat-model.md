@@ -12,6 +12,7 @@ crownguard is a browser-only assessment wizard. Assessment data must never be se
 | Optional passphrase | JavaScript memory only | Lost on reload; user must enter it again |
 | Encrypted progress | Same `crownguard:v1` key, but the value is only the encryption envelope | Until unlocked or removed |
 | Saved `.crownguard.json` | User-chosen file (download or File System Access API) | Wherever the user puts it; optional envelope encryption |
+| Baseline comparison file | JavaScript memory only (plain or decrypted from a passphrase-protected `.crownguard.json`) | Cleared when you clear the comparison, leave the Review step or reload; never written to storage and never alters the active assessment or session passphrase |
 | Unreadable backup | `crownguard:v1:unreadable` | Until downloaded or cleared |
 
 Nothing is posted to a server. The privacy e2e suite asserts no cross-origin requests during a journey.
@@ -36,6 +37,9 @@ Nothing is posted to a server. The privacy e2e suite asserts no cross-origin req
 4. **Remove from this browser.** Clears the storage key and drops the in-memory assessment immediately.
 5. **CSP + Trusted Types.** Production meta/header policy includes `require-trusted-types-for 'script'`. See [self-hosting.md](./self-hosting.md).
 6. **Dedicated origin (recommended, unmet).** Until a custom domain is chosen, production remains on the shared GitHub Pages origin. Builds may set `VITE_CANONICAL_ORIGIN` so the legacy origin shows a “save a file, then open the new address” banner; origins cannot read each other’s storage.
+7. **In-memory baseline comparison.** Comparing against an earlier `.crownguard.json` snapshot (plain or passphrase-protected) reads and decrypts the baseline strictly in memory without writing to `localStorage`, altering the active assessment, or changing the active session passphrase.
+8. **Local crash recovery (`ErrorBoundary`).** An unexpected UI render error shows a local recovery screen without sending crash reports. It offers a `.crownguard.json` backup download (encrypted with the active session passphrase when set; withheld when progress is locked behind a passphrase or opened read-only from a newer schema version), warns if a raw backup exceeds the 32 MiB reopen limit, and keeps a `beforeunload` warning and reload confirmation before discarding unsaved no-persistence edits.
+9. **Input and archive size bounds.** Assessment open and save paths enforce a 32 MiB (33,554,432 UTF-8 byte) limit; scan and consent imports enforce 8 MB (8,000,000 bytes) and 50,000 input records (5,000 findings for M365-Secure); SOC-CMM `.xlsx` imports enforce a 25 MB (25 MiB) archive limit with streaming zip-bomb bounds (5,000 archive entries, 15 MiB per XML part, 40 MiB total decompressed).
 
 ## Out of scope
 

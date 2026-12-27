@@ -28,7 +28,7 @@ verify native filesystem permissions.
    `src-tauri/capabilities/default.json`.
 2. **Frontend filesystem commands.** No static paths are granted, including app-data paths. Native single-file
    open/save dialogs grant each selected file at runtime. An OS-open file (double-click, Open With) is canonicalised
-   and checked (a regular `.json` file, no larger than 32 MB) before native code grants its path. Grants last for the
+   and checked (a regular `.json` file, no larger than 32 MiB / 33,554,432 bytes) before native code grants its path. Grants last for the
    process, including previously selected files; they are not single-use or revoked on assessment changes. Recent
    paths are an index, not grants; reopening a recent file after restart asks the picker again. There are no static
    denies, so an explicitly selected destination inside app-data remains usable. Rust manages `crownguard.db`, its
@@ -46,7 +46,7 @@ verify native filesystem permissions.
 | Script injection (XSS) | The web CSP ported to `app.security.csp`, including `require-trusted-types-for 'script'`; `freezePrototype: true` against prototype pollution; `withGlobalTauri: false` so the IPC API isn't on `window`; no `innerHTML` or `eval` in `src/`. |
 | Two copies of the app overwrite each other's autosave | One copy per user owns the database: it holds an OS lock on `crownguard.lock` in the app data folder for its whole life. A second copy (on Windows and Linux a double-click while crownguard is open starts one) gets no database and its window says crownguard is already open. The database also waits up to five seconds for a busy lock instead of failing. |
 | Recent-file summaries kept while the user asked for nothing to be kept | With "Don't keep this assessment on this device" on, opened and saved files are not added to the recent list. |
-| Malformed input to custom commands | Every command checks its input: autosave keys must be one of four known keys, values are capped at 32 MB, recorded paths must be absolute `.json` paths without NUL bytes and under 4 KB. SQL uses bound parameters only. |
+| Malformed input to custom commands | Every command checks its input: autosave keys must be one of four known keys, values are capped at 32 MiB (33,554,432 bytes), recorded paths must be absolute `.json` paths without NUL bytes and at most 4 KiB (4,096 bytes). SQL uses bound parameters only. |
 | Memory-safety bugs in app code | `unsafe_code = "forbid"` in `Cargo.toml`; clippy with `-D warnings` in CI. |
 | Plaintext of an encrypted assessment at rest | Encryption happens in the webview before anything reaches IPC (unchanged `crypto.ts`); the index never stores the plaintext summary of an envelope; `secure_delete` (see above). |
 | A malicious update | The updater is off by default, its commands refuse to run while the setting is off, and the plugin only installs packages signed with the minisign key whose public half is built into the release. A build without that key (local and PR builds) can't check for updates at all. |
