@@ -138,20 +138,28 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
   const beforeHigh = beforeRisks.filter((r) => isHighRisk(r.band)).length;
   const afterHigh = afterRisks.filter((r) => isHighRisk(r.band)).length;
 
-  // Match crown jewels by id first, then fallback to platform + case-insensitive name.
+  // Match crown jewels by exact id first so name fallback cannot steal a jewel that matches a later exact id.
   const unmatchedBefore = new Map(beforeRisks.map((r) => [r.jewel.id, r]));
+  const exactJewelMatches = new Map<string, JewelRisk>();
+  for (const ar of afterRisks) {
+    const exact = unmatchedBefore.get(ar.jewel.id);
+    if (exact) {
+      exactJewelMatches.set(ar.jewel.id, exact);
+      unmatchedBefore.delete(ar.jewel.id);
+    }
+  }
   const jewels: JewelDiff[] = [];
 
   for (const ar of afterRisks) {
-    let br = unmatchedBefore.get(ar.jewel.id);
+    let br = exactJewelMatches.get(ar.jewel.id);
     if (!br) {
       const targetName = ar.jewel.name.trim().toLowerCase();
       br = [...unmatchedBefore.values()].find(
         (candidate) => candidate.jewel.platform === ar.jewel.platform && candidate.jewel.name.trim().toLowerCase() === targetName,
       );
+      if (br) unmatchedBefore.delete(br.jewel.id);
     }
     if (br) {
-      unmatchedBefore.delete(br.jewel.id);
       const scoreDelta = ar.score - br.score;
       const status = scoreDelta > 0 ? "regressed" : scoreDelta < 0 ? "improved" : "unchanged";
       jewels.push({
@@ -297,16 +305,27 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
     const aSummary = aiRegisterSummary(catalogue, after, afterRisks);
     const bEntries = before.aiRegister?.entries ?? [];
     const aEntries = after.aiRegister?.entries ?? [];
-    const bIds = new Set(bEntries.map((e) => e.id));
-    const bNames = new Set(bEntries.map((e) => e.name.trim().toLowerCase()));
-    const aIds = new Set(aEntries.map((e) => e.id));
-    const aNames = new Set(aEntries.map((e) => e.name.trim().toLowerCase()));
-    const added = aEntries
-      .filter((e) => !bIds.has(e.id) && !bNames.has(e.name.trim().toLowerCase()))
-      .map((e) => e.name || e.id);
-    const removed = bEntries
-      .filter((e) => !aIds.has(e.id) && !aNames.has(e.name.trim().toLowerCase()))
-      .map((e) => e.name || e.id);
+    // Reserve exact-id matches first, then match remaining entries one-to-one by case-insensitive name.
+    const unmatchedBeforeAi = new Map(bEntries.map((e) => [e.id, e]));
+    const unmatchedAfterAi: typeof aEntries = [];
+    for (const ae of aEntries) {
+      if (unmatchedBeforeAi.has(ae.id)) {
+        unmatchedBeforeAi.delete(ae.id);
+      } else {
+        unmatchedAfterAi.push(ae);
+      }
+    }
+    const added: string[] = [];
+    for (const ae of unmatchedAfterAi) {
+      const target = ae.name.trim().toLowerCase();
+      const match = [...unmatchedBeforeAi.values()].find((be) => be.name.trim().toLowerCase() === target);
+      if (match) {
+        unmatchedBeforeAi.delete(match.id);
+      } else {
+        added.push(ae.name || ae.id);
+      }
+    }
+    const removed = [...unmatchedBeforeAi.values()].map((be) => be.name || be.id);
     aiRegister = {
       entriesBefore: bEntries.length,
       entriesAfter: aEntries.length,

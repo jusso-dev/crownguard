@@ -656,13 +656,14 @@ function cmdAiRegisterImportConsent(argv: string[]): number {
   const additions = [];
   let skipped = 0;
   for (const app of selected) {
-    const key = app.name.trim().toLowerCase();
+    const entry = importedUseCase(kind, randomUUID(), app, inventory.source);
+    const key = entry.name.trim().toLowerCase();
     if (existingNames.has(key)) {
       skipped++;
       continue;
     }
     existingNames.add(key);
-    additions.push(importedUseCase(kind, randomUUID(), app, inventory.source));
+    additions.push(entry);
   }
 
   const entries = [...existingEntries, ...additions];
@@ -672,11 +673,12 @@ function cmdAiRegisterImportConsent(argv: string[]): number {
   }
 
   const now = new Date();
+  const today = now.toISOString().slice(0, 10);
   const next: Assessment = {
     ...base,
     ...(values.org?.trim() && values.into ? { org: { ...base.org, name: values.org.trim().slice(0, 200) } } : {}),
     aiRegister: {
-      ...base.aiRegister,
+      ...(base.aiRegister ?? { createdAt: today }),
       entries,
     },
     updatedAt: now.toISOString(),

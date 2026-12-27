@@ -1,4 +1,4 @@
-import { catalogue, ensurePlatforms } from "../../content/catalogue";
+import { catalogue, ensurePlatforms, platformQuestionIds } from "../../content/catalogue";
 import { useEnsurePlatforms } from "../../content/useCatalogue";
 import { useStore } from "../store";
 import { Card, Field, inputClass, StepHeader } from "../ui";
@@ -28,10 +28,11 @@ export function EnvironmentStep() {
         fixes you already own and which need an upgrade.
       </StepHeader>
       <div className="grid gap-4 md:grid-cols-2">
-        {bundles.map(({ platform, questions }) => {
+        {bundles.map(({ platform }) => {
           const on = assessment.platforms.includes(platform.id);
           const savedJewels = assessment.jewels.filter((j) => j.platform === platform.id).length;
-          const savedAnswers = questions.filter((q) => assessment.answers[q.id] !== undefined).length;
+          const qIds = platformQuestionIds.get(platform.id) ?? [];
+          const savedAnswers = qIds.filter((id) => assessment.answers[id] !== undefined).length;
           const savedParts = [
             savedJewels > 0 ? `${savedJewels} crown jewel${savedJewels === 1 ? "" : "s"}` : "",
             savedAnswers > 0 ? `${savedAnswers} answer${savedAnswers === 1 ? "" : "s"}` : "",

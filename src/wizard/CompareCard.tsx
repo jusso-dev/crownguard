@@ -94,7 +94,7 @@ export function CompareCard({
               {baseline ? "Choose another baseline" : "Choose baseline file"}
             </Button>
             {baseline && (
-              <Button variant="ghost" onClick={() => { generation.current++; setBaseline(undefined); setError(undefined); }}>
+              <Button variant="ghost" onClick={() => { generation.current++; setBusy(false); setBaseline(undefined); setError(undefined); }}>
                 Clear comparison
               </Button>
             )}

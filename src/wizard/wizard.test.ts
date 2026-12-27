@@ -404,9 +404,19 @@ describe("crash recovery and assessment file size limits", () => {
     expect(decrypted.org.name).toBe("Riverbend Health");
   });
 
-  it("enforces the 20 MB assessment file size bound", async () => {
-    const { assertAssessmentBytes, importLimits } = await import("../imports/limits");
+  it("blocks recovery backup downloads for locked or read-only newer-schema assessments", async () => {
+    const { canRecoverBackup } = await import("./ErrorBoundary");
+    const started = { ...emptyAssessment(), org: { ...emptyAssessment().org, name: "Riverbend Health" } };
+    expect(canRecoverBackup({ readOnly: false, assessment: started }, false)).toBe(true);
+    expect(canRecoverBackup({ readOnly: true, assessment: started }, false)).toBe(false);
+    expect(canRecoverBackup({ readOnly: false, assessment: started }, true)).toBe(false);
+    expect(canRecoverBackup({ readOnly: false, assessment: emptyAssessment() }, false)).toBe(false);
+  });
+
+  it("enforces the 32 MB assessment file size bound across bytes and UTF-8 text", async () => {
+    const { assertAssessmentBytes, assertAssessmentText, importLimits } = await import("../imports/limits");
     expect(() => assertAssessmentBytes(importLimits.maxAssessmentBytes)).not.toThrow();
-    expect(() => assertAssessmentBytes(importLimits.maxAssessmentBytes + 1)).toThrow(/20 MB/);
+    expect(() => assertAssessmentBytes(importLimits.maxAssessmentBytes + 1)).toThrow(/32 MB/);
+    expect(assertAssessmentText("hello 界")).toBe(9);
   });
 });

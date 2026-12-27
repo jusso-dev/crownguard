@@ -132,4 +132,18 @@ it("writeTextAtomically enforces exclusive creation and preserves existing conte
   // Temporary sibling file is cleaned up on failure.
   const siblings = fs.readdirSync(join(existing, "..")).filter((name) => name.endsWith(".tmp"));
   expect(siblings).toEqual([]);
+
+  if (process.platform !== "win32") {
+    const privatePath = join(dir, "private.json");
+    fs.writeFileSync(privatePath, "v1", { mode: 0o600 });
+    fs.chmodSync(privatePath, 0o600);
+    writeTextAtomically(privatePath, "v2", true);
+    expect(fs.statSync(privatePath).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(privatePath, "utf8")).toBe("v2");
+
+    // Newly created files also default to owner-only 0600 permissions.
+    const ownerOnly = join(dir, "owner-only.json");
+    writeTextAtomically(ownerOnly, "secret", false);
+    expect(fs.statSync(ownerOnly).mode & 0o777).toBe(0o600);
+  }
 });

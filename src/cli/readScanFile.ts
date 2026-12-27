@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync, readSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, fstatSync, openSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { assertImportBytes, importLimits } from "../imports/limits";
 import { assertXlsxBytes, XLSX_LIMITS } from "../lib/xlsxRead";
@@ -54,18 +54,28 @@ export function readXlsxFile(path: string): Uint8Array {
 }
 
 /**
- * Write UTF-8 text safely. When `allowOverwrite` is false, creates exclusively (`wx`) so an existing file is never
- * clobbered. When `allowOverwrite` is true, writes to a sibling temporary file and atomically renames it into place
- * so a mid-write I/O or disk-full error leaves the existing file intact.
+ * Write UTF-8 text safely. When `allowOverwrite` is false, creates exclusively (`wx`) with restrictive permissions
+ * (`0600`) so an existing file is never clobbered. When `allowOverwrite` is true, writes to a restrictive (`0600`)
+ * sibling temporary file, preserves the existing destination's permissions (when present), and atomically renames it
+ * into place so a mid-write I/O or disk-full error leaves the existing file intact without widening access.
  */
 export function writeTextAtomically(target: string, content: string, allowOverwrite: boolean): void {
   if (!allowOverwrite) {
-    writeFileSync(target, content, { flag: "wx" });
+    writeFileSync(target, content, { flag: "wx", mode: 0o600 });
     return;
+  }
+  let existingMode: number | undefined;
+  try {
+    existingMode = statSync(target).mode & 0o777;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
   }
   const tmp = join(dirname(target), `.${basename(target)}.${process.pid}.${randomUUID()}.tmp`);
   try {
-    writeFileSync(tmp, content, { flag: "wx" });
+    writeFileSync(tmp, content, { flag: "wx", mode: 0o600 });
+    if (process.platform !== "win32" && existingMode !== undefined && existingMode !== 0o600) {
+      chmodSync(tmp, existingMode);
+    }
     renameSync(tmp, target);
   } catch (e) {
     try {

@@ -11,7 +11,7 @@ import { afterStepChange } from "./wizard/a11y";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
 import { detectImporter, readScan } from "./imports";
-import { assertAssessmentBytes, assertImportBytes, stripBom } from "./imports/limits";
+import { assertAssessmentBytes, assertAssessmentText, assertImportBytes, stripBom } from "./imports/limits";
 import { backupIsEncrypted, isEphemeralMode, protectionSnapshot, recoveryDownload, rehydrateNotices, storageWriteFailed, subscribeProtection, unreadableBackup } from "./wizard/persistence";
 import {
   EphemeralToggle,
@@ -647,6 +647,12 @@ export function App() {
     let contents = toSaveFile(a, { contentHash });
     const pass = getSessionPassphrase();
     if (pass) contents = await toEncryptedSaveFile(contents, pass);
+    try {
+      assertAssessmentText(contents);
+    } catch (e) {
+      setNotice({ kind: "error", text: `Couldn't save that assessment: ${(e as Error).message}` });
+      return;
+    }
     const result = await saver.save(saveFileName(a), contents);
     if (result.kind === "cancelled") return;
     if (result.kind === "failed") {
@@ -794,7 +800,7 @@ export function App() {
     setPendingEncrypted(null);
     pendingFile.current = undefined;
     try {
-      assertAssessmentBytes(file.text.length);
+      assertAssessmentText(file.text);
     } catch (e) {
       setNotice({ kind: "error", text: `Couldn't open that file: ${(e as Error).message}` });
       return;

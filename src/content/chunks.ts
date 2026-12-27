@@ -8,7 +8,7 @@ export interface SharedContentJson {
   hash: string;
   sources: Record<string, Source>;
   frameworks: Record<string, Framework>;
-  platforms: Record<string, { platform: PlatformBundle["platform"] }>;
+  platforms: Record<string, { platform: PlatformBundle["platform"]; questionIds: string[] }>;
   imports: Record<string, ImportMapping>;
   soc?: Catalogue["soc"];
   aiRegister?: Catalogue["aiRegister"];

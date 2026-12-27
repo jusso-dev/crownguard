@@ -422,6 +422,8 @@ describe("cg ai-register import-consent", () => {
     const created = JSON.parse(standalone.stdout);
     expect(created.mode).toBe("ai-register");
     expect(created.added).toBeGreaterThan(0);
+    const createdFile = JSON.parse(readFileSync(outPath, "utf8")) as { aiRegister?: { createdAt?: string } };
+    expect(createdFile.aiRegister?.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
     const clash = await capture(["ai-register", "import-consent", graph, "--out", outPath]);
     expect(clash.code).toBe(EXIT.INVALID);
@@ -436,6 +438,8 @@ describe("cg ai-register import-consent", () => {
     expect(merged.code).toBe(EXIT.OK);
     expect(JSON.parse(merged.stdout)).toMatchObject({ mode: "full", added: 2, skipped: 0, totalEntries: 2 });
     const savedText = readFileSync(existing, "utf8");
+    const savedJson = JSON.parse(savedText) as { aiRegister?: { createdAt?: string } };
+    expect(savedJson.aiRegister?.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(savedText).toContain("Fathom Meeting Assistant");
     expect(savedText).toContain("Contoso Backup Tool");
     expect(savedText).not.toContain("ana.ivanovic");
@@ -444,6 +448,28 @@ describe("cg ai-register import-consent", () => {
     const again = await capture(["ai-register", "import-consent", google, "--into", existing, "--include", "high-reach"]);
     expect(again.code).toBe(EXIT.OK);
     expect(JSON.parse(again.stdout)).toMatchObject({ added: 0, skipped: 2, totalEntries: 2 });
+
+    // An app whose name exceeds 200 characters is deduplicated against its truncated saved name on re-import,
+    // and existing register dates (createdAt) are preserved.
+    const longName = `${"A".repeat(205)} Suffix`;
+    const longCsv = join(root, "long-name.csv");
+    writeFileSync(
+      longCsv,
+      `Application name,Application ID,Scope,Event,User\n"${longName}",long-app-1,https://www.googleapis.com/auth/drive.readonly,Authorize,alex@riverbend.example\n`,
+    );
+    const prior = JSON.parse(readFileSync(existing, "utf8")) as Record<string, unknown>;
+    (prior.aiRegister as Record<string, unknown>).createdAt = "2026-01-15";
+    writeFileSync(existing, JSON.stringify(prior));
+
+    const firstLong = await capture(["ai-register", "import-consent", longCsv, "--into", existing, "--include", "all"]);
+    expect(firstLong.code).toBe(EXIT.OK);
+    expect(JSON.parse(firstLong.stdout)).toMatchObject({ added: 1, skipped: 0 });
+    const afterFirstLong = JSON.parse(readFileSync(existing, "utf8")) as { aiRegister?: { createdAt?: string } };
+    expect(afterFirstLong.aiRegister?.createdAt).toBe("2026-01-15");
+
+    const secondLong = await capture(["ai-register", "import-consent", longCsv, "--into", existing, "--include", "all"]);
+    expect(secondLong.code).toBe(EXIT.OK);
+    expect(JSON.parse(secondLong.stdout)).toMatchObject({ added: 0, skipped: 1 });
 
     const badInclude = await capture(["ai-register", "import-consent", google, "--include", "unknown"]);
     expect(badInclude.code).toBe(EXIT.INVALID);

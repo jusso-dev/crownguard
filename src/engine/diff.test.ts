@@ -83,4 +83,38 @@ describe("assessment comparison (diffAssessments)", () => {
     expect(diff.controls.changed).toHaveLength(0);
     expect(diff.jewels.every((j) => j.status === "unchanged")).toBe(true);
   });
+
+  it("reserves exact-id matches before name fallback for crown jewels and matches AI register entries one-to-one", () => {
+    const before = fixtureAssessment(catalogue, ["microsoft"]);
+    const baseJewel = before.jewels[0];
+    before.jewels = [{ ...baseJewel, id: "j-original", name: "Shared Portal", confidentiality: 2, integrity: 2, availability: 2 }];
+
+    const after = structuredClone(before);
+    // A newly added jewel with the same name appears FIRST, before the existing jewel with exact id "j-original".
+    after.jewels = [
+      { ...baseJewel, id: "j-duplicate-new", name: "Shared Portal", confidentiality: 5, integrity: 5, availability: 5 },
+      { ...baseJewel, id: "j-original", name: "Shared Portal", confidentiality: 2, integrity: 2, availability: 2 },
+    ];
+
+    // AI register: keep entry A ("id-1", "Copilot") and add a second entry B ("id-2", "Copilot") with the same name.
+    const [sample] = exampleEntries(before);
+    before.aiRegister = { entries: [{ ...sample, id: "id-1", name: "Copilot" }] };
+    after.aiRegister = {
+      entries: [
+        { ...sample, id: "id-1", name: "Copilot" },
+        { ...sample, id: "id-2", name: "Copilot" },
+      ],
+    };
+
+    const diff = diffAssessments(catalogue, before, after);
+    expect(diff.jewels.find((j) => j.id === "j-original")?.status).toBe("unchanged");
+    expect(diff.jewels.find((j) => j.id === "j-duplicate-new")?.status).toBe("added");
+    expect(diff.aiRegister?.added).toEqual(["Copilot"]);
+    expect(diff.aiRegister?.removed).toEqual([]);
+
+    // Reverse direction (removing one of two duplicate-named entries) reports exactly one removal.
+    const reverse = diffAssessments(catalogue, after, before);
+    expect(reverse.aiRegister?.added).toEqual([]);
+    expect(reverse.aiRegister?.removed).toEqual(["Copilot"]);
+  });
 });

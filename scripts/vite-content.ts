@@ -38,7 +38,7 @@ export function buildContentModules(catalogue: Catalogue): {
   const frameworksFull = Object.fromEntries(catalogue.frameworks);
   const frameworksStub = Object.fromEntries([...catalogue.frameworks].map(([id, f]) => [id, stubFramework(f)]));
   const platformsMeta = Object.fromEntries(
-    [...catalogue.platforms].map(([id, b]) => [id, { platform: b.platform }]),
+    [...catalogue.platforms].map(([id, b]) => [id, { platform: b.platform, questionIds: b.questions.map((q) => q.id).sort() }]),
   );
   const imports = Object.fromEntries(catalogue.imports);
   const platformIds = [...catalogue.platforms.keys()].sort();

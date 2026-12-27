@@ -1,5 +1,5 @@
 /** Source limits, independent of the smaller saved-evidence display limits. Both bounds are inclusive. */
-export const importLimits = { maxBytes: 8_000_000, maxAssessmentBytes: 20_000_000, maxRows: 50_000, m365MaxRows: 5_000 } as const;
+export const importLimits = { maxBytes: 8_000_000, maxAssessmentBytes: 32 * 1024 * 1024, maxRows: 50_000, m365MaxRows: 5_000 } as const;
 
 export class ImportLimitError extends Error {
   constructor(message: string) {
@@ -16,8 +16,16 @@ export function assertImportBytes(bytes: number, label = "scan"): void {
 export function assertAssessmentBytes(bytes: number): void {
   if (bytes > importLimits.maxAssessmentBytes)
     throw new ImportLimitError(
-      `file is too large (${(bytes / 1_000_000).toFixed(1)} MB; limit is 20 MB). Choose a crownguard assessment (.crownguard.json) file.`,
+      `file is too large (${(bytes / (1024 * 1024)).toFixed(1)} MB; limit is 32 MB). Choose a crownguard assessment (.crownguard.json) file or trim oversized notes and logos.`,
     );
+}
+
+/** Check UTF-16 code units first, then exact UTF-8 bytes so save and open paths enforce the same limit. */
+export function assertAssessmentText(text: string): number {
+  assertAssessmentBytes(text.length);
+  const bytes = new TextEncoder().encode(text).byteLength;
+  assertAssessmentBytes(bytes);
+  return bytes;
 }
 
 /** Check code units first so even the temporary UTF-8 encoding is bounded. Returns bytes for combined imports. */
