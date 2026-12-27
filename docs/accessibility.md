@@ -78,7 +78,7 @@ Items marked **automated** are verified on every CI run. Items marked **NOT RUN*
 | Language of page (3.1.1) | Automated (axe) | `lang="en-AU"` |
 | On focus / on input (3.2.1 / 3.2.2) | Automated (axe) | |
 | Consistent navigation / identification (3.2.3 / 3.2.4) | Automated (axe) | |
-| Error identification / labels / suggestion (3.3.*) | Automated (axe + Playwright) | ABN, N/A reason and colour hex: `aria-invalid`, `aria-describedby`, plain-language fix text |
+| Error identification / labels / suggestion (3.3.*) | Automated (axe + Playwright) | ABN, N/A reason, colour hex, logo upload, AI register owner email / review-date order and passphrase / unlock errors: `aria-invalid`, `aria-describedby`, plain-language fix text |
 | Redundant entry (3.3.7) | N/A | |
 | Accessible authentication (3.3.8) | N/A | No auth |
 

@@ -55,9 +55,9 @@ moved aside rather than deleted, and the app offers a copy to download.
 | `branding` | object | `logoDataUrl?`, `logoBackdrop?`, `primary`, `accent`, `marking`, `preparedBy`, `preparedFor`. |
 | `evidence` | object | Scan evidence per question id, from an optional automated import. Carries the scanner (`tool`, `toolVersion`), the `account` it covered, and per check a `count` ("3 of 41 resources failing") and up to ten `examples`. |
 | `imports` | object[] | One row per scan import: source, `toolVersion?`, tenant, scanned at, imported at, answers applied. |
-| `soc` | object | Optional SOC maturity self-assessment: `answers`, `notes?`, `outOfScope`, `targets?`, `provider?`. |
+| `soc` | object | Optional SOC maturity self-assessment: `answers`, `notes?`, `outOfScope`, `targets?`, `provider?`, `workbook?` (imported official SOC-CMM `.xlsx` data), `legacyWorkbook?` (any custom v6 `soc.workbook` extension preserved on migration). |
 | `aiRegister` | object | Optional AI use-case register: `entries`, plus `createdAt?`, `lastSharedWithDta?` and `dateConfirmation?` for the DTA's dates. Entries may set `groupOf` when they're parts of one product, and `foundBy` when the consent import (shadow AI discovery) created them. |
-| `progress` | object | Where you were: `step`, `section?`, `socSection?`, `layout?`. |
+| `progress` | object | Where you were: `step`, `section?`, `socSection?`, `aiSection?`, `layout?`. |
 | `createdAt`, `updatedAt` | string | ISO 8601 timestamps. |
 
 Anything else in the file is allowed and is carried through unchanged.

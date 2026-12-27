@@ -7,6 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleEntries } from "../engine/aiExamples";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { toSaveFile } from "../format/saveFile";
+import { buildXlsx } from "../lib/xlsx";
 import { fixtureAssessment } from "../report/fixture";
 import { buildReport } from "../report/model";
 import { EXIT, run } from "./index";
@@ -394,6 +395,115 @@ describe("cg soc export", () => {
     const badFormat = await capture(["soc", "export", assessmentPath, "--format", "pdf", "--out", join(root, "x.pdf")]);
     expect(badFormat.code).toBe(EXIT.INVALID);
     expect(badFormat.stderr).toMatch(/unknown --format/);
+  });
+});
+
+describe("cg soc import", () => {
+  const sparseRow = (cells: Record<number, string>): string[] => {
+    const max = Math.max(-1, ...Object.keys(cells).map(Number));
+    const out = Array<string>(max + 1).fill("");
+    for (const [col, val] of Object.entries(cells)) out[Number(col)] = val;
+    return out;
+  };
+
+  const makeWorkbook = () =>
+    buildXlsx([
+      { name: "Introduction - INT", rows: [sparseRow({ 1: "Version", 6: "2.4.2, advanced version" })] },
+      {
+        name: "General - PRO",
+        rows: [
+          sparseRow({ 1: "Department(s)", 6: "Riverbend Cyber Operations" }),
+          sparseRow({ 1: "Sector", 6: "Health" }),
+          sparseRow({ 1: "Name(s)", 6: "Alex Chen" }),
+          sparseRow({ 1: "SOC organisational model", 6: "Hybrid SOC" }),
+        ],
+      },
+      {
+        name: "Results - OVR",
+        rows: [
+          sparseRow({ 1: "Domain", 3: "Aspect", 7: "Maturity Score", 9: "Maturity Target", 11: "Capability score", 13: "Capability target", 15: "In scope?" }),
+          sparseRow({ 1: "Business", 3: "1. Business Drivers", 7: "3.20" }),
+          sparseRow({ 2: "overall", 3: "Business", 7: "3.20", 9: "3.0" }),
+          sparseRow({ 1: "Technology", 3: "1. Log monitoring", 7: "2.80", 11: "2.20", 15: "Yes" }),
+          sparseRow({ 3: "2. Network Monitoring", 7: "0", 11: "0", 15: "No" }),
+          sparseRow({ 2: "overall", 3: "Technology", 7: "2.80", 9: "3.0", 11: "2.20", 13: "2.0" }),
+        ],
+      },
+    ]);
+
+  it("imports a SOC-CMM workbook into a standalone SOC assessment and exports DOCX", async () => {
+    const root = dir();
+    const xlsxPath = join(root, "riverbend-soc.xlsx");
+    const outPath = join(root, "soc.crownguard.json");
+    const docxPath = join(root, "soc.docx");
+    writeFileSync(xlsxPath, makeWorkbook());
+
+    const res = await capture(["soc", "import", xlsxPath, "--org", "Riverbend Health", "--out", outPath]);
+    expect(res.code).toBe(EXIT.OK);
+    expect(JSON.parse(res.stdout)).toMatchObject({
+      out: outPath,
+      mode: "soc",
+      org: "Riverbend Health",
+      fileName: "riverbend-soc.xlsx",
+      version: "2.4.2, advanced version",
+      aspects: 3,
+      inScope: 2,
+      allZero: false,
+    });
+
+    // Refuses to replace an existing --out file without --force.
+    const clash = await capture(["soc", "import", xlsxPath, "--out", outPath]);
+    expect(clash.code).toBe(EXIT.INVALID);
+    expect(clash.stderr).toMatch(/already exists/);
+
+    const score = await capture(["score", outPath]);
+    expect(score.code).toBe(EXIT.OK);
+    expect(JSON.parse(score.stdout).soc).toMatchObject({ overall: 3, provider: "hybrid" });
+
+    const docx = await capture(["soc", "export", outPath, "--format", "docx", "--out", docxPath]);
+    expect(docx.code).toBe(EXIT.OK);
+    expect(readFileSync(docxPath).toString("utf8")).toContain("riverbend-soc.xlsx");
+  }, 15_000);
+
+  it("merges a workbook into an existing assessment via --into while preserving jewels and unknown fields", async () => {
+    const root = dir();
+    const xlsxPath = join(root, "soc.xlsx");
+    const assessmentPath = join(root, "full.crownguard.json");
+    writeFileSync(xlsxPath, makeWorkbook());
+    const base = fixtureAssessment(catalogue, ["microsoft"]);
+    const raw = JSON.parse(toSaveFile(base, { contentHash })) as Record<string, unknown>;
+    raw.soc = { answers: {}, outOfScope: [], customSocExtension: "keep-me" };
+    writeFileSync(assessmentPath, JSON.stringify(raw, null, 2));
+
+    const res = await capture(["soc", "import", xlsxPath, "--into", assessmentPath]);
+    expect(res.code).toBe(EXIT.OK);
+    expect(JSON.parse(res.stdout)).toMatchObject({ out: assessmentPath, mode: "full", org: "Riverbend Health" });
+
+    const updated = JSON.parse(readFileSync(assessmentPath, "utf8")) as Record<string, unknown>;
+    expect((updated.jewels as unknown[]).length).toBeGreaterThan(0);
+    expect((updated.soc as Record<string, unknown>).customSocExtension).toBe("keep-me");
+    expect(((updated.soc as Record<string, unknown>).workbook as Record<string, unknown>).fileName).toBe("soc.xlsx");
+  });
+
+  it("rejects missing targets, non-SOC-CMM files and newer-schema in-place updates", async () => {
+    const root = dir();
+    const xlsxPath = join(root, "soc.xlsx");
+    const badPath = join(root, "not-soc.xlsx");
+    const futurePath = join(root, "future.crownguard.json");
+    writeFileSync(xlsxPath, makeWorkbook());
+    writeFileSync(badPath, buildXlsx([{ name: "Sheet1", rows: [["hello"]] }]));
+    const future = JSON.parse(toSaveFile(fixtureAssessment(catalogue, ["microsoft"]), { contentHash })) as Record<string, unknown>;
+    future.schemaVersion = 999;
+    writeFileSync(futurePath, JSON.stringify(future));
+
+    expect((await capture(["soc", "import", xlsxPath])).code).toBe(EXIT.INVALID);
+    const bad = await capture(["soc", "import", badPath, "--out", join(root, "bad.json")]);
+    expect(bad.code).toBe(EXIT.INVALID);
+    expect(bad.stderr).toMatch(/Results - OVR/);
+
+    const newer = await capture(["soc", "import", xlsxPath, "--into", futurePath]);
+    expect(newer.code).toBe(EXIT.INVALID);
+    expect(newer.stderr).toMatch(/newer than this build/);
   });
 });
 

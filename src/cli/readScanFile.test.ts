@@ -3,12 +3,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { ImportLimitError } from "../imports/limits";
-import { readScanFile } from "./readScanFile";
+import { readScanFile, readXlsxFile } from "./readScanFile";
 
 vi.mock("node:fs", async (original) => ({ ...await original<typeof import("node:fs")>() }));
 vi.mock("../imports/limits", async (original) => {
   const actual = await original<typeof import("../imports/limits")>();
   Object.assign(actual.importLimits, { maxBytes: 8 });
+  return actual;
+});
+vi.mock("../lib/xlsxRead", async (original) => {
+  const actual = await original<typeof import("../lib/xlsxRead")>();
+  Object.assign(actual.XLSX_LIMITS, { maxArchiveBytes: 8 });
   return actual;
 });
 const dirs: string[] = [];
@@ -87,4 +92,20 @@ it("closes on stat or read failures", () => {
   vi.spyOn(fs, "readSync").mockImplementationOnce(() => { throw new Error("read failed"); });
   expect(() => readScanFile(path)).toThrow("read failed");
   expect(close).toHaveBeenCalledTimes(2);
+});
+
+it("readXlsxFile reads bounded regular files and rejects non-regular or oversized workbooks before reading", () => {
+  const okPath = file(Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4]));
+  expect(Array.from(readXlsxFile(okPath))).toEqual([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4]);
+
+  const bigPath = file("123456789");
+  const read = vi.spyOn(fs, "readSync");
+  expect(() => readXlsxFile(bigPath)).toThrow(/too large/);
+  expect(read).not.toHaveBeenCalled();
+
+  vi.spyOn(fs, "fstatSync").mockReturnValueOnce({ size: 0, isFile: () => false } as fs.Stats);
+  expect(() => readXlsxFile(okPath)).toThrow(/regular file/);
+
+  vi.spyOn(fs, "fstatSync").mockReturnValueOnce({ size: 2, isFile: () => true } as fs.Stats);
+  expect(() => readXlsxFile(bigPath)).toThrow(/too large/);
 });

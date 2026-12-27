@@ -47,8 +47,9 @@ web app:
   `pnpm cg render <file> report.pdf`.
 - **Scan import.** Use the web app or `pnpm cg import`. Evidence already in the file is shown on each question.
 - **The ISM baseline** and **ASD Essentials** chapter chosen for the report.
-- **SOC maturity** and the **AI use-case register** (including the DTA usage patterns), and AI-register-only files,
-  which it won't open.
+- **SOC maturity** and the **AI use-case register** (including the DTA usage patterns), plus SOC-maturity-only and
+  AI-register-only files, which it won't open. Use the web app or `pnpm cg soc import` / `pnpm cg soc export` for SOC
+  workbooks and Word reports.
 - **Encrypted files.** Open them in the web app and save an unencrypted copy.
 
 A file from a newer crownguard opens read-only, as it does in the web app.

@@ -6,6 +6,7 @@ import { exampleEntries } from "../engine/aiExamples";
 import { newUseCase } from "../engine/aiRegister";
 import { NOTE_MAX, type AiUseCase, type Assessment, type Branding, type CrownJewel, type OrgProfile } from "../format/schema";
 import { applyScan as mergeScan } from "../imports/apply";
+import { applySocWorkbook } from "../imports/applySoc";
 import type { SocCmmImportResult } from "../imports/socCmm";
 import type { ScanResult } from "../imports/types";
 import { autosaveKeys, isDesktop, platform } from "../platform";
@@ -155,25 +156,7 @@ export const useStore = create<State>()(
             return { soc: { ...soc(a), targets: { ...a.soc?.targets, [domain]: target } } };
           }),
         setSocProvider: (provider) => update((a) => ({ soc: { ...soc(a), provider } })),
-        importSocWorkbook: (imported) =>
-          update((a) => ({
-            org: {
-              ...a.org,
-              ...(a.org.name.trim() ? {} : imported.suggestedOrgName ? { name: imported.suggestedOrgName.slice(0, 200) } : {}),
-              ...(a.org.sector ? {} : imported.suggestedSector ? { sector: imported.suggestedSector.slice(0, 200) } : {}),
-            },
-            branding: {
-              ...a.branding,
-              ...(a.branding.preparedBy ? {} : imported.suggestedPreparedBy ? { preparedBy: imported.suggestedPreparedBy.slice(0, 200) } : {}),
-            },
-            soc: {
-              answers: imported.answers,
-              notes: Object.keys(imported.notes).length ? imported.notes : undefined,
-              outOfScope: imported.outOfScope,
-              provider: imported.provider ?? a.soc?.provider,
-              workbook: imported.workbook,
-            },
-          })),
+        importSocWorkbook: (imported) => update((a) => applySocWorkbook(a, imported)),
         clearSocWorkbook: () =>
           update((a) => {
             if (!a.soc) return {};

@@ -1,5 +1,8 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { assertImportBytes, importLimits } from "../imports/limits";
+import { assertXlsxBytes, XLSX_LIMITS } from "../lib/xlsxRead";
+
+const XLSX_CHUNK_BYTES = 64 * 1024;
 
 /** Scan sources only. One descriptor prevents pathname swaps; the sentinel bounds growth after stat. */
 export function readScanFile(path: string): string {
@@ -18,6 +21,31 @@ export function readScanFile(path: string): string {
     assertImportBytes(bytes);
     const text = buffer.toString("utf8", 0, bytes);
     return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Local .xlsx workbook reader. Single fd prevents pathname swaps; bounded chunks cap growth after stat. */
+export function readXlsxFile(path: string): Uint8Array {
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) throw new Error("workbook input must be a regular file");
+    assertXlsxBytes(stat.size);
+    const limit = XLSX_LIMITS.maxArchiveBytes;
+    const chunks: Buffer[] = [];
+    let total = 0;
+    while (total <= limit) {
+      const want = Math.min(XLSX_CHUNK_BYTES, limit + 1 - total);
+      const buf = Buffer.allocUnsafe(want);
+      const n = readSync(fd, buf, { offset: 0, length: want, position: null });
+      if (n === 0) break;
+      chunks.push(n === want ? buf : buf.subarray(0, n));
+      total += n;
+    }
+    assertXlsxBytes(total);
+    return new Uint8Array(Buffer.concat(chunks, total));
   } finally {
     closeSync(fd);
   }

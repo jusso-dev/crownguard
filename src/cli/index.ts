@@ -5,9 +5,9 @@
  * Exit codes: 0 ok, 1 invalid input, 2 content error, 3 unexpected.
  */
 import { ImportLimitError } from "../imports/limits";
-import { readScanFile } from "./readScanFile";
+import { readScanFile, readXlsxFile } from "./readScanFile";
 import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { loadCatalogueFromDisk } from "../content/disk";
@@ -20,6 +20,8 @@ import { parseAssessment } from "../format/parse";
 import { toSaveFile } from "../format/saveFile";
 import { assessmentSchema, formatIssues, SCHEMA_VERSION, type Assessment } from "../format/schema";
 import { applyScan } from "../imports/apply";
+import { applySocWorkbook } from "../imports/applySoc";
+import { importSocCmmWorkbook } from "../imports/socCmm";
 import { readScan, resolveImporter, toolChoices } from "../imports";
 import { buildReport } from "../report/model";
 import { renderPdfToFile } from "../report/nodePdf";
@@ -49,6 +51,7 @@ Commands:
   render <assessment> <out.pdf> [--kind full|ai-register|soc]
   risk-register export <assessment> --format csv|xlsx --out file
   ai-register export <assessment> --format csv|xlsx --out file
+  soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]
   soc export <assessment> --format docx --out file
   migrate <assessment> [--out file]
   validate <assessment>
@@ -74,7 +77,12 @@ const helpFor: Record<string, string> = {
   Export the crown-jewel risk register (CSV) or full risk register and roadmap workbook (XLSX).`,
   "ai-register": `cg ai-register export <assessment> --format csv|xlsx --out file
   Export the AI use-case register.`,
-  soc: `cg soc export <assessment> --format docx --out file
+  soc: `cg soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]
+  Import an official SOC-CMM Excel workbook (.xlsx) into a standalone SOC assessment (--out) or an existing
+  assessment (--into, updated in place unless --out is also given). Refuses to rewrite a newer-schema file
+  or replace an existing --out file without --force.
+
+cg soc export <assessment> --format docx --out file
   Export the executive SOC maturity Word (.docx) report.`,
   migrate: `cg migrate <assessment> [--out file]
   Write migrated JSON to stdout (or --out). Never overwrites the input without --out.`,
@@ -193,12 +201,11 @@ export async function run(argv: string[]): Promise<number> {
         err(helpFor.soc);
         return EXIT.OK;
       }
-      if (rest[0] !== "export") {
-        err(`unknown soc subcommand '${rest[0]}'`);
-        err(helpFor.soc);
-        return EXIT.INVALID;
-      }
-      return cmdSocExport(rest.slice(1));
+      if (rest[0] === "import") return await cmdSocImport(rest.slice(1));
+      if (rest[0] === "export") return cmdSocExport(rest.slice(1));
+      err(`unknown soc subcommand '${rest[0]}'`);
+      err(helpFor.soc);
+      return EXIT.INVALID;
     }
 
     const handler = commands[command];
@@ -505,6 +512,90 @@ function cmdAiRegisterExport(argv: string[]): number {
   }
   err(`Wrote ${values.out}`);
   out({ out: values.out, format: values.format, rows: table.rows.length });
+  return EXIT.OK;
+}
+
+async function cmdSocImport(argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: {
+      into: { type: "string" },
+      out: { type: "string" },
+      org: { type: "string" },
+      force: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h" },
+    },
+    allowPositionals: true,
+  });
+  if (values.help) {
+    err(helpFor.soc);
+    return EXIT.OK;
+  }
+  const [workbookPath] = positionals;
+  if (!workbookPath || (!values.into && !values.out)) {
+    err('usage: cg soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]');
+    return EXIT.INVALID;
+  }
+  const { catalogue, contentHash } = catalogueOrThrow();
+  if (!catalogue.soc) {
+    err("this build's catalogue does not include the SOC maturity module");
+    return EXIT.CONTENT;
+  }
+
+  let bytes: Uint8Array;
+  try {
+    bytes = readXlsxFile(workbookPath);
+  } catch (e) {
+    err(`cannot read ${workbookPath}: ${(e as Error).message}`);
+    return EXIT.INVALID;
+  }
+
+  let imported;
+  try {
+    imported = await importSocCmmWorkbook(bytes, basename(workbookPath), catalogue.soc);
+  } catch (e) {
+    err(`cannot import SOC-CMM workbook: ${(e as Error).message}`);
+    return EXIT.INVALID;
+  }
+
+  const target = values.out ?? values.into!;
+  const inPlace = Boolean(values.into && (!values.out || resolve(values.out) === resolve(values.into)));
+  const base = values.into
+    ? loadAssessment(values.into, new Set(answerableQuestionIds(catalogue)), { writesBack: true })
+    : { ...emptyAssessment(), mode: "soc" as const };
+  const now = new Date();
+  const next: Assessment = {
+    ...applySocWorkbook(base, imported, { orgName: values.org }),
+    updatedAt: now.toISOString(),
+  };
+  const checked = assessmentSchema.safeParse(next);
+  if (!checked.success) {
+    err(`invalid assessment: ${formatIssues(checked.error.issues).join("; ")}`);
+    return EXIT.INVALID;
+  }
+
+  try {
+    writeFileSync(target, toSaveFile(next, { contentHash, now }), { flag: inPlace || values.force ? "w" : "wx" });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    err(`${target} already exists; pass --force to replace it`);
+    return EXIT.INVALID;
+  }
+  if (imported.allZero) {
+    err("warn: all in-scope scores in this workbook are 0; if edited outside Excel, open and save it in Excel first so cached formula values are written");
+  }
+  err(`Imported ${imported.inScopeCount} in-scope aspects from ${imported.workbook.fileName} into ${target}`);
+  out({
+    out: target,
+    mode: next.mode ?? "full",
+    org: next.org.name,
+    fileName: imported.workbook.fileName,
+    ...(imported.workbook.version ? { version: imported.workbook.version } : {}),
+    aspects: imported.aspectCount,
+    inScope: imported.inScopeCount,
+    comments: imported.commentCount,
+    allZero: imported.allZero,
+  });
   return EXIT.OK;
 }
 
