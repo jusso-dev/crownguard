@@ -202,7 +202,7 @@ test("importing an official SOC-CMM (.xlsx) workbook from the Home Screen produc
   }
 
   const docxDl = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download executive DOCX report" }).click();
+  await page.getByRole("button", { name: "Download SOC maturity report (Word)" }).click();
   const docx = await docxDl;
   expect(docx.suggestedFilename()).toBe("riverbend-soc-soc-maturity-executive-report.docx");
   const docxBytes = await readFile((await docx.path())!);

@@ -405,7 +405,7 @@ export function ReportStep() {
                 disabled={!catalogue.soc || !assessment.soc || docxStatus === "working"}
                 onClick={() => void generateDocx()}
               >
-                {docxStatus === "working" ? "Building DOCX…" : "Download executive DOCX report"}
+                {docxStatus === "working" ? "Building Word report…" : "Download SOC maturity report (Word)"}
               </Button>
               <div className="grid gap-2 sm:grid-cols-2">
                 <Button
@@ -481,7 +481,7 @@ export function ReportStep() {
         )}
         {docxStatus === "done" && (
           <p className="mt-2 text-sm text-ok" role="status">
-            {docxSaved === "saved" ? "Executive DOCX report saved." : "Executive DOCX report downloaded. Check your downloads folder."}
+            {docxSaved === "saved" ? "SOC maturity report saved." : "SOC maturity report downloaded. Check your downloads folder."}
           </p>
         )}
         {socExportStatus === "done" && (
@@ -502,7 +502,7 @@ export function ReportStep() {
         {status === "error" && <p className="mt-3 text-sm text-danger" role="alert">Couldn't build the PDF: {error}</p>}
         {pageStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the accessible report: {pageError}</p>}
         {exportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the {exportKind.toUpperCase()}: {exportError}</p>}
-        {docxStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the DOCX: {docxError}</p>}
+        {docxStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the Word report: {docxError}</p>}
         {socExportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the SOC {socExportKind.toUpperCase()}: {socExportError}</p>}
         {aiExportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the AI register {aiExportKind.toUpperCase()}: {aiExportError}</p>}
         {standalone && (

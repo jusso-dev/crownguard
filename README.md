@@ -212,7 +212,7 @@ the risk register (and, when included, the executive SOC Word `.docx` report and
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/12-branding.png" alt="Branding step with colours from the logo, protective marking and preparer"></td>
-    <td width="50%"><img src="docs/screenshots/13-report.png" alt="Report step with the Generate PDF report button and a save reminder"></td>
+    <td width="50%"><img src="docs/screenshots/13-report.png" alt="Report step with the PDF report, the accessible web page version and the spreadsheet and Word downloads"></td>
   </tr>
 </table>
 

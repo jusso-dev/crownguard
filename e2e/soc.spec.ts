@@ -151,9 +151,9 @@ test("importing an official SOC-CMM workbook keeps custom sector, exact scores a
   // Navigate to Report and export the editable executive Word (.docx) report.
   await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Report/ }).click();
   const dl = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download executive DOCX report" }).click();
+  await page.getByRole("button", { name: "Download SOC maturity report (Word)" }).click();
   const download = await dl;
-  await expect(page.getByRole("status").filter({ hasText: /Executive DOCX report downloaded/ })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /SOC maturity report downloaded/ })).toBeVisible();
   expect(download.suggestedFilename()).toBe("riverbend-energy-soc-maturity-executive-report.docx");
   const bytes = await readFile((await download.path())!);
   expect(bytes.subarray(0, 4).toString("hex")).toBe("504b0304");
