@@ -276,19 +276,17 @@ function soc(s: NonNullable<ReportModel["soc"]>): Part {
   const maturity = (n: number | null) => (n === null ? "Not assessed" : `${one(n)} of 5, ${level(n)}`);
   const capability = (n: number | null, target: number | undefined) =>
     target === undefined ? "Not measured for this domain" : n === null ? "Not assessed" : `${one(n)} of 3, target ${one(target)}`;
-  const gaps = [
-    ...result.priorities.map((p) => ({ ...p, scale: 5, kind: "maturity" })),
-    ...result.capabilityGaps.map((p) => ({ ...p, scale: 3, kind: "capability" })),
-  ];
+  const below = (title: string, scale: number, items: typeof result.priorities) =>
+    items.length > 0 &&
+    html`<h3>${title}, largest gap first</h3>
+<ol>${items.map((p) => html`<li><strong>${p.aspect.name}</strong> (${p.domain}): ${one(p.score)} of ${scale}, target ${one(p.target)}.${p.next && ` Next level, ${p.next.name}: ${p.next.description}`}${p.question && s.notes[p.question.id] && html` <span class="typed">Note: ${s.notes[p.question.id]}</span>`}</li>`)}</ol>`;
   return html`<p>${socSummaryText(s)}</p>
+${s.overallCapability !== null && html`<p>Technology and services capability averages ${one(s.overallCapability)} of 3${s.overallCapabilityTarget !== null && `, against a target of ${one(s.overallCapabilityTarget)}`}.</p>`}
 ${s.provider && html`<p>Who runs security operations: ${socProviders[s.provider]}</p>`}
 ${table("SOC domains", ["Domain", "Maturity", "Target", "Capability", "Aspects scored"], result.domains.map((d) => [d.name, maturity(d.maturity), one(d.target.maturity), capability(d.capability, d.target.capability), `${d.aspects.filter((a) => a.inScope).length} of ${d.aspects.length}`]))}
 ${result.domains.map((d) => table(`${d.name}: aspects`, ["Aspect", "Maturity", "Capability", "Status"], d.aspects.map((a) => [a.name, a.inScope ? maturity(a.maturity) : "Left out of scoring", a.inScope ? capability(a.capability, d.target.capability) : "Left out of scoring", `${socAspectStatus(a, d.target)}${a.unknown ? ", answered Unknown" : ""}`])))}
-${
-  gaps.length > 0 &&
-  html`<h3>Below target, largest gap first</h3>
-<ol>${gaps.map((p) => html`<li><strong>${p.aspect.name}</strong> (${p.domain}): ${p.kind} ${one(p.score)} of ${p.scale}, target ${one(p.target)}.${p.next && ` Next level, ${p.next.name}: ${p.next.description}`}${p.question && s.notes[p.question.id] && html` <span class="typed">Note: ${s.notes[p.question.id]}</span>`}</li>`)}</ol>`
-}
+${below("Below maturity target", 5, result.priorities)}
+${below("Below capability target", 3, result.capabilityGaps)}
 ${
   workbook?.nistCsf &&
   html`<h3>${workbook.nistCsf.version} alignment</h3>
@@ -304,23 +302,25 @@ ${s.licence && html`<p>Licence: ${linkTo(s.licence.url, s.licence.title)}</p>`}
 
 /** Shown in full below the details, so they aren't repeated as codes. */
 const shownApart = new Set(["Example data", "Linked crown jewels", "Open readiness gaps", "Register fields missing"]);
+/** The only fields to write as dates: an identifier such as 2026-10-08 has to stay as the agency wrote it. */
+const dateFields = new Set<string>([aiFieldLabels.impactAssessmentDate, aiFieldLabels.lastReview, aiFieldLabels.nextReview]);
 
 function aiRegister(catalogue: Catalogue, assessment: Assessment, m: ReportModel): Part {
   const r = m.aiRegister!;
   const { headers, rows } = registerTable(catalogue, assessment, { asAt: m.header.generatedAt });
-  const detail = (id: string) => rows[assessment.aiRegister!.entries.findIndex((e) => e.id === id)] ?? [];
   return html`<p>${aiSummaryText(r)} It is separate from the crown-jewel risk ratings and doesn't change them.</p>
 <p>${r.model.appliesTo}</p>
 ${r.dateConfirmation && html`<p>Worked-out dates confirmed by ${r.dateConfirmation.by}${r.dateConfirmation.on && ` on ${safeDayText(r.dateConfirmation.on)}`}.</p>`}
 ${r.share.due && html`<p>Next share with the DTA due ${safeDayText(r.share.due)}, counted from ${r.share.basis === "shared" ? "the last share" : "the register's creation"}${r.share.overdue ? " (overdue)" : r.share.soon && " (due within 30 days)"}.</p>`}
-${r.entries.map((x) => {
-  const row = detail(x.entry.id);
+${r.entries.map((x, at) => {
+  // By position, as both list every entry in order: a file can give two entries the same id.
+  const row = rows[at];
   const notes = Object.entries(x.entry.notes).filter(([, n]) => n.trim());
   return html`<h3>${x.entry.name || "Unnamed use case"}${x.entry.example && " (example, not a real use case)"}</h3>
 ${details([
   ["Scope of the policy", x.inScope === undefined ? "Not checked" : x.inScope ? "In scope" : "Not in scope"],
   // The first column is the name, already the heading. Blank fields are listed below as still to fill in.
-  ...present(headers.map((h, i): [string, Part] => [h, safeDayText(row[i] ?? "")]).filter(([h], i) => i > 0 && !shownApart.has(h))),
+  ...present(headers.map((h, i): [string, Part] => [h, dateFields.has(h) ? safeDayText(row[i]) : row[i]]).filter(([h], i) => i > 0 && !shownApart.has(h))),
 ])}
 ${x.jewels.length > 0 && html`<p>Crown jewels it can reach:</p>${list(x.jewels.map((j) => `${j.jewel.name}${j.risk ? ` (${j.risk.band.toLowerCase()} risk, ${riskScore(j.risk.score)})` : ""}`))}`}
 ${x.themes.some((t) => t.status !== "Not asked") && html`<p>Readiness by theme:</p>${list(x.themes.filter((t) => t.status !== "Not asked").map((t) => `${t.name}: ${t.status}`))}`}

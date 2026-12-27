@@ -213,8 +213,8 @@ export function ReportStep() {
         <StepHeader title="Download your report">
           The PDF is built in your browser. It includes an executive summary, your crown-jewel register, a risk register,
           findings with recommended fixes, a 30/60/90-day roadmap, framework alignment and references. The same
-          report is available as an accessible web page, and the risk register and roadmap as CSV or XLSX for
-          spreadsheets.
+          report is available as an accessible web page. For spreadsheets, download the risk register as CSV, or the
+          risk register and roadmap workbook as XLSX.
         </StepHeader>
       )}
       <Card className="max-w-xl overflow-hidden p-0!">
@@ -360,7 +360,7 @@ export function ReportStep() {
           </Button>
           {!standalone && (
             <>
-              <Button variant="secondary" className="w-full" loading={pageStatus === "working"} disabled={!model} onClick={() => void downloadPage()}>
+              <Button variant="secondary" className="w-full whitespace-normal!" loading={pageStatus === "working"} disabled={!model} onClick={() => void downloadPage()}>
                 {pageStatus === "working" ? "Building web page…" : "Download accessible report (web page)"}
               </Button>
               <p className="text-xs text-muted">The full report as one web page, for screen readers, larger text and small screens. It opens in any browser, offline.</p>

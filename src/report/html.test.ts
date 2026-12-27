@@ -52,6 +52,33 @@ describe("the accessible web page report", () => {
     expect(page.split("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;").length).toBeGreaterThan(9);
   });
 
+  it("keeps each AI use case's own details, exactly as recorded, when two share an id", () => {
+    const a = everything();
+    const [first, second] = a.aiRegister!.entries;
+    a.aiRegister!.entries = [
+      { ...first, id: "same", name: "First", reference: "2026-10-08", impactAssessmentDate: "2026-10-08" },
+      { ...second, id: "same", name: "Second", reference: "REF-2" },
+    ];
+    const page = buildReportHtml(catalogue, a, at);
+    const reference = (name: string) => page.split(`<h3>${name}`)[1].match(/Agency identifier \(reference number\)<\/dt><dd class="typed">([^<]*)/)![1];
+    expect([reference("First"), reference("Second")]).toEqual(["2026-10-08", "REF-2"]);
+    // A real date field is still written out.
+    expect(page.split("<h3>First")[1]).toContain('was last updated</dt><dd class="typed">8 October 2026');
+  });
+
+  it("gives overall SOC capability, and lists maturity and capability gaps apart, each largest first", () => {
+    const a = everything();
+    const { questions } = catalogue.soc!;
+    a.soc = { answers: Object.fromEntries(questions.map((q, i) => [q.id, q.kind === "capability" ? 0 : i % 2 ? 2 : 1])), outOfScope: [] } as Assessment["soc"];
+    const page = buildReportHtml(catalogue, a, at);
+    expect(page).toContain("Technology and services capability averages 0.0 of 3, against a target of 2.0.");
+    const scores = (title: string) => [...page.split(`<h3>${title}, largest gap first</h3>`)[1].split("</ol>")[0].matchAll(/: ([\d.]+) of (\d), target/g)].map((m) => [Number(m[1]), m[2]]);
+    const maturity = scores("Below maturity target");
+    expect(new Set(maturity.map(([, scale]) => scale))).toEqual(new Set(["5"]));
+    expect(maturity.map(([score]) => score)).toEqual(maturity.map(([score]) => score).sort());
+    expect(new Set(scores("Below capability target").map(([, scale]) => scale))).toEqual(new Set(["3"]));
+  });
+
   it("loads nothing and runs nothing", () => {
     const page = buildReportHtml(catalogue, everything(), at);
     expect(page).toContain(`content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"`);

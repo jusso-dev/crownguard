@@ -12,8 +12,14 @@ test("the full report downloads as a web page that passes the accessibility chec
     ai: true,
     essentials: "enterprise-it",
     generatePdf: async () => {
+      // The label wraps inside the button on a narrow screen instead of being clipped.
+      const { width, height } = page.viewportSize()!;
+      await page.setViewportSize({ width: 320, height });
+      const button = page.getByRole("button", { name: "Download accessible report (web page)" });
+      expect(await button.evaluate((b) => b.scrollWidth - b.clientWidth)).toBeLessThanOrEqual(0);
+      await page.setViewportSize({ width, height });
       const download = page.waitForEvent("download");
-      await page.getByRole("button", { name: "Download accessible report (web page)" }).click();
+      await button.click();
       const saved = await download;
       expect(saved.suggestedFilename()).toMatch(/-crown-jewel-risk-\d{4}-\d{2}-\d{2}-\d{4}\.html$/);
       await saved.saveAs(file);
