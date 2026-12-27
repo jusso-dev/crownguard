@@ -141,3 +141,25 @@ test("closing one form leaves another protected when a file gave both crown jewe
   await expect.poll(() => asked.messages).toEqual([expect.stringMatching(/^Discard your changes to “Global admins”\?/)]);
   await expect(description(page)).toHaveValue("Second");
 });
+
+test("Save file says when it leaves out a crown jewel being written, until a complete save", async ({ page }) => {
+  await page.evaluate(() => {
+    // Save as a plain download, not through Chrome's file picker.
+    delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+  });
+  const saveFile = async () => {
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Save file" }).click();
+    return readFileSync((await (await download).path())!, "utf8");
+  };
+  const notice = page.getByText(/^Saved without your changes to “.+”\. To include them/);
+
+  await description(page).fill("Holds patient records");
+  expect(await saveFile()).not.toContain("Holds patient records");
+  await expect(notice).toBeVisible();
+  await expect(description(page)).toHaveValue("Holds patient records");
+
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  expect(await saveFile()).toContain("Holds patient records");
+  await expect(notice).toHaveCount(0);
+});
