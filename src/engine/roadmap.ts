@@ -56,6 +56,32 @@ export function assessmentRoadmap(catalogue: Catalogue, assessment: Assessment):
   );
 }
 
+/** How many actions "the top of the roadmap" means on the Review step. */
+export const TOP_ACTIONS = 5;
+
+export type FixScopeId = "top" | "30" | "60" | "all";
+
+/**
+ * The parts of the roadmap a user can project. A part holding exactly the same actions as an earlier one is left out,
+ * such as "all" when only three actions are open. The actions are compared, not just how many there are: an urgent
+ * critical gap from further down the list can put five actions in the first 30 days that aren't the top five.
+ */
+export function fixScopes(roadmap: RoadmapItem[]): { id: FixScopeId; items: RoadmapItem[] }[] {
+  const scopes: { id: FixScopeId; items: RoadmapItem[] }[] = [
+    { id: "top", items: roadmap.slice(0, TOP_ACTIONS) },
+    { id: "30", items: roadmap.filter((i) => i.phase === phases[0]) },
+    { id: "60", items: roadmap.filter((i) => i.phase !== phases[2]) },
+    { id: "all", items: roadmap },
+  ];
+  const seen = new Set<string>();
+  return scopes.filter(({ items }) => {
+    const key = items.map((i) => i.question.id).join(" ");
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export interface FixProjection {
   posture: { before: number | null; after: number | null };
   /** Crown jewels rated High or Extreme. */

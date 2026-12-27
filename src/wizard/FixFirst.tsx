@@ -1,23 +1,19 @@
 import { useState } from "react";
 import { catalogue } from "../content/catalogue";
 import { questionPlatform, riskScore, type JewelRisk } from "../engine/risk";
-import { assessmentRoadmap, effortLabels, phases, projectFixes, type RoadmapItem } from "../engine/roadmap";
+import { assessmentRoadmap, effortLabels, fixScopes, projectFixes, TOP_ACTIONS, type FixScopeId, type RoadmapItem } from "../engine/roadmap";
 import { pct } from "../engine/percent";
 import { answerText } from "../format/vocab";
 import type { Assessment } from "../format/schema";
 import { firstSentence } from "../report/text";
 import { BandBadge, Card, Field, inputClass, SeverityBadge } from "./ui";
 
-/** How many actions the card lists; the report and workbook carry the whole roadmap. */
-const TOP = 5;
-
-const scopes = [
-  { id: "top", label: "The actions listed above", pick: (items: RoadmapItem[]) => items.slice(0, TOP) },
-  { id: "30", label: "Everything due in the first 30 days", pick: (items: RoadmapItem[]) => items.filter((i) => i.phase === phases[0]) },
-  { id: "60", label: "Everything due in the first 60 days", pick: (items: RoadmapItem[]) => items.filter((i) => i.phase !== phases[2]) },
-  { id: "all", label: "Every open action", pick: (items: RoadmapItem[]) => items },
-] as const;
-type ScopeId = (typeof scopes)[number]["id"];
+const scopeLabels: Record<FixScopeId, string> = {
+  top: "The actions listed above",
+  "30": "Everything due in the first 30 days",
+  "60": "Everything due in the first 60 days",
+  all: "Every open action",
+};
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const protectsText = (item: RoadmapItem) =>
@@ -47,19 +43,16 @@ export function FixFirstCard({
   assessment: Assessment;
   onJumpToControl: (platform: string, domain: string) => void;
 }) {
-  const [scopeId, setScopeId] = useState<ScopeId>("top");
+  const [scopeId, setScopeId] = useState<FixScopeId>("top");
   const roadmap = assessmentRoadmap(catalogue, assessment);
-  const options = scopes
-    .map((s) => ({ ...s, items: s.pick(roadmap) }))
-    // Drop a choice that covers the same actions as the one before it, such as "every open action" when only three are open.
-    .filter((s, i, all) => s.items.length > 0 && (i === 0 || s.items.length !== all[i - 1].items.length));
+  const options = fixScopes(roadmap);
   const scope = options.find((s) => s.id === scopeId) ?? options[0];
   if (!scope) return null;
   const projection = projectFixes(catalogue, assessment, scope.items.map((i) => i.question.id));
   if (projection.jewels.length === 0) return null;
 
   const platformOf = questionPlatform(catalogue, assessment.platforms);
-  const top = roadmap.slice(0, TOP);
+  const top = roadmap.slice(0, TOP_ACTIONS);
   const more = roadmap.length - top.length;
   const { posture, highRisks, jewels } = projection;
   const lowered = jewels.filter((j) => j.after.score < j.before.score);
@@ -114,10 +107,10 @@ export function FixFirstCard({
       <div className="mt-4 rounded-[var(--radius-control)] border border-rule bg-paper p-4">
         <div className="max-w-md">
           <Field label="Projected risk if you complete" hint="The report's roadmap spreads your open actions over 90 days.">
-            <select className={inputClass} value={scope.id} onChange={(e) => setScopeId(e.target.value as ScopeId)}>
+            <select className={inputClass} value={scope.id} onChange={(e) => setScopeId(e.target.value as FixScopeId)}>
               {options.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.label} ({plural(s.items.length, "action")})
+                  {scopeLabels[s.id]} ({plural(s.items.length, "action")})
                 </option>
               ))}
             </select>

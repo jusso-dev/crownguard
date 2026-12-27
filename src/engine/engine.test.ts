@@ -5,7 +5,7 @@ import { emptyAssessment } from "../format/empty";
 import { essentialEight } from "./maturity";
 import { activeQuestions, assessAll, assessJewel, bandOf, explainJewelRisk, gapStats, impactBreakdown, impactOf, isHighRisk, likelihoodOf, overallPosture, scoreOf } from "./risk";
 import { fixtureAssessment } from "./fixture";
-import { assessmentRoadmap, buildRoadmap, projectFixes } from "./roadmap";
+import { assessmentRoadmap, buildRoadmap, fixScopes, projectFixes } from "./roadmap";
 import type { Answer } from "../format/vocab";
 import type { Assessment, CrownJewel } from "../format/schema";
 
@@ -220,6 +220,29 @@ describe("roadmap", () => {
     const items = buildRoadmap([ms, aws], [tenant, account], {}, (x) => (x === ms ? "microsoft" : "aws"));
     expect(items.find((i) => i.question === ms)?.jewels).toEqual([tenant]);
     expect(items.find((i) => i.question === aws)?.jewels).toEqual([account]);
+  });
+});
+
+describe("roadmap parts offered for projection", () => {
+  const roadmapOf = (qs: Question[]) => buildRoadmap(qs, [jewel()], {}, () => "microsoft");
+  const ids = (qs: Question[]) => Object.fromEntries(fixScopes(roadmapOf(qs)).map((s) => [s.id, s.items.map((i) => i.question.id)]));
+  const n = (count: number, over: Partial<Question>, from = 1) =>
+    Array.from({ length: count }, (_, i) => q(`MS-ID-${String(from + i).padStart(3, "0")}`, over));
+
+  it("keeps the first 30 days when it has as many actions as the top of the list but not the same ones", () => {
+    // Nine gaps put three in the first 30 days by rank. Two critical, medium-effort gaps rank last and are fast-tracked.
+    const qs = [...n(7, { severity: "high", effort: "S" }), ...n(2, { severity: "critical", effort: "M" }, 8)];
+    const scopes = ids(qs);
+    expect(scopes.top).toEqual(["MS-ID-001", "MS-ID-002", "MS-ID-003", "MS-ID-004", "MS-ID-005"]);
+    expect(scopes["30"]).toEqual(["MS-ID-001", "MS-ID-002", "MS-ID-003", "MS-ID-008", "MS-ID-009"]);
+  });
+
+  it("leaves out a part that repeats an earlier one, even when they aren't next to each other", () => {
+    // Seven equal gaps: the first 60 days are the top five, with a different first 30 days in between.
+    const offered = (qs: Question[]) => fixScopes(roadmapOf(qs)).map((s) => s.id);
+    expect(offered(n(7, {}))).toEqual(["top", "30", "all"]);
+    expect(offered(n(1, {}))).toEqual(["top"]);
+    expect(fixScopes([])).toEqual([]);
   });
 });
 
