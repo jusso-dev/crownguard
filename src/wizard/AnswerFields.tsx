@@ -15,7 +15,7 @@ export function AnswerState({ answer, missingReason }: { answer: Answer | undefi
 export function AnswerButtons({ label, answer, onAnswer }: { label: string; answer: Answer | undefined; onAnswer: (a: Answer) => void }) {
   return (
     <div
-      className="mt-4 grid max-w-md grid-cols-5 gap-px overflow-hidden rounded-[var(--radius-control)] border border-field bg-field"
+      className="mt-4 grid max-w-md grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.35fr)_minmax(0,1fr)] gap-px overflow-hidden rounded-[var(--radius-control)] border border-field bg-field"
       role="radiogroup"
       aria-label={label}
       onKeyDown={radioKeys}
