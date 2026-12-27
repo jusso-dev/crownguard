@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { catalogue } from "../../content/catalogue";
 import { useEnsurePlatforms } from "../../content/useCatalogue";
 import { tiers, type AssetType, type Tier } from "../../content/schema";
@@ -7,6 +7,7 @@ import { impactBreakdown, impactOf, RISK_SCALE } from "../../engine/risk";
 import { classifications, dsls, exposures, impactRatings, regulations, type Classification, type Dsl, type ImpactRating, type Regulation } from "../../format/vocab";
 import type { Assessment, CrownJewel } from "../../format/schema";
 import { confirmAction } from "../confirmAction";
+import { mayDiscardDraft, useDraft } from "../drafts";
 import { useStore } from "../store";
 import { Button, Card, CheckboxPill, Field, FieldGroup, inputClass, radioKeys, radioTab, StepHeader } from "../ui";
 
@@ -83,11 +84,18 @@ export function JewelsStep() {
 function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) {
   const { assessment, removeJewel } = useStore();
   const [editing, setEditing] = useState<CrownJewel | null>(null);
+  const formId = useId();
   const addRef = useRef<HTMLButtonElement>(null);
   const jewels = assessment.jewels.filter((j) => j.platform === platform && j.assetType === asset.id);
   const closeForm = () => {
     setEditing(null);
     requestAnimationFrame(() => addRef.current?.focus());
+  };
+
+  /** Swap the open form for another crown jewel's. The one already open stays as it is. */
+  const edit = async (next: CrownJewel) => {
+    if (editing && (editing.id === next.id || !(await mayDiscardDraft(formId)))) return;
+    setEditing(next);
   };
 
   const blank = (): CrownJewel => ({
@@ -112,7 +120,7 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
           <h4 className="text-base font-semibold leading-snug">{asset.name}</h4>
           <p className="mt-1 max-w-[68ch] text-sm leading-relaxed text-ink-2">{asset.description}</p>
         </div>
-        <Button ref={addRef} variant="secondary" onClick={() => setEditing(blank())} aria-label={`Add crown jewel: ${asset.name}`}>
+        <Button ref={addRef} variant="secondary" onClick={() => void edit(blank())} aria-label={`Add crown jewel: ${asset.name}`}>
           + Add
         </Button>
       </div>
@@ -134,7 +142,7 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
                 {j.dsl ? ` · ${dsls[j.dsl]}` : ""}
               </span>
               <span className="ml-auto flex gap-1">
-                <Button variant="ghost" aria-label={`Edit ${j.name}`} onClick={() => setEditing(j)}>Edit</Button>
+                <Button variant="ghost" aria-label={`Edit ${j.name}`} onClick={() => void edit(j)}>Edit</Button>
                 <Button
                   variant="ghost"
                   aria-label={`Remove ${j.name}`}
@@ -152,7 +160,7 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
           ))}
         </ul>
       )}
-      {editing && <JewelForm key={editing.id} asset={asset} initial={editing} onDone={closeForm} />}
+      {editing && <JewelForm key={editing.id} formId={formId} asset={asset} initial={editing} onDone={closeForm} />}
     </Card>
   );
 }
@@ -164,12 +172,13 @@ function removalWarning(jewel: CrownJewel, { aiRegister }: Assessment): string {
   return `Remove “${jewel.name.trim() || "this crown jewel"}”? Its ratings, exposures and description will be lost.${links}`;
 }
 
-function JewelForm({ asset, initial, onDone }: { asset: AssetType; initial: CrownJewel; onDone: () => void }) {
+function JewelForm({ formId, asset, initial, onDone }: { formId: string; asset: AssetType; initial: CrownJewel; onDone: () => void }) {
   const upsertJewel = useStore((s) => s.upsertJewel);
   const [j, setJ] = useState(initial);
   const set = (patch: Partial<CrownJewel>) => setJ((x) => ({ ...x, ...patch }));
   const toggle = <T,>(list: T[], v: T, on: boolean) => (on ? [...list, v] : list.filter((x) => x !== v));
   const impact = impactBreakdown(j);
+  useDraft(formId, j.name.trim() || asset.name, JSON.stringify(j) !== JSON.stringify(initial));
 
   return (
     <form
@@ -177,7 +186,7 @@ function JewelForm({ asset, initial, onDone }: { asset: AssetType; initial: Crow
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) {
           e.preventDefault();
-          onDone();
+          void mayDiscardDraft(formId).then((ok) => ok && onDone());
         }
       }}
       onSubmit={(e) => {
