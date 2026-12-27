@@ -408,8 +408,10 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
                   ? "Below target"
                   : capBelow
                     ? "Capability gap"
-                    : "On target";
-            const statusColor = !a.inScope || unassessed ? "64748B" : below || capBelow ? "B45309" : "15803D";
+                    : a.maturity === null
+                      ? "Maturity not assessed"
+                      : "On target";
+            const statusColor = !a.inScope || unassessed || (!below && !capBelow && a.maturity === null) ? "64748B" : below || capBelow ? "B45309" : "15803D";
             const comp = completenessByAspect.get(`${d.id}:${a.id}`);
             return [
               { text: a.name, bold: a.inScope },

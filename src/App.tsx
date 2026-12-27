@@ -477,6 +477,7 @@ function FileUnlockForm({
   const [pass, setPass] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const passRef = useRef<HTMLInputElement>(null);
   return (
     <form
       className="mx-auto flex max-w-6xl flex-wrap items-end gap-3"
@@ -490,6 +491,7 @@ function FileUnlockForm({
           if (err) {
             setError(err);
             setPass("");
+            requestAnimationFrame(() => passRef.current?.focus());
           }
         });
       }}
@@ -497,18 +499,24 @@ function FileUnlockForm({
       <div className="min-w-[16rem] flex-1">
         <Field label="Passphrase for this file" hint="There is no recovery if you have forgotten it.">
           <input
+            ref={passRef}
             id="file-unlock-pass"
             type="password"
             autoComplete="current-password"
             className={inputClass}
             value={pass}
-            onChange={(e) => setPass(e.target.value)}
+            onChange={(e) => {
+              setPass(e.target.value);
+              if (error) setError(null);
+            }}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "file-unlock-error" : undefined}
             autoFocus
             required
           />
         </Field>
         {error && (
-          <p role="alert" className="mt-1.5 text-sm text-danger">
+          <p id="file-unlock-error" role="alert" className="mt-1.5 text-sm text-danger">
             {error}
           </p>
         )}

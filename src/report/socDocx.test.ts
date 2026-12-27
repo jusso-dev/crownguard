@@ -163,6 +163,37 @@ describe("executive SOC Word (.docx) report", () => {
     expect(blankText).toContain("Answers as at");
   });
 
+  it("labels an in-scope aspect with null maturity and on-target capability as Maturity not assessed instead of On target", () => {
+    const a = emptyAssessment();
+    a.mode = "soc";
+    a.org.name = "Riverbend Health";
+    a.soc = {
+      answers: {},
+      outOfScope: [],
+      workbook: {
+        fileName: "capability-only.xlsx",
+        importedAt: "2026-10-09T10:00:00.000Z",
+        domains: [
+          {
+            id: "technology",
+            name: "Technology",
+            maturity: null,
+            targetMaturity: 3,
+            capability: 3,
+            targetCapability: 2,
+            aspects: [
+              { id: "log-monitoring", name: "Log monitoring", maturity: null, capability: 3, inScope: true },
+              { id: "endpoint-monitoring", name: "Endpoint monitoring", maturity: 3.5, capability: 2.5, inScope: true },
+            ],
+          },
+        ],
+      },
+    };
+    const text = new TextDecoder().decode(buildSocDocx(catalogue, a));
+    expect(text).toContain('<w:color w:val="64748B"/><w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr><w:t xml:space="preserve">Maturity not assessed</w:t>');
+    expect(text).toContain('<w:color w:val="15803D"/><w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr><w:t xml:space="preserve">On target</w:t>');
+  });
+
   it("preserves line breaks in multi-line assessor notes and comments as Word <w:br/> elements", () => {
     const a = emptyAssessment();
     a.mode = "soc";

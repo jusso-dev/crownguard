@@ -120,12 +120,17 @@ test("encrypted save and open round trip", async ({ page }) => {
 
   await page.getByTestId("import-input").setInputFiles(path!);
   await expect(page.getByText(/protected with a passphrase/i)).toBeVisible();
-  await page.getByLabel(/Passphrase for this file/).fill("wrong");
+  const fileUnlockInput = page.getByLabel(/Passphrase for this file/);
+  await fileUnlockInput.fill("wrong");
   await page.getByRole("button", { name: "Unlock file" }).click();
   await expect(page.getByRole("alert")).toContainText(/Wrong passphrase|damaged/i);
+  await expect(fileUnlockInput).toHaveAttribute("aria-invalid", "true");
+  await expect(fileUnlockInput).toHaveAttribute("aria-describedby", "file-unlock-error");
+  await expect(fileUnlockInput).toBeFocused();
   await expect(page.getByLabel("Organisation name")).toHaveCount(0);
 
-  await page.getByLabel(/Passphrase for this file/).fill("file-pass-5678");
+  await fileUnlockInput.fill("file-pass-5678");
+  await expect(fileUnlockInput).not.toHaveAttribute("aria-invalid", "true");
   await page.getByRole("button", { name: "Unlock file" }).click();
   await expect(page.getByText(/Opened Secret Crown Co/)).toBeVisible();
   // File was saved on the Environment step; jump back to confirm the org name restored.
