@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { catalogue } from "../../content/catalogue";
 import { pct } from "../../engine/percent";
 import { type AiKind, type AiQuestion } from "../../content/schema";
@@ -187,7 +187,13 @@ export function AiRegisterStep() {
           next={entries[index + 1]?.entry}
           onNext={(id) => {
             setActive(id);
+            window.scrollTo({ top: 0 });
             focusHeading(heading);
+          }}
+          onRemoved={(remaining) => {
+            window.scrollTo({ top: 0 });
+            if (remaining > 0) focusHeading(heading);
+            else requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-ai-add] button")?.focus());
           }}
         />
       ) : (
@@ -433,6 +439,7 @@ function Entry({
   onGapBasis,
   next,
   onNext,
+  onRemoved,
 }: {
   r: AiReadiness;
   /** Standalone AI register flow: no crown jewels or Controls answers to relate this use case to. */
@@ -442,6 +449,7 @@ function Entry({
   onGapBasis: (b: GapFilter) => void;
   next?: AiUseCase;
   onNext: (id: string) => void;
+  onRemoved: (remaining: number) => void;
 }) {
   const update = useStore((s) => s.updateAiUseCase);
   const removeAiUseCase = useStore((s) => s.removeAiUseCase);
@@ -749,7 +757,11 @@ function Entry({
         <Button
           variant="ghost"
           onClick={() => {
-            if (confirm(`Remove “${e.name || "this use case"}” from the register?`)) removeAiUseCase(e.id);
+            if (confirm(`Remove “${e.name || "this use case"}” from the register?`)) {
+              const remaining = (useStore.getState().assessment.aiRegister?.entries.length ?? 1) - 1;
+              removeAiUseCase(e.id);
+              onRemoved(remaining);
+            }
           }}
         >
           Remove this use case
@@ -769,8 +781,23 @@ function NotificationDraft({ entry }: { entry: AiUseCase }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => { clearTimeout(copyTimer.current); }, []);
   const text = draft ?? derived;
   const src = catalogue.sources.get("dta-ai-accountability");
+
+  async function handleCopy() {
+    clearTimeout(copyTimer.current);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyError("");
+      setCopied(true);
+      copyTimer.current = setTimeout(() => setCopied(false), 2500);
+    } catch (e) {
+      setCopied(false);
+      setCopyError((e as Error).message || "the clipboard isn't available");
+    }
+  }
   return (
     <div className="mt-5 rounded-[var(--radius-control)] border border-rule bg-paper px-4 py-3 text-sm" data-testid="ai-notification">
       <p className="max-w-[68ch] text-ink-2">
@@ -790,7 +817,7 @@ function NotificationDraft({ entry }: { entry: AiUseCase }) {
         }}
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button variant="secondary" onClick={() => void copyText(text, setCopied, setCopyError)}>
+        <Button variant="secondary" onClick={() => void handleCopy()}>
           Copy notification text
         </Button>
         {draft !== null && draft !== derived && (
@@ -811,18 +838,6 @@ function NotificationDraft({ entry }: { entry: AiUseCase }) {
       </p>
     </div>
   );
-}
-
-async function copyText(text: string, setCopied: (v: boolean) => void, setCopyError: (v: string) => void) {
-  try {
-    await navigator.clipboard.writeText(text);
-    setCopyError("");
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
-  } catch (e) {
-    setCopied(false);
-    setCopyError((e as Error).message || "the clipboard isn't available");
-  }
 }
 
 function ReadinessCard({ q, entry }: { q: AiQuestion; entry: AiUseCase }) {

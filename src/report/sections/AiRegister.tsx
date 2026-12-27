@@ -51,7 +51,9 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
         ]}
       />
 
-      {r.entries.length > 0 && (
+      {r.entries.length === 0 ? (
+        <Text style={s.p}>No AI use cases have been recorded yet.</Text>
+      ) : (
         <Table
           rows={r.entries}
           columns={[
@@ -115,7 +117,11 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
                 <View key={g.question.id} wrap={false} style={{ flexDirection: "row", gap: 5, marginBottom: 2 }}>
                   <Text style={{ width: 44, fontSize: 7, color: severityColors[g.question.severity], fontWeight: 600, textTransform: "uppercase", paddingTop: 1 }}>{g.question.severity}</Text>
                   <Text style={{ flex: 1, fontSize: 8.5 }}>
-                    {g.question.question} <Text style={{ color: muted }}>({answerText(g.answer)} · {basisLabel(g.question.basis)}) </Text>
+                    {g.question.question}{" "}
+                    <Text style={{ color: muted }}>
+                      ({answerText(g.answer)}
+                      {basisLabel(g.question.basis) ? ` · ${basisLabel(g.question.basis)}` : ""})
+                    </Text>{" "}
                     <Text style={{ fontWeight: 600 }}>Fix: </Text>
                     {firstSentence(g.question.remediation)}
                   </Text>

@@ -483,6 +483,13 @@ describe("standalone AI register report", () => {
     expect(text).not.toContain("EXAMPLE");
     expect(text).toContain("3 use cases in the register");
   }, 120_000);
+
+  it("renders a clean empty state when no AI use cases are recorded yet", async () => {
+    const empty = standaloneAssessment(false);
+    empty.aiRegister = { entries: [] };
+    const text = await pdfText(empty, "ai-register");
+    expect(text).toContain("No AI use cases have been recorded yet.");
+  }, 120_000);
 });
 
 describe("standalone SOC maturity report", () => {
