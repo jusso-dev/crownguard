@@ -465,14 +465,20 @@ pub fn to_save_file(a: &Assessment) -> Result<String> {
     let mut out = a.clone();
     out.schema = Some(SCHEMA_URL.into());
     out.schema_version = SCHEMA_VERSION;
-    let content_hash = a.rest.get("savedBy").and_then(|s| s.get("contentHash")).cloned();
+    out.rest.remove("version");
+    let content_hash = a
+        .rest
+        .get("savedBy")
+        .and_then(|s| s.get("contentHash"))
+        .and_then(Value::as_str)
+        .filter(|h| h.encode_utf16().count() <= 64);
     let mut saved_by = json!({
         "app": "crownguard-tui",
         "appVersion": env!("CARGO_PKG_VERSION"),
         "savedAt": now_iso(),
     });
     if let Some(hash) = content_hash {
-        saved_by["contentHash"] = hash;
+        saved_by["contentHash"] = json!(hash);
     }
     out.rest.insert("savedBy".into(), saved_by);
     Ok(serde_json::to_string_pretty(&out)?)
@@ -657,5 +663,20 @@ mod tests {
         assert!(!soc_c.contains_key("legacyWorkbook"));
         let saved_c: Value = serde_json::from_str(&to_save_file(&c).unwrap()).unwrap();
         assert!(validator.iter_errors(&saved_c).next().is_none());
+    }
+
+    #[test]
+    fn to_save_file_drops_legacy_version_and_invalid_content_hash() {
+        let mut a = Assessment::empty();
+        a.rest.insert("version".into(), json!(1));
+        a.rest.insert("savedBy".into(), json!({ "contentHash": Value::Null }));
+        let saved: Value = serde_json::from_str(&to_save_file(&a).unwrap()).unwrap();
+        assert!(saved.get("version").is_none());
+        assert!(saved["savedBy"].get("contentHash").is_none());
+
+        a.rest
+            .insert("savedBy".into(), json!({ "contentHash": "9f2c1ab34de56780" }));
+        let saved_ok: Value = serde_json::from_str(&to_save_file(&a).unwrap()).unwrap();
+        assert_eq!(saved_ok["savedBy"]["contentHash"], "9f2c1ab34de56780");
     }
 }

@@ -108,6 +108,6 @@ mod tests {
         a.platforms.push("microsoft".into());
         let out = text(&cat, &a);
         assert!(out.starts_with("Riverbend Health: posture "));
-        assert!(!out.contains('—'));
+        assert!(!out.contains('\u{2014}'));
     }
 }
