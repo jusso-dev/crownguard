@@ -4,7 +4,7 @@ import { useEnsurePlatforms } from "../../content/useCatalogue";
 import type { Question } from "../../content/schema";
 import { e8Title } from "../../engine/maturity";
 import { activeQuestions, effectiveAnswers, isGap, isSatisfied, needsReason } from "../../engine/risk";
-import { answerLabels, type Answer } from "../../format/vocab";
+import { answerLabels, answerText, type Answer } from "../../format/vocab";
 import type { Evidence } from "../../format/schema";
 import { focusQuestion } from "../a11y";
 import { FindQuestion } from "../FindQuestion";
@@ -77,7 +77,7 @@ export function ControlsStep() {
       <FindQuestion
         questions={questions}
         sectionOf={(q) => groups.find((g) => g.questions.includes(q))?.domain.name ?? ""}
-        answers={answers}
+        statusOf={(q) => (needsReason(assessment, q.id) ? "N/A, reason needed" : answerText(assessment.answers[q.id]))}
         onPick={(q) => {
           const target = groups.find((g) => g.questions.includes(q));
           if (!target) return;

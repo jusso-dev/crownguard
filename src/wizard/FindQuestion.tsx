@@ -1,26 +1,29 @@
 import { useState, type FormEvent } from "react";
+import { catalogue } from "../content/catalogue";
 import type { Question } from "../content/schema";
 import { findQuestions } from "../engine/findQuestions";
-import { answerText, type Answer } from "../format/vocab";
 import { Field, inputClass } from "./ui";
 
 /** Results listed at once. Past this, another word narrows it faster than scrolling. */
 const SHOWN = 8;
 
+const frameworkName = (id: string) => catalogue.frameworks.get(id)?.shortName ?? id;
+
 /** Search every question on the Controls step, whichever section it is in, and go straight to it. */
 export function FindQuestion({
   questions,
   sectionOf,
-  answers,
+  statusOf,
   onPick,
 }: {
   questions: Question[];
   sectionOf: (q: Question) => string;
-  answers: Record<string, Answer>;
+  /** The answer as the question's own card shows it. */
+  statusOf: (q: Question) => string;
   onPick: (q: Question) => void;
 }) {
   const [query, setQuery] = useState("");
-  const found = findQuestions(questions, query);
+  const found = findQuestions(questions, query, frameworkName);
   const searched = /[\p{L}\p{N}]/u.test(query);
   const pick = (q: Question) => {
     setQuery("");
@@ -60,7 +63,7 @@ export function FindQuestion({
               >
                 {q.question}
                 <span className="mt-0.5 block text-xs text-muted">
-                  <span className="font-mono text-[0.6875rem]">{q.id}</span> · {sectionOf(q)} · {answerText(answers[q.id])}
+                  <span className="font-mono text-[0.6875rem]">{q.id}</span> · {sectionOf(q)} · {statusOf(q)}
                 </span>
               </button>
             </li>

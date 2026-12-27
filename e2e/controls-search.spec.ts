@@ -53,6 +53,12 @@ test("Enter opens the best match, and a search with no match says so", async ({ 
   const id = (await page.locator("article[data-question]").nth(2).getAttribute("data-question"))!;
   const find = page.getByTestId("find-question");
   const box = find.getByRole("searchbox");
+  // An N/A with no reason reads as it does on its card, not as unanswered.
+  const card = page.locator(`article[data-question="${id}"]`);
+  await card.getByRole("radio", { name: "N/A", exact: true }).click();
+  await box.fill(id);
+  await expect(find.getByRole("button", { name: new RegExp(id) })).toContainText("N/A, reason needed");
+
   await box.fill("zzzz");
   await expect(find.getByRole("status")).toHaveText("No questions match. Try fewer words.");
   await box.press("Enter");
@@ -61,7 +67,7 @@ test("Enter opens the best match, and a search with no match says so", async ({ 
   // Typed without its dashes and in lower case.
   await box.fill(id.toLowerCase().replaceAll("-", " "));
   await box.press("Enter");
-  await expect(page.locator(`article[data-question="${id}"]`).getByRole("heading")).toBeFocused();
+  await expect(card.getByRole("heading")).toBeFocused();
 });
 
 test("a broad search lists a few results, says how many there are and fits a phone", async ({ page }) => {

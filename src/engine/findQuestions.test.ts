@@ -3,7 +3,8 @@ import { catalogue } from "../content/catalogue";
 import { findQuestions } from "./findQuestions";
 
 const questions = [...catalogue.platforms.values()].flatMap((b) => b.questions);
-const ids = (query: string) => findQuestions(questions, query).map((q) => q.id);
+const shortName = (id: string) => catalogue.frameworks.get(id)?.shortName ?? id;
+const ids = (query: string) => findQuestions(questions, query, shortName).map((q) => q.id);
 
 describe("finding a question", () => {
   it("puts a control id first, however it is typed", () => {
@@ -12,6 +13,7 @@ describe("finding a question", () => {
     const family = ids("AWS-IAM");
     const count = questions.filter((q) => q.id.startsWith("AWS-IAM-")).length;
     expect(family.slice(0, count).every((id) => id.startsWith("AWS-IAM-"))).toBe(true);
+    expect(ids("iam aws").slice(0, count)).toEqual(family.slice(0, count));
   });
 
   it("needs every word, in any order, and matches the start of a word", () => {
@@ -35,6 +37,15 @@ describe("finding a question", () => {
     const mapped = questions.filter((q) => q.refs.some((r) => r.ref === "ISM-1508")).map((q) => q.id);
     expect(mapped.length).toBeGreaterThan(0);
     expect(ids("ISM-1508")).toEqual(expect.arrayContaining(mapped));
+  });
+
+  it("finds a reference by the framework name shown beside it", () => {
+    const nist = questions.filter((q) => q.refs.some((r) => r.framework === "nist-csf-2" && r.ref === "PR.AA-05")).map((q) => q.id);
+    expect(nist.length).toBeGreaterThan(0);
+    expect(ids("NIST PR.AA-05")).toEqual(expect.arrayContaining(nist));
+    const backups = questions.filter((q) => q.e8.some((t) => t.strategy === "regular-backups" && t.level === 1)).map((q) => q.id);
+    expect(backups.length).toBeGreaterThan(0);
+    expect(ids("Essential Eight backups ML1")).toEqual(expect.arrayContaining(backups));
   });
 
   it("finds nothing for an empty or punctuation-only search, and treats symbols as plain text", () => {
