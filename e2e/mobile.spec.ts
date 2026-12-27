@@ -33,3 +33,28 @@ test("every step fits a 390px phone screen without horizontal scroll", async ({ 
   await page.getByRole("button", { name: /^Next:/ }).click();
   await noOverflow("report");
 });
+
+test("the import cards give their text the full width on a phone, with the button underneath", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const stacked = async (card: string, button: string | RegExp) => {
+    const region = page.getByRole("region", { name: card });
+    const text = (await region.locator("p").first().boundingBox())!;
+    const action = (await region.getByRole("button", { name: button }).boundingBox())!;
+    expect(text.width, card).toBeGreaterThan(280);
+    expect(action.y, card).toBeGreaterThanOrEqual(text.y + text.height);
+  };
+  await page.goto("./");
+  await page.getByRole("button", { name: "Full crown-jewel assessment" }).click();
+  await expect(page.locator("#step-heading")).toBeFocused();
+  await page.getByLabel("Organisation name").fill("Riverbend Health");
+  const next = () => page.getByRole("button", { name: /^Next:/ }).click();
+  await next();
+  await page.getByRole("checkbox", { name: /Microsoft 365/ }).check();
+  await next();
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await next();
+  await stacked("Import automated scan results", "Import scan results");
+  await next();
+  await stacked("Import official SOC-CMM workbook", "Import SOC-CMM (.xlsx)");
+});
