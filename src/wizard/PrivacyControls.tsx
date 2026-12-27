@@ -6,6 +6,28 @@ import { applyProtection } from "./store";
 import { unlockProgress } from "./unlock";
 import { HERE, THIS } from "./where";
 
+const ephemeralListeners = new Set<() => void>();
+
+/** Subscribe to ephemeral-mode changes across screens and protection updates. */
+export function subscribeEphemeral(listener: () => void) {
+  ephemeralListeners.add(listener);
+  const unsubscribeProtection = subscribeProtection(listener);
+  return () => {
+    ephemeralListeners.delete(listener);
+    unsubscribeProtection();
+  };
+}
+
+/** Notify all ephemeral-mode subscribers after `setEphemeralMode` updates the flag. */
+export function notifyEphemeral() {
+  for (const listener of ephemeralListeners) listener();
+}
+
+/** Read the current ephemeral-mode flag reactively so toggles and status lines never drift out of sync. */
+export function useEphemeralMode() {
+  return useSyncExternalStore(subscribeEphemeral, isEphemeralMode, isEphemeralMode);
+}
+
 /** Passphrase fields: optional protection for browser progress and/or a saved file. */
 export function PassphraseFields({
   idPrefix,
@@ -15,7 +37,8 @@ export function PassphraseFields({
   /** Called only after the current protection operation is acknowledged. */
   onApplied?: (protectedWithPassphrase: boolean) => void;
 }) {
-  const protection = useSyncExternalStore(subscribeProtection, protectionSnapshot);
+  const protection = useSyncExternalStore(subscribeProtection, protectionSnapshot, protectionSnapshot);
+  const ephemeral = useEphemeralMode();
   const pending = protection === "pending";
   const active = hasSessionPassphrase();
   const mounted = useRef(false);
@@ -29,6 +52,24 @@ export function PassphraseFields({
   const [error, setError] = useState<{ field: "pass" | "confirm"; message: string } | null>(null);
   const passRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+
+  useEffect(() => {
+    if (open) {
+      passRef.current?.focus();
+    } else if (wasOpen.current) {
+      triggerRef.current?.focus();
+    }
+    wasOpen.current = open;
+  }, [open]);
+
+  function cancel() {
+    setOpen(false);
+    setPass("");
+    setConfirm("");
+    setError(null);
+  }
 
   async function apply(e: FormEvent) {
     e.preventDefault();
@@ -63,6 +104,9 @@ export function PassphraseFields({
     if (!mounted.current || !ok || protectionOperation() !== revision) return;
     setOpen(false);
     onApplied?.(false);
+    requestAnimationFrame(() => {
+      if (mounted.current) triggerRef.current?.focus();
+    });
   }
 
   const feedback = <>
@@ -79,7 +123,7 @@ export function PassphraseFields({
         </p>
         {feedback}
         <div className="mt-2 flex flex-wrap gap-2">
-          <Button variant="secondary" disabled={pending} onClick={() => setOpen(true)}>
+          <Button ref={triggerRef} variant="secondary" disabled={pending} onClick={() => setOpen(true)}>
             Change passphrase
           </Button>
           <Button variant="ghost" disabled={pending} onClick={() => void clearProtection()}>
@@ -93,12 +137,12 @@ export function PassphraseFields({
   if (!open) {
     return (
       <div>
-        <Button variant="secondary" disabled={pending} onClick={() => setOpen(true)}>
+        <Button ref={triggerRef} variant="secondary" disabled={pending} onClick={() => setOpen(true)}>
           Protect with a passphrase
         </Button>
         {feedback}
         <p className="mt-2 text-xs leading-relaxed text-muted">
-          {isEphemeralMode()
+          {ephemeral
             ? "Optional. Protects saved files and recovery data for this session. Local protection is not confirmed."
             : `Optional. Encrypts the copy kept ${HERE} and any file you save while the passphrase is set.`} There is no recovery if you forget it.
         </p>
@@ -108,7 +152,17 @@ export function PassphraseFields({
 
   const errorId = `${idPrefix}-error`;
   return (
-    <form className="space-y-3" onSubmit={(e) => void apply(e)}>
+    <form
+      className="space-y-3"
+      noValidate
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented && !pending) {
+          e.preventDefault();
+          cancel();
+        }
+      }}
+      onSubmit={(e) => void apply(e)}
+    >
       {feedback}
       <Field label="Passphrase" hint="At least 8 characters. Kept in memory only for this visit.">
         <input
@@ -158,17 +212,12 @@ export function PassphraseFields({
         passphrase will not partially load the assessment.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={pending}>Apply passphrase</Button>
+        <Button type="submit" loading={pending}>Apply passphrase</Button>
         <Button
           variant="ghost"
           type="button"
           disabled={pending}
-          onClick={() => {
-            setOpen(false);
-            setPass("");
-            setConfirm("");
-            setError(null);
-          }}
+          onClick={cancel}
         >
           Cancel
         </Button>
@@ -185,7 +234,7 @@ export function EphemeralToggle({
   onBeforeEnable?: () => boolean;
   onChange?: (on: boolean) => void;
 }) {
-  const [on, setOn] = useState(isEphemeralMode);
+  const on = useEphemeralMode();
 
   function toggle(next: boolean) {
     if (next) {
@@ -200,7 +249,7 @@ export function EphemeralToggle({
     }
     setEphemeralMode(next);
     const actual = isEphemeralMode();
-    setOn(actual);
+    notifyEphemeral();
     onChange?.(actual);
     void applyProtection(getSessionPassphrase());
   }
@@ -260,7 +309,7 @@ export function UnlockCard({
     <div className="mx-auto mt-4 max-w-xl overflow-hidden rounded-[var(--radius-card)] border border-rule bg-surface">
       <form className="p-7" onSubmit={(e) => void submit(e)}>
         <p className="mono-label text-accent">Protected</p>
-        <h1 className="mt-2 text-[1.75rem] font-semibold leading-tight">Enter passphrase</h1>
+        <h1 id="step-heading" tabIndex={-1} className="mt-2 text-[1.75rem] font-semibold leading-tight outline-none">Enter passphrase</h1>
         <p className="mt-3 text-sm leading-relaxed text-ink-2">
           Progress {HERE} is encrypted. Enter the passphrase to unlock it. A wrong passphrase will not load
           anything. There is no recovery if you have forgotten it.
@@ -297,7 +346,9 @@ export function UnlockCard({
           <Button
             variant="danger"
             type="button"
+            disabled={busy}
             onClick={() => {
+              if (busy) return;
               if (window.confirm(`Remove the encrypted progress from ${THIS}? You will need a saved file to get it back.`)) {
                 onForget();
               }

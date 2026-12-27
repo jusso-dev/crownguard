@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { formatAbn, isValidAbn } from "../../engine/abn";
 import { emptyAssessment } from "../../format/empty";
 import type { Mode } from "../../format/vocab";
@@ -19,7 +20,19 @@ const markings = ["OFFICIAL", "OFFICIAL: Sensitive", "PROTECTED", "DSL-2", "DSL-
 export function BrandingStep() {
   const { assessment, setBranding } = useStore();
   const b = assessment.branding;
-  const custom = !markings.includes(b.marking);
+  const [colorReset, setColorReset] = useState(0);
+  const [customMarking, setCustomMarking] = useState(() => !markings.includes(b.marking));
+  const [seenAssessment, setSeenAssessment] = useState(assessment.createdAt);
+  const primaryInput = useRef<HTMLInputElement>(null);
+  const customMarkingInput = useRef<HTMLInputElement>(null);
+
+  if (assessment.createdAt !== seenAssessment) {
+    setSeenAssessment(assessment.createdAt);
+    setCustomMarking(!markings.includes(b.marking));
+    setColorReset((n) => n + 1);
+  }
+
+  const custom = customMarking || !markings.includes(b.marking);
   const defaults = emptyAssessment().branding;
   const customColours = b.primary !== defaults.primary || b.accent !== defaults.accent;
 
@@ -63,22 +76,38 @@ export function BrandingStep() {
             </fieldset>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <ColorField label="Primary colour" value={b.primary} onChange={(primary) => setBranding({ primary })} />
-            <ColorField label="Accent colour" value={b.accent} onChange={(accent) => setBranding({ accent })} />
+            <ColorField
+              label="Primary colour"
+              value={b.primary}
+              resetKey={colorReset}
+              inputRef={primaryInput}
+              onChange={(primary) => setBranding({ primary })}
+            />
+            <ColorField
+              label="Accent colour"
+              value={b.accent}
+              resetKey={colorReset}
+              onChange={(accent) => setBranding({ accent })}
+            />
           </div>
           {customColours && (
             <div>
               <Button
                 variant="ghost"
                 className="min-h-8 px-2.5 py-1 text-xs"
-                onClick={() => setBranding({ primary: defaults.primary, accent: defaults.accent })}
+                onClick={() => {
+                  setBranding({ primary: defaults.primary, accent: defaults.accent });
+                  setColorReset((n) => n + 1);
+                  // The reset button disappears once colours return to defaults; keep focus on the first colour field.
+                  primaryInput.current?.focus();
+                }}
               >
                 Reset default colours
               </Button>
             </div>
           )}
           {tooLightForText(b.primary) && (
-            <p className="text-sm text-warn">
+            <p role="status" className="text-sm text-warn">
               The primary colour is light, so headings will use a darker shade ({readableOn(b.primary).toUpperCase()}) to stay readable.
             </p>
           )}
@@ -89,7 +118,16 @@ export function BrandingStep() {
             <select
               className={inputClass}
               value={custom ? "__custom" : b.marking}
-              onChange={(e) => setBranding({ marking: e.target.value === "__custom" ? "" : e.target.value })}
+              onChange={(e) => {
+                if (e.target.value === "__custom") {
+                  setCustomMarking(true);
+                  setBranding({ marking: "" });
+                  requestAnimationFrame(() => customMarkingInput.current?.focus());
+                } else {
+                  setCustomMarking(false);
+                  setBranding({ marking: e.target.value });
+                }
+              }}
             >
               {markings.map((m) => <option key={m}>{m}</option>)}
               <option value="__custom">Custom…</option>
@@ -97,7 +135,14 @@ export function BrandingStep() {
           </Field>
           {custom && (
             <Field label="Custom protective marking" hint="Up to 80 characters. Printed in full in every page header and footer.">
-              <input className={inputClass} maxLength={80} value={b.marking} onChange={(e) => setBranding({ marking: e.target.value })} placeholder="Marking text" />
+              <input
+                ref={customMarkingInput}
+                className={inputClass}
+                maxLength={80}
+                value={b.marking}
+                onChange={(e) => setBranding({ marking: e.target.value })}
+                placeholder="Marking text"
+              />
             </Field>
           )}
           <Field label="Prepared for">
@@ -108,14 +153,14 @@ export function BrandingStep() {
           </Field>
         </div>
 
-        <figure className="self-start lg:sticky lg:top-24">
+        <figure className="min-w-0 self-start lg:sticky lg:top-24">
           <figcaption className="mono-label mb-2 text-muted">Cover preview</figcaption>
           <Card className="p-0">
           <div className="overflow-hidden rounded-[var(--radius-card)]">
             <div className="h-2" style={{ background: b.accent }} />
             <div className="flex aspect-[1/1.414] flex-col justify-between p-6" style={{ background: b.primary, color: textOn(b.primary) }}>
-              <div>
-                <div className="text-[10px] font-semibold tracking-wider">{b.marking}</div>
+              <div className="min-w-0">
+                <div className="break-words text-[10px] font-semibold tracking-wider">{b.marking}</div>
                 {b.logoDataUrl && (
                   <img
                     src={b.logoDataUrl}
@@ -124,7 +169,7 @@ export function BrandingStep() {
                   />
                 )}
               </div>
-              <div className="my-4">
+              <div className="my-4 min-w-0">
                 <div className="text-[10px] uppercase tracking-widest opacity-85">{coverTitles[modeOf(assessment)]}</div>
                 <div className="mt-1 break-words font-display text-xl font-semibold leading-tight tracking-[-0.02em]">{assessment.org.name || "Your organisation"}</div>
                 {assessment.org.abn && isValidAbn(assessment.org.abn) && (
@@ -132,7 +177,7 @@ export function BrandingStep() {
                 )}
                 <div className="mt-3 h-0.5 w-10" style={{ background: b.accent }} />
               </div>
-              <div className="space-y-0.5 text-[10px] leading-snug opacity-85">
+              <div className="min-w-0 space-y-0.5 text-[10px] leading-snug opacity-85">
                 {b.preparedFor && <div className="truncate">Prepared for: {b.preparedFor}</div>}
                 {b.preparedBy && <div className="truncate">Prepared by: {b.preparedBy}</div>}
               </div>

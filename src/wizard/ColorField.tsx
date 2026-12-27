@@ -1,21 +1,77 @@
-import { useId, useState } from "react";
+import { useId, useState, type Ref } from "react";
 import { parseHex } from "../theme/color";
 import { inputClass } from "./ui";
 
+export interface ColorFieldSyncState {
+  text: string;
+  seen: string;
+  seenReset: number;
+  touched: boolean;
+}
+
+/**
+ * Reconcile local hex input state against external value changes (swatch, logo colour extraction, opening a file)
+ * and explicit resets (even when `value` itself did not change because invalid text was never applied).
+ */
+export function reconcileColorField(
+  state: ColorFieldSyncState,
+  value: string,
+  resetKey: number,
+): ColorFieldSyncState {
+  if (resetKey !== state.seenReset) {
+    return {
+      text: value.toUpperCase(),
+      seen: value,
+      seenReset: resetKey,
+      touched: false,
+    };
+  }
+  if (value !== state.seen) {
+    return {
+      text: parseHex(state.text) === value ? state.text : value.toUpperCase(),
+      seen: value,
+      seenReset: state.seenReset,
+      touched: false,
+    };
+  }
+  return state;
+}
+
 /** Colour swatch picker plus a hex code box, kept in sync. Invalid hex is flagged and not applied. */
-export function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
+export function ColorField({
+  label,
+  value,
+  onChange,
+  resetKey = 0,
+  inputRef,
+}: {
+  label: string;
+  value: string;
+  onChange: (hex: string) => void;
+  resetKey?: number;
+  inputRef?: Ref<HTMLInputElement>;
+}) {
   const id = useId();
   const [text, setText] = useState(value.toUpperCase());
   const [seen, setSeen] = useState(value);
+  const [seenReset, setSeenReset] = useState(resetKey);
   const [touched, setTouched] = useState(false);
 
-  // Follow outside changes (swatch, logo colour extraction, opening a file) without an effect.
-  if (value !== seen) {
-    setSeen(value);
-    if (parseHex(text) !== value) setText(value.toUpperCase());
+  // Follow outside changes (swatch, logo colour extraction, opening a file, or reset) without an effect.
+  const synced = reconcileColorField({ text, seen, seenReset, touched }, value, resetKey);
+  if (
+    synced.text !== text ||
+    synced.seen !== seen ||
+    synced.seenReset !== seenReset ||
+    synced.touched !== touched
+  ) {
+    setText(synced.text);
+    setSeen(synced.seen);
+    setSeenReset(synced.seenReset);
+    setTouched(synced.touched);
   }
-  const parsed = parseHex(text);
-  const invalid = touched && parsed === null;
+  const parsed = parseHex(synced.text);
+  const invalid = synced.touched && parsed === null;
 
   return (
     <div>
@@ -28,12 +84,17 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
           aria-label={`${label} picker`}
           className="h-10 w-12 shrink-0 cursor-pointer rounded-[var(--radius-control)] border border-field bg-surface p-1"
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            setTouched(false);
+            setText(e.target.value.toUpperCase());
+            onChange(e.target.value);
+          }}
         />
         <input
+          ref={inputRef}
           id={`${id}-hex`}
           className={`${inputClass} font-mono uppercase tabular-nums ${invalid ? "border-danger!" : ""}`}
-          value={text}
+          value={synced.text}
           maxLength={7}
           spellCheck={false}
           autoComplete="off"
@@ -52,7 +113,7 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
         />
       </div>
       {invalid && (
-        <p id={`${id}-err`} className="mt-1 text-xs text-danger">
+        <p id={`${id}-err`} role="alert" className="mt-1 text-xs text-danger">
           Use a hex code like #0B5D4B or #0B5.
         </p>
       )}
