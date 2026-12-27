@@ -43,11 +43,38 @@ const workIn = (a: Assessment) => {
   const { progress, updatedAt, ...work } = a;
   void progress;
   void updatedAt;
-  return JSON.stringify(work);
+  return JSON.stringify(sortKeys(work));
 };
+
+/** The same value with every object's keys in order: clearing a field and typing it again moves it to the end. */
+function sortKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, sortKeys(v)]));
+}
 
 /** Whether two assessments hold the same work, wherever each was left. */
 export const sameWork = (a: Assessment, b: Assessment) => a === b || workIn(a) === workIn(b);
+
+/**
+ * Whether anything the user entered would be lost with this assessment. Wider than `hasProgress`, which only decides
+ * whether to offer "Welcome back": an ABN or a logo with no organisation name yet counts here. Choosing what to start
+ * from the home screen, which sets the mode, the platform and an empty module, doesn't.
+ */
+export function hasWork(a: Assessment): boolean {
+  if (hasProgress(a)) return true;
+  const { createdAt: _started, entries = [], ...register } = a.aiRegister ?? {};
+  void _started;
+  const { answers = {}, outOfScope = [], ...socRest } = a.soc ?? {};
+  const untouched = blank();
+  return (
+    entries.length + Object.keys(register).length + Object.keys(answers).length + outOfScope.length + Object.keys(socRest).length > 0 ||
+    !sameWork(
+      { ...a, mode: undefined, platforms: [], modules: {}, licence: {}, aiRegister: undefined, soc: undefined },
+      { ...untouched, createdAt: a.createdAt },
+    )
+  );
+}
 
 const soc = (a: Assessment): NonNullable<Assessment["soc"]> => a.soc ?? { answers: {}, outOfScope: [] };
 

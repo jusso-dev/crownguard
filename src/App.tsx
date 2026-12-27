@@ -25,7 +25,7 @@ import {
 import { summariseSocResume } from "./wizard/resumeSummary";
 import { toEncryptedSaveFile, toSaveFile } from "./format/saveFile";
 import { getSessionPassphrase, hasLockedEnvelope, setSessionPassphrase } from "./wizard/sessionSecrets";
-import { hasProgress, sameWork, storageAvailable, useReachable, useStep, useStore } from "./wizard/store";
+import { hasProgress, hasWork, sameWork, storageAvailable, useReachable, useStep, useStore } from "./wizard/store";
 import { currentStep, modeOf, stepIndex, stepsFor, stepsOf, type StepId } from "./wizard/flow";
 import { Button, Card, Field, inputClass } from "./wizard/ui";
 import { forgetProgress } from "./wizard/unlock";
@@ -643,7 +643,7 @@ export function App() {
   const hasUnsavedWork = useCallback(() => {
     const { assessment: current, readOnly } = useStore.getState();
     const saved = lastSavedAssessment.current;
-    return !readOnly && hasProgress(current) && !(saved && sameWork(saved, current));
+    return !readOnly && hasWork(current) && !(saved && sameWork(saved, current));
   }, []);
   /** Bumps on every file open so stale async platform loads or decryptions cannot land over a newer open. */
   const openSeq = useRef(0);
@@ -762,8 +762,16 @@ export function App() {
     afterStepChange(i, steps.length, steps[i] ?? "");
   };
 
+  /** Ask before `name` replaces an open assessment with work that may not be in a file. */
+  const confirmReplace = (name: string) =>
+    confirmAction(
+      `Open ${name}? It will replace ${useStore.getState().assessment.org.name.trim() || "the assessment you have open"} ${HERE}, which has work that may not be saved to a file. Choose Cancel, then Save file, if you want to keep it.`,
+    );
+
   /** Show a file this build only partly understands, without any risk of writing it back over the user's work. */
-  function openReadOnly(a: Assessment) {
+  async function openReadOnly(a: Assessment) {
+    // The autosaved copy is left alone and comes back on reload, unless this session isn't being kept.
+    if (isEphemeralMode() && hasUnsavedWork() && !(await confirmReplace(a.org.name.trim() || "this file"))) return;
     const seq = ++openSeq.current;
     startImportBusy.current = false;
     setStartImport(null);
@@ -804,12 +812,15 @@ export function App() {
       return;
     }
     if (seq !== openSeq.current) return;
-    const open = useStore.getState().assessment;
-    if (hasUnsavedWork() && !sameWork(open, parsed.assessment)) {
-      const replace = await confirmAction(
-        `Open ${parsed.assessment.org.name.trim() || file?.name || "this file"}? It will replace ${open.org.name.trim() || "the assessment you have open"} ${HERE}, which has work that may not be saved to a file. Choose Cancel, then Save file, if you want to keep it.`,
-      );
-      if (!replace || seq !== openSeq.current) return;
+    if (hasUnsavedWork() && !sameWork(useStore.getState().assessment, parsed.assessment)) {
+      const replace = await confirmReplace(parsed.assessment.org.name.trim() || file?.name || "this file");
+      if (seq !== openSeq.current) return;
+      if (!replace) {
+        // An encrypted file's passphrase form has gone, so its instruction and focus go too.
+        setNotice(undefined);
+        requestAnimationFrame(() => openFileButton.current?.focus());
+        return;
+      }
     }
     // Clear read-only before load() so the newly opened assessment actually persists to autosave.
     if (useStore.getState().readOnly) useStore.getState().setReadOnly(false);
@@ -842,7 +853,7 @@ export function App() {
     if (parsed.kind === "newer") {
       const ahead = parsed.assessment;
       const actions: Notice["actions"] = [];
-      if (ahead) actions.push({ label: "Open read-only", onClick: () => openReadOnly(ahead) });
+      if (ahead) actions.push({ label: "Open read-only", onClick: () => void openReadOnly(ahead) });
       actions.push({ label: "Cancel", onClick: () => setNotice(undefined) });
       setNotice({
         kind: "warn",
@@ -973,7 +984,7 @@ export function App() {
   }
 
   async function startNew() {
-    if (!hasProgress(assessment) || await confirmAction(`Start a new assessment? The current one will be removed from ${THIS}. Choose Cancel, then Save file, if you want to keep it.`)) closeAssessment("start");
+    if (!hasWork(assessment) || await confirmAction(`Start a new assessment? The current one will be removed from ${THIS}. Choose Cancel, then Save file, if you want to keep it.`)) closeAssessment("start");
   }
 
   /** Start a standalone SOC maturity assessment directly from an official SOC-CMM Excel workbook (.xlsx). */
