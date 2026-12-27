@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -358,6 +358,26 @@ describe("cg render", () => {
     expect(text).toContain(top.jewel.name);
     expect(text).toContain("AI use-case register");
   }, 120_000);
+
+  it("writes the full report as an accessible web page for an .html file name", async () => {
+    const path = join(dir(), "a.crownguard.json");
+    const a = writeAssessment(path);
+    const page = join(dir(), "report.html");
+    const r = await capture(["render", path, page]);
+    expect(r.code).toBe(EXIT.OK);
+    const text = readFileSync(page, "utf8");
+    expect(text.startsWith("<!doctype html>")).toBe(true);
+    expect(text).toContain(`Crown-jewel risk assessment: ${a.org.name}`);
+    expect(text).toContain('<h2 id="risk-register">Risk register</h2>');
+
+    for (const kind of ["ai-register", "soc"]) {
+      const other = join(dir(), "other.html");
+      const refused = await capture(["render", path, other, "--kind", kind]);
+      expect(refused.code).toBe(EXIT.INVALID);
+      expect(refused.stderr).toContain("can't be written as a web page");
+      expect(existsSync(other)).toBe(false);
+    }
+  });
 
   it("rejects unknown --kind", async () => {
     const path = join(dir(), "a.crownguard.json");
