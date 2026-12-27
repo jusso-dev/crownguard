@@ -113,7 +113,7 @@
     scoped to the relevant organisational units where possible, and super admin is reserved for
     tasks only it can perform.
   remediation: >-
-    Review Account > Admin roles. Assign prebuilt roles such as Help Desk Admin, User Management
+    Under Account > Admin roles, assign prebuilt roles such as Help Desk Admin, User Management
     Admin, Groups Admin or Services Admin, or custom roles with only the privileges needed, scope
     them to organisational units, and remove super admin from anyone who can work with less.
   effort: M

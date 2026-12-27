@@ -32,6 +32,7 @@ import { BandBadge, bandClasses, Card, ExampleBadge, StepHeader, Tile } from "..
 import { IsmBaselineCard, useIsmSummary } from "../IsmBaseline";
 import { EssentialsCard } from "../EssentialsOption";
 import { CompareCard } from "../CompareCard";
+import { FixFirstCard } from "../FixFirst";
 import { aiFieldLabels, aiRegisterSummary } from "../../engine/aiRegister";
 
 
@@ -78,11 +79,11 @@ export function ReviewStep() {
     }
   };
 
-  const jumpToQuestionDomain = (q: { domain: string } & (typeof questions)[number]) => {
-    const pid = platformOf(q);
-    if (pid) setSection(`${pid}:${q.domain}`);
+  const jumpToControls = (pid: string | undefined, domain: string) => {
+    if (pid) setSection(`${pid}:${domain}`);
     setStep(stepIndex("full", "controls"));
   };
+  const jumpToQuestionDomain = (q: (typeof questions)[number]) => jumpToControls(platformOf(q), q.domain);
 
   return (
     <>
@@ -189,6 +190,8 @@ export function ReviewStep() {
           )}
         </Card>
       </div>
+
+      <FixFirstCard assessment={assessment} onJumpToControl={jumpToControls} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
@@ -308,10 +311,7 @@ export function ReviewStep() {
 
       <CompareCard
         current={assessment}
-        onJumpToControl={(pid, domain) => {
-          setSection(`${pid}:${domain}`);
-          setStep(stepIndex("full", "controls"));
-        }}
+        onJumpToControl={jumpToControls}
       />
     </>
   );
@@ -699,7 +699,7 @@ function Heatmap({
         <div />
         <div className="pt-1 text-center text-muted" style={{ gridColumn: `span ${RISK_SCALE}` }}>Likelihood → · rows: impact</div>
       </div>
-      <div className="mt-3 flex flex-wrap gap-2 text-[0.6875rem]" aria-label="Risk band legend">
+      <div className="mt-3 flex flex-wrap gap-2 text-[0.6875rem] lg:max-w-[15rem]" aria-label="Risk band legend">
         {bands.map((band, i) => (
           <span key={band} className={`mono-label rounded-[4px] px-1.5 py-0.5 ${bandClasses[band]}`}>
             {band} {bandFloors[band]}–{i + 1 < bands.length ? bandFloors[bands[i + 1]] - 1 : RISK_SCALE * RISK_SCALE}

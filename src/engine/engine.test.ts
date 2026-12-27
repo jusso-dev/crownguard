@@ -3,8 +3,9 @@ import { catalogue } from "../content/catalogue";
 import type { Question } from "../content/schema";
 import { emptyAssessment } from "../format/empty";
 import { essentialEight } from "./maturity";
-import { activeQuestions, assessAll, assessJewel, bandOf, explainJewelRisk, gapStats, impactBreakdown, impactOf, likelihoodOf, scoreOf } from "./risk";
-import { buildRoadmap } from "./roadmap";
+import { activeQuestions, assessAll, assessJewel, bandOf, explainJewelRisk, gapStats, impactBreakdown, impactOf, isHighRisk, likelihoodOf, overallPosture, scoreOf } from "./risk";
+import { fixtureAssessment } from "./fixture";
+import { assessmentRoadmap, buildRoadmap, fixScopes, projectFixes } from "./roadmap";
 import type { Answer } from "../format/vocab";
 import type { Assessment, CrownJewel } from "../format/schema";
 
@@ -219,6 +220,74 @@ describe("roadmap", () => {
     const items = buildRoadmap([ms, aws], [tenant, account], {}, (x) => (x === ms ? "microsoft" : "aws"));
     expect(items.find((i) => i.question === ms)?.jewels).toEqual([tenant]);
     expect(items.find((i) => i.question === aws)?.jewels).toEqual([account]);
+  });
+});
+
+describe("roadmap parts offered for projection", () => {
+  const roadmapOf = (qs: Question[]) => buildRoadmap(qs, [jewel()], {}, () => "microsoft");
+  const ids = (qs: Question[]) => Object.fromEntries(fixScopes(roadmapOf(qs)).map((s) => [s.id, s.items.map((i) => i.question.id)]));
+  const n = (count: number, over: Partial<Question>, from = 1) =>
+    Array.from({ length: count }, (_, i) => q(`MS-ID-${String(from + i).padStart(3, "0")}`, over));
+
+  it("keeps the first 30 days when it has as many actions as the top of the list but not the same ones", () => {
+    // Nine gaps put three in the first 30 days by rank. Two critical, medium-effort gaps rank last and are fast-tracked.
+    const qs = [...n(7, { severity: "high", effort: "S" }), ...n(2, { severity: "critical", effort: "M" }, 8)];
+    const scopes = ids(qs);
+    expect(scopes.top).toEqual(["MS-ID-001", "MS-ID-002", "MS-ID-003", "MS-ID-004", "MS-ID-005"]);
+    expect(scopes["30"]).toEqual(["MS-ID-001", "MS-ID-002", "MS-ID-003", "MS-ID-008", "MS-ID-009"]);
+  });
+
+  it("leaves out a part that repeats an earlier one, even when they aren't next to each other", () => {
+    // Seven equal gaps: the first 60 days are the top five, with a different first 30 days in between.
+    const offered = (qs: Question[]) => fixScopes(roadmapOf(qs)).map((s) => s.id);
+    expect(offered(n(7, {}))).toEqual(["top", "30", "all"]);
+    expect(offered(n(1, {}))).toEqual(["top"]);
+    expect(fixScopes([])).toEqual([]);
+  });
+});
+
+describe("projected risk once fixes are in place", () => {
+  const assessment = fixtureAssessment(catalogue, ["microsoft", "aws"]);
+  const roadmap = assessmentRoadmap(catalogue, assessment);
+
+  it("matches the scores after the same controls are answered Yes", () => {
+    const ids = roadmap.slice(0, 5).map((r) => r.question.id);
+    const projection = projectFixes(catalogue, assessment, ids);
+    const done: Assessment = { ...assessment, answers: { ...assessment.answers, ...Object.fromEntries(ids.map((id) => [id, "yes" as const])) } };
+    const rescored = new Map(assessAll(catalogue, done).map((r) => [r.jewel.id, r.score]));
+
+    expect(projection.posture).toEqual({ before: overallPosture(catalogue, assessment).score, after: overallPosture(catalogue, done).score });
+    expect(projection.posture.after!).toBeGreaterThan(projection.posture.before!);
+    expect(projection.jewels.map((j) => j.before.jewel.id)).toEqual(assessAll(catalogue, assessment).map((r) => r.jewel.id));
+    for (const j of projection.jewels) expect(j.after.score).toBe(rescored.get(j.before.jewel.id));
+  });
+
+  it("never raises a score, and leaves only exposure-driven risk once every gap is closed", () => {
+    const projection = projectFixes(catalogue, assessment, roadmap.map((r) => r.question.id));
+    expect(projection.posture.after).toBe(1);
+    for (const j of projection.jewels) {
+      expect(j.after.score).toBeLessThanOrEqual(j.before.score);
+      expect(j.after.gaps).toEqual([]);
+      expect(j.after.likelihood).toBe(likelihoodOf({ weight: 1, gap: 0 }, j.after.jewel.exposures.length, false));
+    }
+    expect(projection.highRisks.after).toBe(projection.jewels.filter((j) => isHighRisk(j.after.band)).length);
+  });
+
+  it("leaves the assessment itself unchanged and changes nothing when no fixes are picked", () => {
+    const copy = structuredClone(assessment);
+    projectFixes(catalogue, assessment, roadmap.map((r) => r.question.id));
+    expect(assessment).toEqual(copy);
+    const none = projectFixes(catalogue, assessment, []);
+    expect(none.posture.after).toBe(none.posture.before);
+    for (const j of none.jewels) expect(j.after).toEqual(j.before);
+  });
+
+  it("keeps crown jewels that share an id apart", () => {
+    const [first, second] = assessment.jewels;
+    const twins: Assessment = { ...assessment, jewels: [{ ...first, id: "same" }, { ...second, id: "same" }] };
+    const projection = projectFixes(catalogue, twins, []);
+    expect(projection.jewels).toHaveLength(2);
+    for (const j of projection.jewels) expect(j.after.jewel).toBe(j.before.jewel);
   });
 });
 

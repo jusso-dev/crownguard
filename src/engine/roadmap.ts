@@ -1,7 +1,7 @@
-import { severities, type Question } from "../content/schema";
-import { answerValue, impactOf, isGap, questionsForJewel } from "./risk";
+import { severities, type Catalogue, type Question } from "../content/schema";
+import { activeQuestions, answerValue, assessAll, effectiveAnswers, impactOf, isGap, isHighRisk, overallPosture, questionPlatform, questionsForJewel, type JewelRisk } from "./risk";
 import type { Answer } from "../format/vocab";
-import type { CrownJewel } from "../format/schema";
+import type { Assessment, CrownJewel } from "../format/schema";
 
 export const phases = ["0–30 days", "31–60 days", "61–90 days"] as const;
 export type Phase = (typeof phases)[number];
@@ -17,6 +17,7 @@ export interface RoadmapItem {
 }
 
 const effortCost = { S: 1, M: 2, L: 3 } as const;
+export const effortLabels = { S: "Small", M: "Medium", L: "Large" } as const satisfies Record<Question["effort"], string>;
 
 /** `platformOf` names each question's platform, so a control only counts towards jewels on that platform. */
 export function buildRoadmap(
@@ -43,4 +44,70 @@ export function buildRoadmap(
     const phase = phases[i < n / 3 || urgent ? 0 : i < (2 * n) / 3 ? 1 : 2];
     return { ...item, phase };
   });
+}
+
+/** The roadmap for an assessment: its open gaps on the selected platforms, in the order the report lists them. */
+export function assessmentRoadmap(catalogue: Catalogue, assessment: Assessment): RoadmapItem[] {
+  return buildRoadmap(
+    activeQuestions(catalogue, assessment),
+    assessment.jewels.filter((j) => assessment.platforms.includes(j.platform)),
+    effectiveAnswers(assessment),
+    questionPlatform(catalogue, assessment.platforms),
+  );
+}
+
+/** How many actions "the top of the roadmap" means on the Review step. */
+export const TOP_ACTIONS = 5;
+
+export type FixScopeId = "top" | "30" | "60" | "all";
+
+/**
+ * The parts of the roadmap a user can project. A part holding exactly the same actions as an earlier one is left out,
+ * such as "all" when only three actions are open. The actions are compared, not just how many there are: an urgent
+ * critical gap from further down the list can put five actions in the first 30 days that aren't the top five.
+ */
+export function fixScopes(roadmap: RoadmapItem[]): { id: FixScopeId; items: RoadmapItem[] }[] {
+  const scopes: { id: FixScopeId; items: RoadmapItem[] }[] = [
+    { id: "top", items: roadmap.slice(0, TOP_ACTIONS) },
+    { id: "30", items: roadmap.filter((i) => i.phase === phases[0]) },
+    { id: "60", items: roadmap.filter((i) => i.phase !== phases[2]) },
+    { id: "all", items: roadmap },
+  ];
+  const seen = new Set<string>();
+  return scopes.filter(({ items }) => {
+    const key = items.map((i) => i.question.id).join(" ");
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export interface FixProjection {
+  posture: { before: number | null; after: number | null };
+  /** Crown jewels rated High or Extreme. */
+  highRisks: { before: number; after: number };
+  /** Every in-scope crown jewel, highest current risk first. */
+  jewels: { before: JewelRisk; after: JewelRisk }[];
+}
+
+/**
+ * The scores if these controls were fully in place and nothing else changed. It rescores a copy of the assessment with
+ * the same engine, so a projection always matches what the user sees once they record the fix as Yes.
+ */
+export function projectFixes(catalogue: Catalogue, assessment: Assessment, questionIds: Iterable<string>): FixProjection {
+  const answers = { ...assessment.answers };
+  for (const id of questionIds) answers[id] = "yes";
+  const fixed: Assessment = { ...assessment, answers };
+  const before = assessAll(catalogue, assessment);
+  // Matched by the jewel object, which both assessments share: a hand-edited file can repeat an id.
+  const afterByJewel = new Map(assessAll(catalogue, fixed).map((r) => [r.jewel, r]));
+  const jewels = before.map((r) => ({ before: r, after: afterByJewel.get(r.jewel) ?? r }));
+  return {
+    posture: { before: overallPosture(catalogue, assessment).score, after: overallPosture(catalogue, fixed).score },
+    highRisks: {
+      before: jewels.filter((j) => isHighRisk(j.before.band)).length,
+      after: jewels.filter((j) => isHighRisk(j.after.band)).length,
+    },
+    jewels,
+  };
 }
