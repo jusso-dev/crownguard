@@ -58,3 +58,31 @@ test("the import cards give their text the full width on a phone, with the butto
   await next();
   await stacked("Import official SOC-CMM workbook", "Import SOC-CMM (.xlsx)");
 });
+
+test("choosing a crown jewel on a phone shows its breakdown, and its risk score fits", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./");
+  await page.getByRole("button", { name: "Full crown-jewel assessment" }).click();
+  await page.getByLabel("Organisation name").fill("Riverbend Health");
+  const next = () => page.getByRole("button", { name: /^Next:/ }).click();
+  await next();
+  await page.getByRole("checkbox", { name: /Microsoft 365/ }).check();
+  await next();
+  for (let i = 0; i < 6; i++) {
+    await page.getByRole("button", { name: /^Add crown jewel:/ }).nth(i).click();
+    await page.getByRole("button", { name: "Save crown jewel" }).click();
+  }
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+
+  const table = page.getByRole("region", { name: "Crown jewels by risk" });
+  expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(table.getByText(/^\d+\/25$/).first()).toBeVisible();
+
+  const choice = table.getByRole("button").first();
+  await choice.click();
+  const heading = page.getByRole("heading", { name: /^Score breakdown and gaps for/ });
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  // Clear of the sticky header.
+  const header = (await page.locator("header").first().boundingBox())!;
+  expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height);
+});
