@@ -43,10 +43,11 @@ logo and colours.
   "Not applicable" sheet when the assessment has justified N/A controls) as an editable and accessible alternative to the
   untagged PDF. When SOC maturity or the AI use-case register is included in a full assessment, the Report step also
   offers the SOC Word (`.docx`), CSV and XLSX downloads and the AI register CSV and XLSX downloads.
-- **Save and come back.** Progress saves automatically in your browser as you go. Return later and you pick up
-  on the same step and section. **Save file** (or Ctrl/⌘ S) writes a `.crownguard.json` copy without moving you off
-  the question you're on; in Chrome and Edge later saves update the same file. **Open file** carries on from a saved
-  copy, including older ones: open it, add a logo or ABN, and regenerate the report.
+- **Save and come back.** Progress saves automatically in your browser as you go. Return later and you pick up on the
+  same step and section. **Save file** (or Ctrl/⌘ S) writes a `.crownguard.json` copy without moving you off the
+  question you're on; in Chrome and Edge later saves update the same file. **Open file** carries on from a saved copy,
+  including older ones: open it, add a logo or ABN, and regenerate the report. If the assessment you have open may not
+  be saved to a file, it asks before replacing it.
 - **Optional scan import.** Already run a scanner? Import its results on the Controls step to pre-fill answers where its
   checks are decisive (all pass = Yes, all fail = No, mixed = Partial; a pass alongside a check the scan couldn't
   settle, such as one needing review, is Partial). Today that covers [M365-Secure](https://github.com/jusso-dev/M365-Secure)

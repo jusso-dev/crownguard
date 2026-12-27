@@ -83,7 +83,10 @@ async function desktop(page: Page, baseURL: string, state?: Desktop): Promise<De
       case "plugin:dialog|message": {
         // Return the selected native button label, including cancellation when requested.
         d.asked.push(String(a.message));
-        await d.holdAsk;
+        // Only the next prompt is held: one that opens meanwhile is answered as usual.
+        const held = d.holdAsk;
+        d.holdAsk = undefined;
+        await held;
         const buttons = a.buttons as { OkCancelCustom?: string[]; OkCustom?: string } | string | undefined;
         if (typeof buttons === "object") return buttons.OkCancelCustom?.[d.cancelAsk ? 1 : 0] ?? buttons.OkCustom;
         if (buttons === "OkCancel" && d.cancelAsk) return "Cancel";
@@ -275,6 +278,8 @@ test("a yes given for one assessment never removes another opened while the prom
   d.openPaths.push(path);
   await page.getByRole("button", { name: "Open file" }).click();
   await expect(page).toHaveTitle(/Wattle Creek Council/);
+  // Opening it asked too, as the first assessment was never saved to a file.
+  expect(d.asked[1]).toMatch(/^Open Wattle Creek Council\? It will replace Riverbend Health on this device, which/);
   release();
   await expect.poll(() => [...d.db.values()].join("")).toContain("Wattle Creek Council");
   // Give a wrongly accepted answer time to clear it.

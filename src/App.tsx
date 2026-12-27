@@ -25,7 +25,7 @@ import {
 import { summariseSocResume } from "./wizard/resumeSummary";
 import { toEncryptedSaveFile, toSaveFile } from "./format/saveFile";
 import { getSessionPassphrase, hasLockedEnvelope, setSessionPassphrase } from "./wizard/sessionSecrets";
-import { hasProgress, storageAvailable, useReachable, useStep, useStore } from "./wizard/store";
+import { hasProgress, hasWork, sameWork, storageAvailable, useReachable, useStep, useStore } from "./wizard/store";
 import { currentStep, modeOf, stepIndex, stepsFor, stepsOf, type StepId } from "./wizard/flow";
 import { Button, Card, Field, inputClass } from "./wizard/ui";
 import { forgetProgress } from "./wizard/unlock";
@@ -637,8 +637,14 @@ export function App() {
   const [screen, setScreen] = useState<"start" | "resume" | "wizard">("start");
   const [fileSave, setFileSave] = useState<{ file: string; at: string; downloaded: boolean }>();
   const [saver] = useState(() => platform.createFileSaver());
-  /** Assessment object at the last successful file save; undefined when unsaved or edited since. */
+  /** The assessment as its file last held it, from a save or from opening it; undefined when it was never in one. */
   const lastSavedAssessment = useRef<Assessment | undefined>(undefined);
+  /** Whether replacing or losing the open assessment would lose work that isn't in a file. */
+  const hasUnsavedWork = useCallback(() => {
+    const { assessment: current, readOnly } = useStore.getState();
+    const saved = lastSavedAssessment.current;
+    return !readOnly && hasWork(current) && !(saved && sameWork(saved, current));
+  }, []);
   /** Bumps on every file open so stale async platform loads or decryptions cannot land over a newer open. */
   const openSeq = useRef(0);
   /** The encrypted file waiting for its passphrase, so a later save can go back to it. */
@@ -741,15 +747,13 @@ export function App() {
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!isEphemeralMode()) return;
-      const current = useStore.getState().assessment;
-      if (!hasProgress(current)) return;
-      if (lastSavedAssessment.current === current) return;
+      if (!hasUnsavedWork()) return;
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, []);
+  }, [hasUnsavedWork]);
 
   const go = (i: number) => {
     if (i > reachable) return;
@@ -758,8 +762,16 @@ export function App() {
     afterStepChange(i, steps.length, steps[i] ?? "");
   };
 
+  /** Ask before `name` replaces an open assessment with work that may not be in a file. */
+  const confirmReplace = (name: string) =>
+    confirmAction(
+      `Open ${name}? It will replace ${useStore.getState().assessment.org.name.trim() || "the assessment you have open"} ${HERE}, which has work that may not be saved to a file. Choose Cancel, then Save file, if you want to keep it.`,
+    );
+
   /** Show a file this build only partly understands, without any risk of writing it back over the user's work. */
-  function openReadOnly(a: Assessment) {
+  async function openReadOnly(a: Assessment) {
+    // The autosaved copy is left alone and comes back on reload, unless this session isn't being kept.
+    if (isEphemeralMode() && hasUnsavedWork() && !(await confirmReplace(a.org.name.trim() || "this file"))) return;
     const seq = ++openSeq.current;
     startImportBusy.current = false;
     setStartImport(null);
@@ -800,13 +812,23 @@ export function App() {
       return;
     }
     if (seq !== openSeq.current) return;
+    if (hasUnsavedWork() && !sameWork(useStore.getState().assessment, parsed.assessment)) {
+      const replace = await confirmReplace(parsed.assessment.org.name.trim() || file?.name || "this file");
+      if (seq !== openSeq.current) return;
+      if (!replace) {
+        // An encrypted file's passphrase form has gone, so its instruction and focus go too.
+        setNotice(undefined);
+        requestAnimationFrame(() => openFileButton.current?.focus());
+        return;
+      }
+    }
     // Clear read-only before load() so the newly opened assessment actually persists to autosave.
     if (useStore.getState().readOnly) useStore.getState().setReadOnly(false);
     // Only update the session passphrase once the decrypted assessment has been validated and accepted.
     if (passphrase !== undefined) setSessionPassphrase(passphrase);
     load(parsed.assessment);
     saver.reset();
-    lastSavedAssessment.current = undefined;
+    lastSavedAssessment.current = useStore.getState().assessment;
     // On desktop, Save (Ctrl/⌘ S) now goes back to the file that was opened.
     if (file) saver.adopt(file);
     setFileSave(undefined);
@@ -831,7 +853,7 @@ export function App() {
     if (parsed.kind === "newer") {
       const ahead = parsed.assessment;
       const actions: Notice["actions"] = [];
-      if (ahead) actions.push({ label: "Open read-only", onClick: () => openReadOnly(ahead) });
+      if (ahead) actions.push({ label: "Open read-only", onClick: () => void openReadOnly(ahead) });
       actions.push({ label: "Cancel", onClick: () => setNotice(undefined) });
       setNotice({
         kind: "warn",
@@ -962,7 +984,7 @@ export function App() {
   }
 
   async function startNew() {
-    if (!hasProgress(assessment) || await confirmAction(`Start a new assessment? The current one will be removed from ${THIS}. Choose Cancel, then Save file, if you want to keep it.`)) closeAssessment("start");
+    if (!hasWork(assessment) || await confirmAction(`Start a new assessment? The current one will be removed from ${THIS}. Choose Cancel, then Save file, if you want to keep it.`)) closeAssessment("start");
   }
 
   /** Start a standalone SOC maturity assessment directly from an official SOC-CMM Excel workbook (.xlsx). */

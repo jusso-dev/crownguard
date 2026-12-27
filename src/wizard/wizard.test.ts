@@ -141,6 +141,59 @@ describe("SOC maturity in the store", () => {
   });
 });
 
+describe("telling whether work would be lost", () => {
+  it("ignores where the assessment was left, but not a change to it", async () => {
+    const { sameWork } = await import("./store");
+    const a = { ...emptyAssessment(), notes: { "MS-ID-001": "Tracked in CHG-1042." } };
+    expect(sameWork(a, { ...a, progress: { step: 5 }, updatedAt: "2027-01-01T00:00:00.000Z" })).toBe(true);
+    expect(sameWork(a, { ...a, notes: {} })).toBe(false);
+    expect(sameWork(a, { ...a, org: { ...a.org, name: "Riverbend Health" } })).toBe(false);
+  });
+
+  it("matches a field cleared and typed again, which moves it to the end of its object", async () => {
+    const { sameWork, useStore } = await import("./store");
+    const s = useStore.getState();
+    s.reset();
+    s.setAction("MS-ID-001", { owner: "Alex Chen", due: "2027-01-15" });
+    const saved = useStore.getState().assessment;
+    s.setAction("MS-ID-001", { owner: "" });
+    expect(sameWork(saved, useStore.getState().assessment)).toBe(false);
+    s.setAction("MS-ID-001", { owner: "Alex Chen" });
+    expect(sameWork(saved, useStore.getState().assessment)).toBe(true);
+    s.reset();
+  });
+
+  it("counts anything entered, even before there is an organisation name, but not just starting", async () => {
+    const { hasWork, useStore } = await import("./store");
+    const s = useStore.getState();
+    const now = () => hasWork(useStore.getState().assessment);
+    s.reset();
+    expect(now()).toBe(false);
+    s.setStep(0);
+    s.update(() => ({ platforms: ["aws"], licence: { aws: "aws-standard" } }));
+    expect(now()).toBe(false);
+    s.setMode("ai-register");
+    s.setAiIncluded(true);
+    expect(now()).toBe(false);
+    s.updateAiRegister({ lastSharedWithDta: "2026-12-01" });
+    expect(now()).toBe(true);
+
+    for (const enter of [
+      () => s.setOrg({ abn: "51824753556" }),
+      () => s.setOrg({ sector: "Health" }),
+      () => s.setOrg({ regulations: ["privacy-act"] }),
+      () => s.setBranding({ logoDataUrl: "data:image/png;base64,AAAA" }),
+      () => s.setSocProvider("in-house"),
+      () => s.setNote("MS-ID-001", "Tracked in CHG-1042."),
+    ]) {
+      s.reset();
+      enter();
+      expect(now(), enter.toString()).toBe(true);
+    }
+    s.reset();
+  });
+});
+
 describe("confirming something that can't be undone", () => {
   it("counts a yes only while the assessment it was asked about is still open", async () => {
     const { useStore } = await import("./store");
