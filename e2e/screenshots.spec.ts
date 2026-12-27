@@ -74,7 +74,7 @@ test("README screenshots", async ({ page }) => {
   await page.getByRole("checkbox", { name: /Privacy Act/ }).check({ force: true });
   await page.getByTestId("org-logo-input").setInputFiles("e2e/fixtures/logo.svg");
   // The logo is read in the background, and the page scrolls by a varying amount as fields are filled.
-  await expect(page.getByRole("button", { name: "Remove logo" })).toBeVisible();
+  await page.getByAltText("Current logo").evaluate((img: HTMLImageElement) => img.decode());
   await page.evaluate(() => {
     (document.activeElement as HTMLElement | null)?.blur();
     window.scrollTo(0, document.body.scrollHeight);
