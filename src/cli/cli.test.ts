@@ -370,13 +370,15 @@ describe("cg render", () => {
     expect(text).toContain(`Crown-jewel risk assessment: ${a.org.name}`);
     expect(text).toContain('<h2 id="risk-register">Risk register</h2>');
 
-    for (const kind of ["ai-register", "soc"]) {
-      const other = join(dir(), "other.html");
-      const refused = await capture(["render", path, other, "--kind", kind]);
-      expect(refused.code).toBe(EXIT.INVALID);
-      expect(refused.stderr).toContain("can't be written as a web page");
-      expect(existsSync(other)).toBe(false);
-    }
+    const other = join(dir(), "other.html");
+    const refused = await capture(["render", path, other, "--kind", "soc"]);
+    expect(refused.code).toBe(EXIT.INVALID);
+    expect(refused.stderr).toContain("can't be written as a web page");
+    expect(existsSync(other)).toBe(false);
+
+    writeFileSync(path, toSaveFile({ ...a, aiRegister: { entries: exampleEntries(a) } }, { contentHash: "test" }));
+    expect((await capture(["render", path, other, "--kind", "ai-register"])).code).toBe(EXIT.OK);
+    expect(readFileSync(other, "utf8")).toContain(`<h1>AI use-case register: ${a.org.name}</h1>`);
   });
 
   it("rejects unknown --kind", async () => {

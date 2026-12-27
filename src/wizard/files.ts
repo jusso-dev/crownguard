@@ -20,7 +20,8 @@ export const fileNames = {
   assessment: (org: string, mode: Mode) => `${slug(org)}${modeSuffix[mode]}.crownguard.json`,
   report: (org: string, mode: Mode, at: Date) =>
     mode === "full" ? `${slug(org)}-crown-jewel-risk-${fileDate(at, true)}.pdf` : `${slug(org)}${modeSuffix[mode]}.pdf`,
-  accessibleReport: (org: string, at: Date) => `${slug(org)}-crown-jewel-risk-${fileDate(at, true)}.html`,
+  accessibleReport: (org: string, mode: "full" | "ai-register", at: Date) =>
+    `${slug(org)}${mode === "full" ? "-crown-jewel-risk" : "-ai-use-case-register"}-${fileDate(at, true)}.html`,
   socDocx: (org: string) => `${slug(org)}-soc-maturity-executive-report.docx`,
   socScores: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-soc-maturity-${fileDate(at)}.${ext}`,
   riskRegister: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-risk-register-${fileDate(at)}.${ext}`,

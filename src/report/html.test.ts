@@ -4,8 +4,8 @@ import { loadCatalogueFromDisk } from "../content/disk";
 import { exampleEntries } from "../engine/aiExamples";
 import type { Assessment } from "../format/schema";
 import { fixtureAssessment } from "./fixture";
-import { buildReportHtml } from "./html";
-import { buildReport } from "./model";
+import { buildAiRegisterHtml, buildReportHtml } from "./html";
+import { buildAiRegisterReport, buildReport } from "./model";
 import { focusText, strengthsText, tocFor } from "./narrative";
 
 const { catalogue } = loadCatalogueFromDisk();
@@ -77,6 +77,19 @@ describe("the accessible web page report", () => {
     expect(new Set(maturity.map(([, scale]) => scale))).toEqual(new Set(["5"]));
     expect(maturity.map(([score]) => score)).toEqual(maturity.map(([score]) => score).sort());
     expect(new Set(scores("Below capability target").map(([, scale]) => scale))).toEqual(new Set(["3"]));
+  });
+
+  it("writes out every open gap and its fix in the standalone AI register, with none of the crown-jewel report", () => {
+    const a = everything();
+    a.platforms = [];
+    a.jewels = [];
+    const page = buildAiRegisterHtml(catalogue, a, at);
+    const headings = [...page.matchAll(/<h2 id="[^"]+">([^<]+)<\/h2>/g)].map((m) => m[1]);
+    expect(headings).toEqual(["Contents", "About this register", "Use cases", "Sources"]);
+    const { entries } = buildAiRegisterReport(catalogue, a, at).aiRegister;
+    expect(entries.flatMap((x) => x.gaps).length).toBeGreaterThan(0);
+    for (const { gaps } of entries) for (const g of gaps) expect(page).toContain(`${escaped(g.question.question)} Answer: `);
+    expect(page).not.toMatch(/undefined|\[object|NaN|crown-jewel risk ratings/);
   });
 
   it("loads nothing and runs nothing", () => {

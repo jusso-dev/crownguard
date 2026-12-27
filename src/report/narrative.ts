@@ -3,8 +3,8 @@ import { isOverdue } from "../engine/roadmap";
 import { pct } from "../engine/percent";
 import { riskScore } from "../engine/risk";
 import type { Evidence } from "../format/schema";
-import { andList, dayText } from "../format/vocab";
-import type { ReportModel } from "./model";
+import { andList, dayText, stampText } from "../format/vocab";
+import type { AiRegisterReportModel, ReportModel } from "./model";
 import { safeStampText, sentence } from "./text";
 
 /** The report's wording that doesn't depend on its format, shared by the PDF and the accessible web page. */
@@ -154,5 +154,24 @@ export function sourceNotices(model: ReportModel): string[] {
     ...(model.idcf ? ["Contains material adapted from the Industry Data Classification Framework, © Commonwealth of Australia 2026 and © Commonwealth Scientific and Industrial Research Organisation (CSIRO) 2026, licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0), and from “IDCF: A guide to system security”, Australian Government Department of Home Affairs, CC BY 3.0 AU. Summaries are crownguard's own and do not imply endorsement."] : []),
     ...(model.ism.length ? ["ISM control titles are shortened statements from the Information Security Manual, © Commonwealth of Australia 2024, generated from ASD's ISM OSCAL catalogue and used under CC BY 4.0 (creativecommons.org/licenses/by/4.0), Coat of Arms and ASD logo excepted. The shortening is crownguard's own and does not imply endorsement."] : []),
     ...(model.essentials ? [`ASD Essentials action titles are shortened statements from ${model.essentials.framework.name}, © Commonwealth of Australia 2026, used under CC BY 4.0 (creativecommons.org/licenses/by/4.0), Coat of Arms and ASD logo excepted. The shortening and the indicative ratings are crownguard's own and do not imply endorsement.`] : []),
+  ];
+}
+
+/** What the standalone AI register is, and isn't. The first part has no heading of its own. */
+export function aboutRegister({ header: h, aiRegister }: AiRegisterReportModel): { title?: string; text: string }[] {
+  const generated = stampText(h.generatedAt);
+  return [
+    {
+      text: `This is the register of AI use cases kept by ${h.org}, recorded with the minimum fields in the Digital Transformation Agency's Standard for accountability. It was prepared with crownguard, a guided self-assessment, from entries the organisation recorded itself. It is not an audit or a certification.`,
+    },
+    { title: "Who the policy applies to", text: aiRegister.model.appliesTo },
+    {
+      title: "A point-in-time register",
+      text: `${h.answersAsAt ? `It reflects the entries and answers recorded as at ${stampText(h.answersAsAt)} and was generated on ${generated}.` : `It was generated on ${generated}.`} Use cases, owners, dates and policy guidance all change, so update the register after any significant change and review it at least once a year.`,
+    },
+    {
+      title: "Readiness is an indicative self-check",
+      text: "Each use case's readiness is crownguard's severity-weighted summary of the requirements in the policy for the responsible use of AI in government, its standards and guidance, and the agentic AI addendum. It is an indicative self-check, not a policy compliance finding and not an assessment by the DTA. The risk ratings are copied from the organisation's own AI impact assessment; crownguard records them and doesn't work them out.",
+    },
   ];
 }

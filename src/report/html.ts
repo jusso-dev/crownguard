@@ -10,8 +10,9 @@ import { socAspectStatus } from "../engine/socExport";
 import type { Assessment } from "../format/schema";
 import { andList, answerText, classifications, dsls, exposures, regulations, socProviders, stampText } from "../format/vocab";
 import { methodParagraphs } from "./method";
-import { buildReport, type ReportModel } from "./model";
+import { buildAiRegisterReport, buildReport, type AiRegisterSlice, type DocumentHeader, type ReportModel } from "./model";
 import {
+  aboutRegister,
   aiSummaryText,
   checkExamples,
   checkSetting,
@@ -100,6 +101,9 @@ const list = (items: Part[]) => html`<ul>${items.map((i) => html`<li>${i}</li>`)
 const details = (rows: [string, Part][]) => html`<dl>${rows.map(([k, v]) => html`<dt>${k}</dt><dd class="typed">${v}</dd>`)}</dl>`;
 const linkTo = (url: string, text: string) => (/^https?:\/\//.test(url) ? html`<a href="${url}">${text}</a>` : text);
 const source = (s: Source) => html`${linkTo(s.url, s.title)}. Retrieved ${safeDayText(s.retrieved)}.`;
+/** Grouped by publisher, so a long list can be skipped through by heading. */
+const sourceLists = (sources: Source[]) =>
+  html`<div class="sources">${[...new Set(sources.map((x) => x.publisher))].map((publisher) => html`<h3>${publisher}</h3>${list(sources.filter((x) => x.publisher === publisher).map(source))}`)}</div>`;
 const findingId = (questionId: string) => `finding-${questionId}`;
 const domainId = (d: { platform: string; domain: string }) => `domain-${d.platform}-${d.domain}`;
 /** Only the rows that have something to say. */
@@ -305,11 +309,9 @@ const shownApart = new Set(["Example data", "Linked crown jewels", "Open readine
 /** The only fields to write as dates: an identifier such as 2026-10-08 has to stay as the agency wrote it. */
 const dateFields = new Set<string>([aiFieldLabels.impactAssessmentDate, aiFieldLabels.lastReview, aiFieldLabels.nextReview]);
 
-function aiRegister(catalogue: Catalogue, assessment: Assessment, m: ReportModel): Part {
-  const r = m.aiRegister!;
-  const { headers, rows } = registerTable(catalogue, assessment, { asAt: m.header.generatedAt });
-  return html`<p>${aiSummaryText(r)} It is separate from the crown-jewel risk ratings and doesn't change them.</p>
-<p>${r.model.appliesTo}</p>
+function aiRegister(catalogue: Catalogue, assessment: Assessment, r: AiRegisterSlice, asAt: Date): Part {
+  const { headers, rows } = registerTable(catalogue, assessment, { asAt });
+  return html`<p>${aiSummaryText(r)}</p>
 ${r.dateConfirmation && html`<p>Worked-out dates confirmed by ${r.dateConfirmation.by}${r.dateConfirmation.on && ` on ${safeDayText(r.dateConfirmation.on)}`}.</p>`}
 ${r.share.due && html`<p>Next share with the DTA due ${safeDayText(r.share.due)}, counted from ${r.share.basis === "shared" ? "the last share" : "the register's creation"}${r.share.overdue ? " (overdue)" : r.share.soon && " (due within 30 days)"}.</p>`}
 ${r.entries.map((x, at) => {
@@ -348,6 +350,49 @@ ${m.scanEvidence.map(
 ${table(`Checks for ${q.id}`, ["Setting", "Status", "Expected", "Examples"], ev.checks.map((c) => [checkSetting(c), c.status, c.expected || "Not stated", checkExamples(c) || "None listed"]))}`,
 )}`;
 
+/** The page itself: cover details, contents, then each section, with a way back to the contents. */
+function webPage(h: DocumentHeader, title: string, facts: [string, Part][], sections: { id: string; title: string; body: Part }[]): string {
+  const b = h.branding;
+  const name = `${title}: ${h.org}`;
+  const marking = b.marking && html`<p class="marking">${b.marking}</p>`;
+  return html`<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<meta name="referrer" content="no-referrer">
+<title>${name}</title>
+<style>${new Markup(styles(h.theme.heading, b.logoBackdrop === "white" ? "#fff" : h.theme.primary))}</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the report</a>
+<header>
+${marking}
+${/* On the same background as the PDF cover, where the logo was checked to show up. */ b.logoDataUrl && html`<img class="logo" src="${b.logoDataUrl}" alt="${h.org} logo">`}
+<h1>${name}</h1>
+${details([
+  ...facts,
+  ...(h.abn ? [["ABN", h.abn] satisfies [string, Part]] : []),
+  ...(b.preparedFor ? [["Prepared for", b.preparedFor] satisfies [string, Part]] : []),
+  ...(b.preparedBy ? [["Prepared by", b.preparedBy] satisfies [string, Part]] : []),
+  ["Generated", stampText(h.generatedAt)],
+  ...(h.answersAsAt ? [["Answers as at", stampText(h.answersAsAt)] satisfies [string, Part]] : []),
+])}
+</header>
+<nav aria-labelledby="contents"><h2 id="contents">Contents</h2>
+<ol>${sections.map((c) => html`<li><a href="#${c.id}">${c.title}</a></li>`)}</ol></nav>
+<main id="main" tabindex="-1">
+${sections.map((c) => html`<section><h2 id="${c.id}">${c.title}</h2>
+${c.body}
+<p class="back"><a href="#contents">Back to contents</a></p></section>
+`)}</main>
+<footer>${marking}</footer>
+</body>
+</html>
+`.text;
+}
+
 /**
  * The full crown-jewel report as one accessible web page: real headings, lists and tables that a screen reader can move
  * through, which the PDF can't offer. It runs no script and loads nothing, so it can be read offline and shared like
@@ -357,7 +402,6 @@ export function buildReportHtml(catalogue: Catalogue, assessment: Assessment, ge
   tables = 0;
   const m = buildReport(catalogue, assessment, generatedAt);
   const { header: h } = m;
-  const b = h.branding;
   const sections: Record<string, () => Part> = {
     about: () => about(m),
     "executive-summary": () => summary(m),
@@ -372,48 +416,27 @@ ${table("Controls marked not applicable", ["Control", "Severity", "Reason given"
     idcf: () => idcf(m.idcf!),
     essentials: () => essentials(m.essentials!),
     soc: () => soc(m.soc!),
-    "ai-register": () => aiRegister(catalogue, assessment, m),
+    "ai-register": () => html`<p>The register is separate from the crown-jewel risk ratings and doesn't change them.</p>
+<p>${m.aiRegister!.model.appliesTo}</p>
+${aiRegister(catalogue, assessment, m.aiRegister!, h.generatedAt)}`,
     method: () => methodParagraphs(m, "html").map((t) => html`<p>${t}</p>`),
-    references: () => html`${sourceNotices(m).map((t) => html`<p class="small">${t}</p>`)}<div class="sources">${[...new Set(m.sources.map((x) => x.publisher))].map((publisher) => html`<h3>${publisher}</h3>${list(m.sources.filter((x) => x.publisher === publisher).map(source))}`)}</div>`,
+    references: () => html`${sourceNotices(m).map((t) => html`<p class="small">${t}</p>`)}${sourceLists(m.sources)}`,
     "appendix-a": () => evidence(m),
   };
-  const contents = tocFor(m);
-  const title = `Crown-jewel risk assessment: ${h.org}`;
-  const marking = b.marking && html`<p class="marking">${b.marking}</p>`;
-  return html`<!doctype html>
-<html lang="en-AU">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-<meta name="referrer" content="no-referrer">
-<title>${title}</title>
-<style>${new Markup(styles(h.theme.heading, b.logoBackdrop === "white" ? "#fff" : h.theme.primary))}</style>
-</head>
-<body>
-<a class="skip" href="#main">Skip to the report</a>
-<header>
-${marking}
-${/* On the same background as the PDF cover, where the logo was checked to show up. */ b.logoDataUrl && html`<img class="logo" src="${b.logoDataUrl}" alt="${h.org} logo">`}
-<h1>${title}</h1>
-${details([
-  ["Platforms", andList(m.platformNames)],
-  ...(h.abn ? [["ABN", h.abn] satisfies [string, Part]] : []),
-  ...(b.preparedFor ? [["Prepared for", b.preparedFor] satisfies [string, Part]] : []),
-  ...(b.preparedBy ? [["Prepared by", b.preparedBy] satisfies [string, Part]] : []),
-  ["Generated", stampText(h.generatedAt)],
-  ...(h.answersAsAt ? [["Answers as at", stampText(h.answersAsAt)] satisfies [string, Part]] : []),
-])}
-</header>
-<nav aria-labelledby="contents"><h2 id="contents">Contents</h2>
-<ol>${contents.map((c) => html`<li><a href="#${c.id}">${c.title}</a></li>`)}</ol></nav>
-<main id="main" tabindex="-1">
-${contents.map((c) => html`<section><h2 id="${c.id}">${c.title}</h2>
-${sections[c.id]()}
-<p class="back"><a href="#contents">Back to contents</a></p></section>
-`)}</main>
-<footer>${marking}</footer>
-</body>
-</html>
-`.text;
+  return webPage(h, "Crown-jewel risk assessment", [["Platforms", andList(m.platformNames)]], tocFor(m).map((c) => ({ ...c, body: sections[c.id]() })));
+}
+
+/** The standalone AI use-case register as one accessible web page, with each open gap and its fix written out. */
+export function buildAiRegisterHtml(catalogue: Catalogue, assessment: Assessment, generatedAt = new Date()): string {
+  tables = 0;
+  const m = buildAiRegisterReport(catalogue, assessment, generatedAt);
+  return webPage(m.header, "AI use-case register", [["Use cases", m.aiRegister.entries.length]], [
+    {
+      id: "about-register",
+      title: "About this register",
+      body: aboutRegister(m).map(({ title, text }) => html`${title && html`<h3>${title}</h3>`}<p>${text}</p>`),
+    },
+    { id: "ai-register", title: "Use cases", body: aiRegister(catalogue, assessment, m.aiRegister, m.header.generatedAt) },
+    { id: "sources", title: "Sources", body: sourceLists(m.sources) },
+  ]);
 }
