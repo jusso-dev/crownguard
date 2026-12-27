@@ -6,7 +6,7 @@ import { assertAssessmentText } from "../imports/limits";
 import { platform } from "../platform";
 import { fileNames } from "./files";
 import { modeOf } from "./flow";
-import { heldOnlyHere, isEphemeralMode, subscribeProtection } from "./persistence";
+import { heldOnlyHere, isEphemeralMode } from "./persistence";
 import { getSessionPassphrase, hasLockedEnvelope } from "./sessionSecrets";
 import { hasWork, useStore } from "./store";
 import { Button, Card } from "./ui";
@@ -54,12 +54,6 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   state: State = { error: null, saving: false, backupRestorable: false, confirmReload: false };
   private unloadHandler?: (e: BeforeUnloadEvent) => void;
   private generation = 0;
-  private unsubscribe?: () => void;
-
-  componentDidMount() {
-    // Another tab can change or remove the saved assessment while the crash screen is showing.
-    this.unsubscribe = subscribeProtection(() => this.syncUnloadGuard());
-  }
 
   static getDerivedStateFromError(error: Error): Partial<State> {
     return {
@@ -84,7 +78,6 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   }
 
   componentWillUnmount() {
-    this.unsubscribe?.();
     this.generation++;
     this.removeUnloadGuard();
   }
@@ -101,14 +94,15 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   private syncUnloadGuard() {
     if (typeof window === "undefined") return;
-    const needed = this.hasUnsavedProgress();
-    if (needed && !this.unloadHandler) {
+    if (this.state.error && !this.unloadHandler) {
+      // Checked on the way out: a save, or another tab, can change the answer while this screen is showing.
       this.unloadHandler = (e: BeforeUnloadEvent) => {
+        if (!this.hasUnsavedProgress()) return;
         e.preventDefault();
         e.returnValue = "";
       };
       window.addEventListener("beforeunload", this.unloadHandler);
-    } else if (!needed && this.unloadHandler) {
+    } else if (!this.state.error && this.unloadHandler) {
       this.removeUnloadGuard();
     }
   }

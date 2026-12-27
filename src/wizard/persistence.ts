@@ -138,12 +138,14 @@ let seen: string | null | undefined;
 /** The assessment this tab last had stored. */
 let kept: Assessment | undefined;
 
-/** Set while the version the user chose to keep is on its way to storage. */
-let keeping = false;
+/** What's stored was just read, and holds this assessment. */
+export const markStored = (assessment: Assessment) => { kept = assessment; };
 
-/** Whether this tab holds something that isn't stored, because it stopped saving or hasn't finished taking over. */
-export const heldOnlyHere = (current: Assessment) =>
-  keeping || otherTab === "removed" || (otherTab !== undefined && !(kept && sameWork(kept, current)));
+/**
+ * Whether this tab holds work it hasn't got into storage: the save failed or is still being encrypted, the browser has
+ * nowhere to put it, or this tab has stopped saving.
+ */
+export const heldOnlyHere = (current: Assessment) => otherTab === "removed" || !(kept && sameWork(kept, current));
 
 /** What's stored now, or undefined when the browser won't say. */
 function stored(key: string): string | null | undefined {
@@ -230,12 +232,7 @@ export async function keepOverOtherTab(save: () => unknown): Promise<boolean> {
   // Set again only by a save that reached storage.
   kept = undefined;
   otherTab = undefined;
-  keeping = true;
-  try {
-    await save();
-  } finally {
-    keeping = false;
-  }
+  await save();
   if (kept === undefined) {
     kept = before;
     otherTab ??= was;
@@ -309,7 +306,8 @@ const read = (name: string): string | null => {
     return memory.get(name) ?? null;
   }
 };
-const write = (name: string, value: string) => {
+/** `landed` is called once the value is in storage: straight away in the browser, after SQLite answers on desktop. */
+const write = (name: string, value: string, landed = () => {}) => {
   memory.set(name, value);
   if (memoryOnly(name)) return;
   try {
@@ -317,11 +315,15 @@ const write = (name: string, value: string) => {
     const result = store?.setItem(name, value);
     if (result) {
       void result.then(
-        () => { if (name === STORAGE_KEY) setWriteFailed(false); },
+        () => {
+          landed();
+          if (name === STORAGE_KEY) setWriteFailed(false);
+        },
         () => { setWriteFailed(true); },
       );
     } else if (store && name === STORAGE_KEY) {
       seen = value;
+      landed();
       setWriteFailed(false);
     }
   } catch {
@@ -590,8 +592,10 @@ export const checkedStorage: CheckedStorage = {
     const pass = getSessionPassphrase();
     const json = JSON.stringify(value);
     if (!pass) {
-      write(name, json);
-      if (name === STORAGE_KEY && !writeFailed) kept = value.state.assessment;
+      write(name, json, () => {
+        // Not after a newer save, or a removal, has taken its place.
+        if (name === STORAGE_KEY && generation === encryptGeneration) kept = value.state.assessment;
+      });
       return;
     }
     const job = { name, json, pass, revision: protectionRevision, generation };

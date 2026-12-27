@@ -751,7 +751,7 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [saveFile, canSave]);
 
-  // Warn before unload only when in-memory work would be lost: this browser isn't keeping it, or this tab stopped saving.
+  // Warn before unload only when in-memory work would be lost: this browser isn't keeping it, or couldn't save it.
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!isEphemeralMode() && !heldOnlyHere(useStore.getState().assessment)) return;
