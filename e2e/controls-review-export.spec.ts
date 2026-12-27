@@ -25,8 +25,10 @@ async function startMicrosoft(page: Page) {
 
 test("Controls filters keep the actively edited N/A card mounted mid-keystroke and update cleanly on blur", async ({ page }) => {
   await startMicrosoft(page);
-  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  const addFirst = page.getByRole("button", { name: /^Add crown jewel:/ }).first();
+  await addFirst.click();
   await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await expect(addFirst).toBeFocused();
   await next(page);
 
   const cards = page.locator("article[data-question]");

@@ -22,10 +22,18 @@ export default function DesktopPanel({ onOpenRecent }: { onOpenRecent: (path: st
   }, []);
 
   async function toggleUpdates(on: boolean) {
-    await desktopSettings.setUpdateCheck(on);
-    setSettings((s) => s && { ...s, updateCheck: on });
-    setUpdate(undefined);
-    setStatus(on ? "Update checks are on. crownguard only connects to GitHub when you choose Check for updates." : "Update checks are off. crownguard makes no network connections.");
+    if (busy) return;
+    setBusy(true);
+    try {
+      await desktopSettings.setUpdateCheck(on);
+      setSettings((s) => s && { ...s, updateCheck: on });
+      setUpdate(undefined);
+      setStatus(on ? "Update checks are on. crownguard only connects to GitHub when you choose Check for updates." : "Update checks are off. crownguard makes no network connections.");
+    } catch (e) {
+      setStatus(String(e instanceof Error ? e.message : e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function check() {
@@ -83,7 +91,7 @@ export default function DesktopPanel({ onOpenRecent }: { onOpenRecent: (path: st
               type="checkbox"
               className="mt-0.5"
               checked={settings.updateCheck}
-              disabled={!settings.updateAvailableInBuild}
+              disabled={!settings.updateAvailableInBuild || busy}
               onChange={(e) => void toggleUpdates(e.target.checked)}
             />
             <span>

@@ -425,24 +425,26 @@ function Targets() {
         These are SOC-CMM&apos;s default targets, a common baseline for a SOC that runs consistently. Set your own where the business
         needs more or less.
       </p>
-      <table className="mt-3 text-sm">
-        <thead className="mono-label text-left text-muted [&_th]:pb-2 [&_th]:pr-4 [&_th]:font-medium">
-          <tr>
-            <th>Domain</th>
-            <th>Maturity (1–{socScaleTop.maturity})</th>
-            <th>Capability (1–{socScaleTop.capability})</th>
-          </tr>
-        </thead>
-        <tbody className="[&_td]:py-1 [&_td]:pr-4">
-          {model.domains.map((d) => (
-            <tr key={d.id}>
-              <td className="text-ink">{d.name}</td>
-              <td>{select(d.id, "maturity", socScaleTop.maturity, `${d.name} maturity target`)}</td>
-              <td>{d.capability ? select(d.id, "capability", socScaleTop.capability, `${d.name} capability target`) : <span className="text-muted">–</span>}</td>
+      <div className="mt-3 overflow-x-auto">
+        <table className="text-sm">
+          <thead className="mono-label text-left text-muted [&_th]:pb-2 [&_th]:pr-4 [&_th]:font-medium">
+            <tr>
+              <th>Domain</th>
+              <th>Maturity (1–{socScaleTop.maturity})</th>
+              <th>Capability (1–{socScaleTop.capability})</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="[&_td]:py-1 [&_td]:pr-4">
+            {model.domains.map((d) => (
+              <tr key={d.id}>
+                <td className="text-ink">{d.name}</td>
+                <td>{select(d.id, "maturity", socScaleTop.maturity, `${d.name} maturity target`)}</td>
+                <td>{d.capability ? select(d.id, "capability", socScaleTop.capability, `${d.name} capability target`) : <span className="text-muted">–</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </details>
   );
 }

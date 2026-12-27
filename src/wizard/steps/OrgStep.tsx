@@ -113,12 +113,14 @@ export function OrgStep() {
         <Field label="Sector">
           <select className={inputClass} value={org.sector} onChange={(e) => setOrg({ sector: e.target.value })}>
             <option value="">Select…</option>
+            {org.sector && !sectors.includes(org.sector) && <option value={org.sector}>{org.sector}</option>}
             {sectors.map((s) => <option key={s}>{s}</option>)}
           </select>
         </Field>
         <Field label="Size">
           <select className={inputClass} value={org.size} onChange={(e) => setOrg({ size: e.target.value })}>
             <option value="">Select…</option>
+            {org.size && !sizes.includes(org.size) && <option value={org.size}>{org.size}</option>}
             {sizes.map((s) => <option key={s}>{s}</option>)}
           </select>
         </Field>

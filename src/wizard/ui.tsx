@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, KeyboardEvent, ReactNode, RefObject } from "react";
+import type { ComponentPropsWithRef, HTMLAttributes, KeyboardEvent, ReactNode, RefObject } from "react";
 import type { Band } from "../engine/risk";
 
 /** Move focus to a step or section heading once a navigation has replaced what was on screen. */
@@ -22,7 +22,7 @@ export function Button({
   children,
   disabled,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
+}: ComponentPropsWithRef<"button"> & { variant?: Variant; loading?: boolean }) {
   return (
     <button
       type="button"
