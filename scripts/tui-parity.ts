@@ -18,7 +18,9 @@ import { toSaveFile } from "../src/format/saveFile";
 import type { Assessment } from "../src/format/schema";
 import { buildReport } from "../src/report/model";
 
-const BIN = process.env.CROWNGUARD_TUI_BIN ?? "tui/target/debug/crownguard";
+const BIN =
+  process.env.CROWNGUARD_TUI_BIN ??
+  join(process.env.CARGO_TARGET_DIR || join("tui", "target"), "debug", process.platform === "win32" ? "crownguard.exe" : "crownguard");
 const RUNS = Number(process.env.PARITY_RUNS ?? 300);
 /** Keys of `cg score`'s JSON that the Rust app reproduces. SOC, IDCF and the AI register are web-only. */
 const KEYS = ["posture", "inPlace", "partial", "assessed", "inScope", "unanswered", "naMissingReason", "risks", "domains", "e8", "roadmap"] as const;

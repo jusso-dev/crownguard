@@ -4,6 +4,7 @@ import { SOURCES_LAST_CHECKED } from "../../content/sourcesChecked";
 import { useEnsurePlatforms, useEnsureReportContent } from "../../content/useCatalogue";
 import { buildReport } from "../../report/model";
 import { formatAbn, isValidAbn } from "../../engine/abn";
+import { aboutRows, registerTable, toCsv } from "../../engine/aiExport";
 import { socMaturity } from "../../engine/soc";
 import { socProviders } from "../../format/vocab";
 import { platform } from "../../platform";
@@ -21,13 +22,21 @@ export function ReportStep() {
   const ism = useIsmSummary();
   const [status, setStatus] = useState<"idle" | "working" | "done" | "error">("idle");
   const [docxStatus, setDocxStatus] = useState<"idle" | "working" | "done" | "error">("idle");
+  const [socExportStatus, setSocExportStatus] = useState<"idle" | "working" | "done" | "error">("idle");
+  const [socExportKind, setSocExportKind] = useState<"csv" | "xlsx">("xlsx");
+  const [aiExportStatus, setAiExportStatus] = useState<"idle" | "working" | "done" | "error">("idle");
+  const [aiExportKind, setAiExportKind] = useState<"csv" | "xlsx">("xlsx");
   const [exportStatus, setExportStatus] = useState<"idle" | "working" | "done" | "error">("idle");
   const [exportKind, setExportKind] = useState<"csv" | "xlsx">("xlsx");
   const [saved, setSaved] = useState<"downloaded" | "saved">("downloaded");
   const [docxSaved, setDocxSaved] = useState<"downloaded" | "saved">("downloaded");
+  const [socExportSaved, setSocExportSaved] = useState<"downloaded" | "saved">("downloaded");
+  const [aiExportSaved, setAiExportSaved] = useState<"downloaded" | "saved">("downloaded");
   const [exportSaved, setExportSaved] = useState<"downloaded" | "saved">("downloaded");
   const [error, setError] = useState<string>();
   const [docxError, setDocxError] = useState<string>();
+  const [socExportError, setSocExportError] = useState<string>();
+  const [aiExportError, setAiExportError] = useState<string>();
   const [exportError, setExportError] = useState<string>();
   const mode = modeOf(assessment);
   const standalone = mode !== "full";
@@ -63,6 +72,29 @@ export function ReportStep() {
     }
   }
 
+  async function exportSocScores(ext: "csv" | "xlsx") {
+    setSocExportKind(ext);
+    setSocExportStatus("working");
+    setSocExportError(undefined);
+    try {
+      const { buildSocXlsx, socAspectsCsv } = await import("../../report/socWorkbook");
+      const now = new Date();
+      const data = ext === "csv" ? socAspectsCsv(catalogue, assessment) : buildSocXlsx(catalogue, assessment, now);
+      const mime = ext === "csv" ? "text/csv;charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      const result = await platform.saveAs(fileNames.socScores(assessment.org.name, ext, now), data, mime);
+      if (result === "cancelled" || result === "failed") {
+        setSocExportStatus("idle");
+        return;
+      }
+      setSocExportSaved(result);
+      setSocExportStatus("done");
+    } catch (e) {
+      console.error(e);
+      setSocExportError((e as Error).message);
+      setSocExportStatus("error");
+    }
+  }
+
   async function exportRiskRegister(ext: "csv" | "xlsx") {
     setExportKind(ext);
     setExportStatus("working");
@@ -84,6 +116,38 @@ export function ReportStep() {
       console.error(e);
       setExportError((e as Error).message);
       setExportStatus("error");
+    }
+  }
+
+  async function exportAiRegister(ext: "csv" | "xlsx") {
+    setAiExportKind(ext);
+    setAiExportStatus("working");
+    setAiExportError(undefined);
+    try {
+      const now = new Date();
+      const t = registerTable(catalogue, assessment, { asAt: now });
+      const data =
+        ext === "csv"
+          ? toCsv(t)
+          : (await import("../../lib/xlsx")).buildXlsx(
+              [
+                { name: "Register", rows: [t.headers, ...t.rows], header: true, widths: t.headers.map((h) => (/Description|gaps|missing/i.test(h) ? 48 : 22)) },
+                { name: "About", rows: aboutRows(catalogue, assessment, { asAt: now }), widths: [18, 110] },
+              ],
+              now,
+            );
+      const mime = ext === "csv" ? "text/csv;charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      const result = await platform.saveAs(fileNames.register(assessment.org.name, ext, now), data, mime);
+      if (result === "cancelled" || result === "failed") {
+        setAiExportStatus("idle");
+        return;
+      }
+      setAiExportSaved(result);
+      setAiExportStatus("done");
+    } catch (e) {
+      console.error(e);
+      setAiExportError((e as Error).message);
+      setAiExportStatus("error");
     }
   }
 
@@ -116,14 +180,16 @@ export function ReportStep() {
       {mode === "ai-register" ? (
         <StepHeader title="Download your register">
           The PDF is built in your browser. It holds your register in the DTA&apos;s Standard for accountability&apos;s
-          minimum fields, readiness for each use case, the key dates and the sources. The CSV and XLSX on the AI register
-          step carry the same rows for your own records.
+          minimum fields, readiness for each use case, the key dates and the sources. You can also download the register
+          as CSV or XLSX below (or on the AI register step) for spreadsheets and assistive technology.
         </StepHeader>
       ) : mode === "soc" ? (
         <StepHeader title="Download your executive SOC report">
           Build a branded executive PDF and an editable Word (.docx) report directly in your browser, including the
           executive summary, domain radar, aspect profile, improvement priorities, capability gaps
-          {socWorkbook?.nistCsf ? `, ${socWorkbook.nistCsf.version} alignment` : ""} and assessor notes.
+          {socWorkbook?.nistCsf ? `, ${socWorkbook.nistCsf.version} alignment` : ""} and assessor notes. You can also
+          download the aspect profile as CSV, or the full SOC workbook as XLSX, for spreadsheets and assistive
+          technology.
         </StepHeader>
       ) : (
         <StepHeader title="Download your report">
@@ -227,6 +293,16 @@ export function ReportStep() {
             </dd>
             <dt className="text-muted">ASD Essentials</dt>
             <dd>{model?.essentials ? `${model.essentials.framework.name}, indicative` : "Not shown"}</dd>
+            {model?.soc && (
+              <>
+                <dt className="text-muted">SOC maturity</dt>
+                <dd>
+                  {model.soc.result.overall === null
+                    ? "Not assessed"
+                    : `${model.soc.result.overall.toFixed(model.soc.workbook ? 2 : 1)} / 5 (${model.soc.workbook ? "imported workbook" : "indicative"})`}
+                </dd>
+              </>
+            )}
             {model?.aiRegister && (
               <>
                 <dt className="text-muted">AI use cases</dt>
@@ -265,36 +341,98 @@ export function ReportStep() {
             {status === "working" ? "Building PDF…" : "Generate PDF report"}
           </Button>
           {!standalone && (
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Button
-                variant="secondary"
-                className="w-full"
-                loading={exportStatus === "working" && exportKind === "csv"}
-                disabled={!model || exportStatus === "working"}
-                onClick={() => void exportRiskRegister("csv")}
-              >
-                Download risk register (CSV)
-              </Button>
-              <Button
-                variant="secondary"
-                className="w-full"
-                loading={exportStatus === "working" && exportKind === "xlsx"}
-                disabled={!model || exportStatus === "working"}
-                onClick={() => void exportRiskRegister("xlsx")}
-              >
-                Download workbook (XLSX)
-              </Button>
-            </div>
+            <>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  loading={exportStatus === "working" && exportKind === "csv"}
+                  disabled={!model || model.risks.length === 0 || exportStatus === "working"}
+                  onClick={() => void exportRiskRegister("csv")}
+                >
+                  Download risk register (CSV)
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  loading={exportStatus === "working" && exportKind === "xlsx"}
+                  disabled={!model || model.risks.length === 0 || exportStatus === "working"}
+                  onClick={() => void exportRiskRegister("xlsx")}
+                >
+                  Download workbook (XLSX)
+                </Button>
+              </div>
+              {model && model.risks.length === 0 && (
+                <p className="text-xs text-muted">
+                  Add at least one crown jewel on your selected platform{assessment.platforms.length === 1 ? "" : "s"} to export the risk register.
+                </p>
+              )}
+            </>
           )}
           {(mode === "soc" || Boolean(assessment.soc)) && (
-            <Button
-              variant="secondary"
-              className="w-full py-2.5"
-              loading={docxStatus === "working"}
-              onClick={() => void generateDocx()}
-            >
-              {docxStatus === "working" ? "Building DOCX…" : "Download executive DOCX report"}
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                className="w-full py-2.5"
+                loading={docxStatus === "working"}
+                disabled={!catalogue.soc || !assessment.soc || docxStatus === "working"}
+                onClick={() => void generateDocx()}
+              >
+                {docxStatus === "working" ? "Building DOCX…" : "Download executive DOCX report"}
+              </Button>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  loading={socExportStatus === "working" && socExportKind === "csv"}
+                  disabled={!catalogue.soc || !assessment.soc || socExportStatus === "working"}
+                  onClick={() => void exportSocScores("csv")}
+                >
+                  Download SOC scores (CSV)
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  loading={socExportStatus === "working" && socExportKind === "xlsx"}
+                  disabled={!catalogue.soc || !assessment.soc || socExportStatus === "working"}
+                  onClick={() => void exportSocScores("xlsx")}
+                >
+                  Download SOC workbook (XLSX)
+                </Button>
+              </div>
+              {mode === "soc" && !assessment.soc && (
+                <p className="text-xs text-muted">
+                  Answer at least one SOC maturity question or import a SOC-CMM workbook to export Word, CSV or XLSX reports.
+                </p>
+              )}
+            </>
+          )}
+          {(mode === "ai-register" || Boolean(assessment.aiRegister?.entries.length)) && (
+            <>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  loading={aiExportStatus === "working" && aiExportKind === "csv"}
+                  disabled={!assessment.aiRegister?.entries.length || aiExportStatus === "working"}
+                  onClick={() => void exportAiRegister("csv")}
+                >
+                  Download AI register (CSV)
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  loading={aiExportStatus === "working" && aiExportKind === "xlsx"}
+                  disabled={!assessment.aiRegister?.entries.length || aiExportStatus === "working"}
+                  onClick={() => void exportAiRegister("xlsx")}
+                >
+                  Download AI register (XLSX)
+                </Button>
+              </div>
+              {mode === "ai-register" && !assessment.aiRegister?.entries.length && (
+                <p className="text-xs text-muted">Add at least one AI use case to export the register as CSV or XLSX.</p>
+              )}
+            </>
           )}
         </div>
         {status === "done" && (
@@ -314,10 +452,26 @@ export function ReportStep() {
             {docxSaved === "saved" ? "Executive DOCX report saved." : "Executive DOCX report downloaded. Check your downloads folder."}
           </p>
         )}
+        {socExportStatus === "done" && (
+          <p className="mt-2 text-sm text-ok" role="status">
+            {socExportSaved === "saved"
+              ? `SOC maturity ${socExportKind.toUpperCase()} saved.`
+              : `SOC maturity ${socExportKind.toUpperCase()} downloaded. Check your downloads folder.`}
+          </p>
+        )}
+        {aiExportStatus === "done" && (
+          <p className="mt-2 text-sm text-ok" role="status">
+            {aiExportSaved === "saved"
+              ? `AI register ${aiExportKind.toUpperCase()} saved.`
+              : `AI register ${aiExportKind.toUpperCase()} downloaded. Check your downloads folder.`}
+          </p>
+        )}
         <p className="mt-3 text-xs text-muted">Each report is stamped with the date and time it was generated, and the time the answers were last changed.</p>
         {status === "error" && <p className="mt-3 text-sm text-danger" role="alert">Couldn't build the PDF: {error}</p>}
         {exportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the {exportKind.toUpperCase()}: {exportError}</p>}
         {docxStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the DOCX: {docxError}</p>}
+        {socExportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the SOC {socExportKind.toUpperCase()}: {socExportError}</p>}
+        {aiExportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the AI register {aiExportKind.toUpperCase()}: {aiExportError}</p>}
         {standalone && (
           <div className="mt-5 border-t border-rule pt-4">
             <p className="max-w-[68ch] text-xs leading-relaxed text-muted">

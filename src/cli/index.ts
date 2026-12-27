@@ -4,26 +4,34 @@
  * JSON on stdout, human messages on stderr.
  * Exit codes: 0 ok, 1 invalid input, 2 content error, 3 unexpected.
  */
-import { ImportLimitError } from "../imports/limits";
-import { readScanFile } from "./readScanFile";
-import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { assertImportBytes, ImportLimitError } from "../imports/limits";
+import { readAssessmentFile, readScanFile, readXlsxFile, writeFileAtomically, writeTextAtomically } from "./readScanFile";
+import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { answerableQuestionIds } from "../content/schema";
 import { aboutRows, registerTable, toCsv } from "../engine/aiExport";
+import { diffAssessments, formatDiffMarkdown, formatDiffText } from "../engine/diff";
+import { hasEncryptedMarker, isEncryptedEnvelope } from "../format/crypto";
 import { emptyAssessment } from "../format/empty";
 import { detectSchemaVersion, migrate } from "../format/migrations";
 import { parseAssessment } from "../format/parse";
 import { toSaveFile } from "../format/saveFile";
 import { assessmentSchema, formatIssues, SCHEMA_VERSION, type Assessment } from "../format/schema";
 import { applyScan } from "../imports/apply";
+import { applySocWorkbook } from "../imports/applySoc";
+import { groupApps, importedUseCase, readConsentExport } from "../imports/consent";
+import { importSocCmmWorkbook } from "../imports/socCmm";
 import { readScan, resolveImporter, toolChoices } from "../imports";
 import { buildReport } from "../report/model";
 import { renderPdfToFile } from "../report/nodePdf";
 import { documentFor } from "../report/render";
 import { buildRiskRegisterXlsx, riskRegisterCsv } from "../report/riskWorkbook";
+import { buildSocDocx } from "../report/socDocx";
+import { buildSocXlsx, socAspectsCsv } from "../report/socWorkbook";
+import { socAspectsTable } from "../engine/socExport";
 import { buildXlsx } from "../lib/xlsx";
 import { catalogueView, scoreSummary, scoreText } from "./views";
 
@@ -44,9 +52,13 @@ Commands:
   new --org "Name" --platforms microsoft,aws [--out a.crownguard.json] [--force]
   import <assessment> <scan-file> [--tool ${toolChoices.join("|")}] [--overwrite] [--licence]
   score <assessment> [--format json|text]
+  diff <before.json> <after.json> [--format json|text|markdown] [--out file] [--force]
   render <assessment> <out.pdf> [--kind full|ai-register|soc]
   risk-register export <assessment> --format csv|xlsx --out file
   ai-register export <assessment> --format csv|xlsx --out file
+  ai-register import-consent <file> [file2] [--into <assessment> | --out <file>] [--org "Name"] [--include known|high-reach|all] [--force]
+  soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]
+  soc export <assessment> --format docx|csv|xlsx --out file
   migrate <assessment> [--out file]
   validate <assessment>
 
@@ -65,35 +77,54 @@ const helpFor: Record<string, string> = {
   score: `cg score <assessment> [--format json|text]
   Posture, risks, domains, Essential Eight, roadmap, plus SOC/IDCF/AI when present.
   JSON is the default.`,
+  diff: `cg diff <before.json> <after.json> [--format json|text|markdown] [--out file] [--force]
+  Compare an earlier baseline assessment with a later one: posture delta, crown-jewel risk changes,
+  closed gaps, regressions, Essential Eight shifts, and SOC / AI register deltas. JSON is the default.
+  Pass --out to write the output to a file (needs --force to overwrite an existing file).`,
   render: `cg render <assessment> <out.pdf> [--kind full|ai-register|soc]
   Render a PDF. Branding comes from the assessment file only.`,
   "risk-register": `cg risk-register export <assessment> --format csv|xlsx --out file
   Export the crown-jewel risk register (CSV) or full risk register and roadmap workbook (XLSX).`,
   "ai-register": `cg ai-register export <assessment> --format csv|xlsx --out file
-  Export the AI use-case register.`,
+  Export the AI use-case register.
+
+cg ai-register import-consent <file> [file2] [--into <assessment> | --out <file>] [--org "Name"] [--include known|high-reach|all] [--force]
+  Classify a Microsoft Graph JSON consent export (1 or 2 files) or Google Workspace OAuth log CSV offline.
+  Without --into or --out, prints the classified inventory as JSON (user identities are counted and dropped).
+  With --into or --out, adds matched apps (--include known by default) as third-party AI connectors.
+  An --out path pointing to the same file as --into is updated in place; other existing --out files need --force.`,
+  soc: `cg soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]
+  Import an official SOC-CMM Excel workbook (.xlsx) into a standalone SOC assessment (--out) or an existing
+  assessment (--into, updated in place unless a different --out is given; an --out path naming the same file as
+  --into is updated in place). Refuses to rewrite a newer-schema file or replace another existing --out file
+  without --force.
+
+cg soc export <assessment> --format docx|csv|xlsx --out file
+  Export the executive SOC maturity Word (.docx) report, aspect profile CSV or multi-sheet XLSX workbook.`,
   migrate: `cg migrate <assessment> [--out file]
   Write migrated JSON to stdout (or --out). Never overwrites the input without --out.`,
   validate: `cg validate <assessment>
   List every Zod issue and path. Exit 1 on failure.`,
 };
 
-/** A local file as text, without the UTF-8 byte order mark Windows tools (PowerShell, Excel) often write. */
-function readText(path: string): string {
-  const text = readFileSync(path, "utf8");
-  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-}
-
 function readJson(path: string): unknown {
   try {
-    return JSON.parse(readText(path));
+    return JSON.parse(readAssessmentFile(path));
   } catch (e) {
     throw Object.assign(new Error(`cannot read ${path}: ${(e as Error).message}`), { code: EXIT.INVALID });
   }
 }
 
+const ENCRYPTED_MSG =
+  "assessment is encrypted with a passphrase; open it in the web or desktop app and save an unencrypted copy before using the CLI";
+
+const PATH_ERRNOS = new Set(["ENOENT", "ENOTDIR", "EISDIR", "ENAMETOOLONG"]);
+
 /** `writesBack`: the command saves the file in place, which would rewrite a newer file as this build's schema. */
 function loadAssessment(path: string, questionIds?: ReadonlySet<string>, { writesBack = false } = {}): Assessment {
-  const result = parseAssessment(readJson(path), { questionIds });
+  const raw = readJson(path);
+  if (isEncryptedEnvelope(raw) || hasEncryptedMarker(raw)) throw Object.assign(new Error(ENCRYPTED_MSG), { code: EXIT.INVALID });
+  const result = parseAssessment(raw, { questionIds });
   if (result.kind === "error") {
     for (const i of result.issues) err(i);
     throw Object.assign(new Error(result.message), { code: EXIT.INVALID, issues: result.issues });
@@ -137,6 +168,7 @@ const commands: Record<string, ((argv: string[]) => number | Promise<number>) | 
   new: (argv) => cmdNew(argv),
   import: (argv) => cmdImport(argv),
   score: (argv) => cmdScore(argv),
+  diff: (argv) => cmdDiff(argv),
   render: (argv) => cmdRender(argv),
   migrate: (argv) => cmdMigrate(argv),
   validate: (argv) => cmdValidate(argv),
@@ -170,12 +202,23 @@ export async function run(argv: string[]): Promise<number> {
         err(helpFor["ai-register"]);
         return EXIT.OK;
       }
-      if (rest[0] !== "export") {
-        err(`unknown ai-register subcommand '${rest[0]}'`);
-        err(helpFor["ai-register"]);
-        return EXIT.INVALID;
+      if (rest[0] === "export") return cmdAiRegisterExport(rest.slice(1));
+      if (rest[0] === "import-consent") return cmdAiRegisterImportConsent(rest.slice(1));
+      err(`unknown ai-register subcommand '${rest[0]}'`);
+      err(helpFor["ai-register"]);
+      return EXIT.INVALID;
+    }
+
+    if (command === "soc") {
+      if (!rest.length || hasHelp(rest)) {
+        err(helpFor.soc);
+        return EXIT.OK;
       }
-      return cmdAiRegisterExport(rest.slice(1));
+      if (rest[0] === "import") return await cmdSocImport(rest.slice(1));
+      if (rest[0] === "export") return cmdSocExport(rest.slice(1));
+      err(`unknown soc subcommand '${rest[0]}'`);
+      err(helpFor.soc);
+      return EXIT.INVALID;
     }
 
     const handler = commands[command];
@@ -197,7 +240,14 @@ export async function run(argv: string[]): Promise<number> {
   } catch (e) {
     const raw = typeof e === "object" && e && "code" in e ? (e as { code: unknown }).code : undefined;
     // node:util parseArgs rejects unknown or malformed options with ERR_PARSE_ARGS_* codes: that's bad input.
-    const code = e instanceof ImportLimitError ? EXIT.INVALID : typeof raw === "number" ? raw : typeof raw === "string" && raw.startsWith("ERR_PARSE_ARGS_") ? EXIT.INVALID : EXIT.UNEXPECTED;
+    const code =
+      e instanceof ImportLimitError
+        ? EXIT.INVALID
+        : typeof raw === "number"
+          ? raw
+          : typeof raw === "string" && (raw.startsWith("ERR_PARSE_ARGS_") || PATH_ERRNOS.has(raw))
+            ? EXIT.INVALID
+            : EXIT.UNEXPECTED;
     err((e as Error).message ?? String(e));
     return code === EXIT.INVALID || code === EXIT.CONTENT ? code : EXIT.UNEXPECTED;
   }
@@ -213,14 +263,18 @@ function cmdCatalogue(argv: string[]): number {
     allowPositionals: false,
   });
   const { catalogue } = catalogueOrThrow();
-  if (values.platform && !catalogue.platforms.has(values.platform)) {
+  if (values.platform !== undefined && !catalogue.platforms.has(values.platform)) {
     err(`unknown platform '${values.platform}' (want aws|microsoft|google)`);
+    return EXIT.INVALID;
+  }
+  if (values.out !== undefined && !values.out.trim()) {
+    err("invalid --out path");
     return EXIT.INVALID;
   }
   const view = catalogueView(catalogue, values.platform);
   const json = JSON.stringify(view, null, 2);
-  if (values.out) {
-    writeFileSync(values.out, json);
+  if (values.out !== undefined) {
+    writeTextAtomically(values.out, json, true);
     err(`Wrote ${view.reduce((n, p) => n + p.questions.length, 0)} questions to ${values.out}`);
   } else out(view);
   return EXIT.OK;
@@ -245,6 +299,10 @@ function cmdNew(argv: string[]): number {
     err("missing --platforms (comma-separated: aws,microsoft,google)");
     return EXIT.INVALID;
   }
+  if (!values.out?.trim()) {
+    err("invalid --out path");
+    return EXIT.INVALID;
+  }
   const { catalogue, contentHash } = catalogueOrThrow();
   const platforms = [...new Set(values.platforms.split(",").map((s) => s.trim()).filter(Boolean))];
   if (!platforms.length) {
@@ -267,7 +325,7 @@ function cmdNew(argv: string[]): number {
   }
   const path = values.out!;
   try {
-    writeFileSync(path, toSaveFile(a, { contentHash }), { flag: values.force ? "w" : "wx" });
+    writeTextAtomically(path, toSaveFile(a, { contentHash }), Boolean(values.force));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
     err(`${path} already exists; pass --force to replace it`);
@@ -289,7 +347,7 @@ function cmdImport(argv: string[]): number {
     allowPositionals: true,
   });
   const [assessmentPath, scanPath] = positionals;
-  if (!assessmentPath || !scanPath) {
+  if (positionals.length !== 2 || !assessmentPath || !scanPath) {
     err(`usage: cg import <assessment> <scan-file> [--tool ${toolChoices.join("|")}] [--overwrite] [--licence]`);
     return EXIT.INVALID;
   }
@@ -321,7 +379,7 @@ function cmdImport(argv: string[]): number {
     overwrite: !!values.overwrite,
     licence: !!values.licence,
   });
-  writeFileSync(assessmentPath, toSaveFile(next, { contentHash }));
+  writeTextAtomically(assessmentPath, toSaveFile(next, { contentHash }), true);
   out({
     tool: scan.tool,
     importer: importer.id,
@@ -344,7 +402,7 @@ function cmdScore(argv: string[]): number {
     allowPositionals: true,
   });
   const [assessmentPath] = positionals;
-  if (!assessmentPath) {
+  if (positionals.length !== 1 || !assessmentPath) {
     err("usage: cg score <assessment> [--format json|text]");
     return EXIT.INVALID;
   }
@@ -361,6 +419,53 @@ function cmdScore(argv: string[]): number {
   return EXIT.OK;
 }
 
+function cmdDiff(argv: string[]): number {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: {
+      format: { type: "string", default: "json" },
+      out: { type: "string" },
+      force: { type: "boolean", default: false },
+    },
+    allowPositionals: true,
+  });
+  const [beforePath, afterPath] = positionals;
+  if (positionals.length !== 2 || !beforePath || !afterPath) {
+    err("usage: cg diff <before.json> <after.json> [--format json|text|markdown] [--out file] [--force]");
+    return EXIT.INVALID;
+  }
+  const format = values.format ?? "json";
+  if (format !== "json" && format !== "text" && format !== "markdown") {
+    err(`unknown --format '${format}'`);
+    return EXIT.INVALID;
+  }
+  if (values.out !== undefined && !values.out.trim()) {
+    err("invalid --out path");
+    return EXIT.INVALID;
+  }
+  const { catalogue } = catalogueOrThrow();
+  const ids = new Set(answerableQuestionIds(catalogue));
+  const before = loadAssessment(beforePath, ids);
+  const after = loadAssessment(afterPath, ids);
+  const diff = diffAssessments(catalogue, before, after);
+  const rendered =
+    format === "text" ? formatDiffText(diff) : format === "markdown" ? formatDiffMarkdown(diff) : JSON.stringify(diff, null, 2);
+  if (values.out) {
+    try {
+      writeTextAtomically(values.out, `${rendered}\n`, Boolean(values.force));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      err(`${values.out} already exists; pass --force to replace it`);
+      return EXIT.INVALID;
+    }
+    err(`Wrote ${values.out}`);
+    out({ out: values.out, format });
+    return EXIT.OK;
+  }
+  out(format === "json" ? diff : rendered);
+  return EXIT.OK;
+}
+
 async function cmdRender(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -370,7 +475,7 @@ async function cmdRender(argv: string[]): Promise<number> {
     allowPositionals: true,
   });
   const [assessmentPath, outPdf] = positionals;
-  if (!assessmentPath || !outPdf) {
+  if (positionals.length !== 2 || !assessmentPath || !outPdf?.trim()) {
     err("usage: cg render <assessment> <out.pdf> [--kind full|ai-register|soc]");
     return EXIT.INVALID;
   }
@@ -411,7 +516,7 @@ function cmdRiskRegisterExport(argv: string[]): number {
     return EXIT.OK;
   }
   const [assessmentPath] = positionals;
-  if (!assessmentPath || !values.format || !values.out) {
+  if (positionals.length !== 1 || !assessmentPath || !values.format || !values.out?.trim()) {
     err("usage: cg risk-register export <assessment> --format csv|xlsx --out file");
     return EXIT.INVALID;
   }
@@ -427,9 +532,9 @@ function cmdRiskRegisterExport(argv: string[]): number {
     return EXIT.INVALID;
   }
   if (values.format === "csv") {
-    writeFileSync(values.out, riskRegisterCsv(catalogue, assessment));
+    writeFileAtomically(values.out, riskRegisterCsv(catalogue, assessment), true);
   } else {
-    writeFileSync(values.out, buildRiskRegisterXlsx(catalogue, assessment));
+    writeFileAtomically(values.out, buildRiskRegisterXlsx(catalogue, assessment), true);
   }
   err(`Wrote ${values.out}`);
   out({ out: values.out, format: values.format, rows: inScopeJewels.length });
@@ -451,7 +556,7 @@ function cmdAiRegisterExport(argv: string[]): number {
     return EXIT.OK;
   }
   const [assessmentPath] = positionals;
-  if (!assessmentPath || !values.format || !values.out) {
+  if (positionals.length !== 1 || !assessmentPath || !values.format || !values.out?.trim()) {
     err("usage: cg ai-register export <assessment> --format csv|xlsx --out file");
     return EXIT.INVALID;
   }
@@ -467,7 +572,7 @@ function cmdAiRegisterExport(argv: string[]): number {
   }
   const table = registerTable(catalogue, assessment);
   if (values.format === "csv") {
-    writeFileSync(values.out, toCsv(table));
+    writeFileAtomically(values.out, toCsv(table), true);
   } else {
     const bytes = buildXlsx([
       {
@@ -478,10 +583,313 @@ function cmdAiRegisterExport(argv: string[]): number {
       },
       { name: "About", rows: aboutRows(catalogue, assessment), widths: [18, 110] },
     ]);
-    writeFileSync(values.out, bytes);
+    writeFileAtomically(values.out, bytes, true);
   }
   err(`Wrote ${values.out}`);
   out({ out: values.out, format: values.format, rows: table.rows.length });
+  return EXIT.OK;
+}
+
+function cmdAiRegisterImportConsent(argv: string[]): number {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: {
+      into: { type: "string" },
+      out: { type: "string" },
+      org: { type: "string" },
+      include: { type: "string", default: "known" },
+      force: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h" },
+    },
+    allowPositionals: true,
+  });
+  if (values.help) {
+    err(helpFor["ai-register"]);
+    return EXIT.OK;
+  }
+  if (positionals.length < 1 || positionals.length > 2) {
+    err('usage: cg ai-register import-consent <file> [file2] [--into <assessment> | --out <file>] [--org "Name"] [--include known|high-reach|all] [--force]');
+    return EXIT.INVALID;
+  }
+  const include = values.include ?? "known";
+  if (include !== "known" && include !== "high-reach" && include !== "all") {
+    err(`unknown --include '${include}' (expected known, high-reach or all)`);
+    return EXIT.INVALID;
+  }
+  if (values.into !== undefined && !values.into.trim()) {
+    err("invalid --into path");
+    return EXIT.INVALID;
+  }
+  if (values.out !== undefined && !values.out.trim()) {
+    err("invalid --out path");
+    return EXIT.INVALID;
+  }
+  const { catalogue, contentHash } = catalogueOrThrow();
+  if (!catalogue.aiRegister) {
+    err("this build's catalogue does not include the AI register module");
+    return EXIT.CONTENT;
+  }
+
+  const texts: string[] = [];
+  let combinedBytes = 0;
+  for (const filePath of positionals) {
+    try {
+      const text = readScanFile(filePath);
+      combinedBytes += Buffer.byteLength(text, "utf8");
+      assertImportBytes(combinedBytes, "consent export selection");
+      texts.push(text);
+    } catch (e) {
+      err(`cannot read ${filePath}: ${(e as Error).message}`);
+      return EXIT.INVALID;
+    }
+  }
+
+  let inventory;
+  try {
+    inventory = readConsentExport(texts, catalogue.aiRegister.knownApps, catalogue.aiRegister.scopes);
+  } catch (e) {
+    err(`cannot read consent export: ${(e as Error).message}`);
+    return EXIT.INVALID;
+  }
+  for (const w of inventory.warnings) err(`warn: ${w}`);
+  const groups = groupApps(inventory.apps);
+
+  if (!values.into && !values.out) {
+    err(`Classified ${inventory.apps.length} app(s) (${groups.known.length} known AI, ${groups.highReach.length} high-reach, ${groups.other.length} other) from ${inventory.label}`);
+    out({
+      source: inventory.source,
+      label: inventory.label,
+      grants: inventory.grants,
+      users: inventory.users,
+      warnings: inventory.warnings,
+      summary: { known: groups.known.length, highReach: groups.highReach.length, other: groups.other.length },
+      groups,
+    });
+    return EXIT.OK;
+  }
+
+  const kind = catalogue.aiRegister.model.kinds.find((k) => k.id === "ai-connector");
+  if (!kind) {
+    err("AI register catalogue is missing the ai-connector kind");
+    return EXIT.CONTENT;
+  }
+  const selected =
+    include === "all"
+      ? [...groups.known, ...groups.highReach, ...groups.other]
+      : include === "high-reach"
+        ? [...groups.known, ...groups.highReach]
+        : groups.known;
+
+  const target = values.out ?? values.into!;
+  const inPlace = Boolean(values.into && (!values.out || resolve(values.out) === resolve(values.into)));
+  const base = values.into
+    ? loadAssessment(values.into, new Set(answerableQuestionIds(catalogue)), { writesBack: true })
+    : {
+        ...emptyAssessment(),
+        mode: "ai-register" as const,
+        ...(values.org?.trim() ? { org: { ...emptyAssessment().org, name: values.org.trim().slice(0, 200) } } : {}),
+      };
+  const existingEntries = base.aiRegister?.entries ?? [];
+  const existingNames = new Set(existingEntries.filter((e) => e.foundBy).map((e) => e.name.trim().toLowerCase()));
+
+  const additions = [];
+  let skipped = 0;
+  for (const app of selected) {
+    const entry = importedUseCase(kind, randomUUID(), app, inventory.source);
+    const key = entry.name.trim().toLowerCase();
+    if (existingNames.has(key)) {
+      skipped++;
+      continue;
+    }
+    existingNames.add(key);
+    additions.push(entry);
+  }
+
+  const entries = [...existingEntries, ...additions];
+  if (entries.length > 200) {
+    err(`importing ${additions.length} app(s) would bring the AI register to ${entries.length} entries (limit is 200)`);
+    return EXIT.INVALID;
+  }
+
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const next: Assessment = {
+    ...base,
+    ...(values.org?.trim() && values.into ? { org: { ...base.org, name: values.org.trim().slice(0, 200) } } : {}),
+    aiRegister: {
+      ...(base.aiRegister ?? { createdAt: today }),
+      entries,
+    },
+    updatedAt: now.toISOString(),
+  };
+  const checked = assessmentSchema.safeParse(next);
+  if (!checked.success) {
+    err(`invalid assessment: ${formatIssues(checked.error.issues).join("; ")}`);
+    return EXIT.INVALID;
+  }
+
+  try {
+    writeTextAtomically(target, toSaveFile(next, { contentHash, now }), inPlace || Boolean(values.force));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    err(`${target} already exists; pass --force to replace it`);
+    return EXIT.INVALID;
+  }
+  err(`Added ${additions.length} app(s) (${skipped} duplicate skipped) from ${inventory.label} into ${target}`);
+  out({
+    out: target,
+    mode: next.mode ?? "full",
+    source: inventory.source,
+    grants: inventory.grants,
+    users: inventory.users,
+    include,
+    added: additions.length,
+    skipped,
+    totalEntries: entries.length,
+    warnings: inventory.warnings,
+  });
+  return EXIT.OK;
+}
+
+async function cmdSocImport(argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: {
+      into: { type: "string" },
+      out: { type: "string" },
+      org: { type: "string" },
+      force: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h" },
+    },
+    allowPositionals: true,
+  });
+  if (values.help) {
+    err(helpFor.soc);
+    return EXIT.OK;
+  }
+  const [workbookPath] = positionals;
+  if (positionals.length !== 1 || !workbookPath || (!values.into && !values.out)) {
+    err('usage: cg soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]');
+    return EXIT.INVALID;
+  }
+  if (values.into !== undefined && !values.into.trim()) {
+    err("invalid --into path");
+    return EXIT.INVALID;
+  }
+  if (values.out !== undefined && !values.out.trim()) {
+    err("invalid --out path");
+    return EXIT.INVALID;
+  }
+  const { catalogue, contentHash } = catalogueOrThrow();
+  if (!catalogue.soc) {
+    err("this build's catalogue does not include the SOC maturity module");
+    return EXIT.CONTENT;
+  }
+
+  let bytes: Uint8Array;
+  try {
+    bytes = readXlsxFile(workbookPath);
+  } catch (e) {
+    err(`cannot read ${workbookPath}: ${(e as Error).message}`);
+    return EXIT.INVALID;
+  }
+
+  let imported;
+  try {
+    imported = await importSocCmmWorkbook(bytes, basename(workbookPath), catalogue.soc);
+  } catch (e) {
+    err(`cannot import SOC-CMM workbook: ${(e as Error).message}`);
+    return EXIT.INVALID;
+  }
+
+  const target = values.out ?? values.into!;
+  const inPlace = Boolean(values.into && (!values.out || resolve(values.out) === resolve(values.into)));
+  const base = values.into
+    ? loadAssessment(values.into, new Set(answerableQuestionIds(catalogue)), { writesBack: true })
+    : { ...emptyAssessment(), mode: "soc" as const };
+  const now = new Date();
+  const next: Assessment = {
+    ...applySocWorkbook(base, imported, { orgName: values.org }),
+    updatedAt: now.toISOString(),
+  };
+  const checked = assessmentSchema.safeParse(next);
+  if (!checked.success) {
+    err(`invalid assessment: ${formatIssues(checked.error.issues).join("; ")}`);
+    return EXIT.INVALID;
+  }
+
+  try {
+    writeTextAtomically(target, toSaveFile(next, { contentHash, now }), inPlace || Boolean(values.force));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    err(`${target} already exists; pass --force to replace it`);
+    return EXIT.INVALID;
+  }
+  if (imported.allZero) {
+    err("warn: all in-scope scores in this workbook are 0; if edited outside Excel, open and save it in Excel first so cached formula values are written");
+  }
+  err(`Imported ${imported.inScopeCount} in-scope aspects from ${imported.workbook.fileName} into ${target}`);
+  out({
+    out: target,
+    mode: next.mode ?? "full",
+    org: next.org.name,
+    fileName: imported.workbook.fileName,
+    ...(imported.workbook.version ? { version: imported.workbook.version } : {}),
+    aspects: imported.aspectCount,
+    inScope: imported.inScopeCount,
+    comments: imported.commentCount,
+    allZero: imported.allZero,
+  });
+  return EXIT.OK;
+}
+
+function cmdSocExport(argv: string[]): number {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: {
+      format: { type: "string" },
+      out: { type: "string" },
+      help: { type: "boolean", short: "h" },
+    },
+    allowPositionals: true,
+  });
+  if (values.help) {
+    err(helpFor.soc);
+    return EXIT.OK;
+  }
+  const [assessmentPath] = positionals;
+  if (positionals.length !== 1 || !assessmentPath || !values.format || !values.out?.trim()) {
+    err("usage: cg soc export <assessment> --format docx|csv|xlsx --out file");
+    return EXIT.INVALID;
+  }
+  if (values.format !== "docx" && values.format !== "csv" && values.format !== "xlsx") {
+    err(`unknown --format '${values.format}'`);
+    return EXIT.INVALID;
+  }
+  const { catalogue } = catalogueOrThrow();
+  const assessment = loadAssessment(assessmentPath, new Set(answerableQuestionIds(catalogue)));
+  if (!assessment.soc) {
+    err("assessment has no SOC maturity answers");
+    return EXIT.INVALID;
+  }
+  if (values.format === "docx") {
+    writeFileAtomically(values.out, buildSocDocx(catalogue, assessment), true);
+    err(`Wrote ${values.out}`);
+    out({ out: values.out, format: values.format });
+    return EXIT.OK;
+  }
+  if (!catalogue.soc) {
+    err("this build's catalogue does not include the SOC maturity module");
+    return EXIT.CONTENT;
+  }
+  const rows = socAspectsTable(catalogue, assessment).rows.length;
+  if (values.format === "csv") {
+    writeFileAtomically(values.out, socAspectsCsv(catalogue, assessment), true);
+  } else {
+    writeFileAtomically(values.out, buildSocXlsx(catalogue, assessment), true);
+  }
+  err(`Wrote ${values.out}`);
+  out({ out: values.out, format: values.format, rows });
   return EXIT.OK;
 }
 
@@ -495,7 +903,13 @@ function readCurrent(path: string, { allowNewer }: { allowNewer: boolean }): Ass
     out({ ok: false, issues });
     return undefined;
   };
-  const raw = readJson(path);
+  let raw: unknown;
+  try {
+    raw = readJson(path);
+  } catch (e) {
+    return fail([`file: ${(e as Error).message}`]);
+  }
+  if (isEncryptedEnvelope(raw) || hasEncryptedMarker(raw)) return fail([`file: ${ENCRYPTED_MSG}`]);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fail(["file: not a crownguard assessment"]);
   const from = detectSchemaVersion(raw);
   if (from === undefined) return fail(["file: no schemaVersion (or version: 1)"]);
@@ -508,15 +922,19 @@ function readCurrent(path: string, { allowNewer }: { allowNewer: boolean }): Ass
 function cmdMigrate(argv: string[]): number {
   const { values, positionals } = parseArgs({ args: argv, options: { out: { type: "string" } }, allowPositionals: true });
   const [assessmentPath] = positionals;
-  if (!assessmentPath) {
+  if (positionals.length !== 1 || !assessmentPath) {
     err("usage: cg migrate <assessment> [--out file]");
+    return EXIT.INVALID;
+  }
+  if (values.out !== undefined && !values.out.trim()) {
+    err("invalid --out path");
     return EXIT.INVALID;
   }
   const assessment = readCurrent(assessmentPath, { allowNewer: false });
   if (!assessment) return EXIT.INVALID;
   const text = toSaveFile(assessment, { contentHash: catalogueOrThrow().contentHash });
-  if (values.out) {
-    writeFileSync(values.out, text);
+  if (values.out !== undefined) {
+    writeTextAtomically(values.out, text, true);
     err(`Wrote ${values.out}`);
   } else {
     console.log(text);
@@ -527,12 +945,15 @@ function cmdMigrate(argv: string[]): number {
 function cmdValidate(argv: string[]): number {
   const { positionals } = parseArgs({ args: argv, options: {}, allowPositionals: true });
   const [assessmentPath] = positionals;
-  if (!assessmentPath) {
+  if (positionals.length !== 1 || !assessmentPath) {
     err("usage: cg validate <assessment>");
     return EXIT.INVALID;
   }
   const assessment = readCurrent(assessmentPath, { allowNewer: true });
   if (!assessment) return EXIT.INVALID;
+  if (assessment.schemaVersion > SCHEMA_VERSION) {
+    err(`warn: file is schema ${assessment.schemaVersion} (newer than this build); validated against schema ${SCHEMA_VERSION}`);
+  }
   out({ ok: true, schemaVersion: assessment.schemaVersion });
   return EXIT.OK;
 }

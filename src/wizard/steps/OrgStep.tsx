@@ -17,7 +17,9 @@ const sizes = ["1–19 staff", "20–199 staff", "200–999 staff", "1,000–4,9
 export function OrgStep() {
   const { assessment, setOrg } = useStore();
   const org = assessment.org;
+  const [nameTouched, setNameTouched] = useState(false);
   const [abnTouched, setAbnTouched] = useState(false);
+  const nameError = nameTouched && !org.name.trim();
   // More than 11 digits can't be saved (and isn't an ABN), so it stays here, shown as invalid, and the stored ABN is
   // left as it was: one digit too many never wipes it. The draft belongs to the assessment and ABN it was typed over,
   // so opening another assessment (even one with the same ABN, or none) shows that assessment's ABN, not this draft.
@@ -70,17 +72,19 @@ export function OrgStep() {
           </label>
           <input
             id="org-name"
-            className={`${inputClass} mt-1.5`}
+            className={`${inputClass} mt-1.5 ${nameError ? "border-danger!" : ""}`}
             maxLength={200}
             required
             aria-required="true"
+            aria-invalid={nameError || undefined}
             aria-describedby="org-name-help"
             value={org.name}
             onChange={(e) => setOrg({ name: e.target.value })}
+            onBlur={() => setNameTouched(true)}
             placeholder="e.g. Riverbend Health"
           />
-          <p id="org-name-help" className="mt-1 text-xs text-muted">
-            Required to continue. Printed on the report cover and running header.
+          <p id="org-name-help" className={`mt-1 text-xs ${nameError ? "text-danger" : "text-muted"}`}>
+            {nameError ? "Enter your organisation's name to continue." : "Required to continue. Printed on the report cover and running header."}
           </p>
         </div>
         <div>
@@ -113,12 +117,14 @@ export function OrgStep() {
         <Field label="Sector">
           <select className={inputClass} value={org.sector} onChange={(e) => setOrg({ sector: e.target.value })}>
             <option value="">Select…</option>
+            {org.sector && !sectors.includes(org.sector) && <option value={org.sector}>{org.sector}</option>}
             {sectors.map((s) => <option key={s}>{s}</option>)}
           </select>
         </Field>
         <Field label="Size">
           <select className={inputClass} value={org.size} onChange={(e) => setOrg({ size: e.target.value })}>
             <option value="">Select…</option>
+            {org.size && !sizes.includes(org.size) && <option value={org.size}>{org.size}</option>}
             {sizes.map((s) => <option key={s}>{s}</option>)}
           </select>
         </Field>

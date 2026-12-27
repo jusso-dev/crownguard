@@ -408,6 +408,11 @@ impl App {
                 self.overlay = None;
                 if i < self.a.jewels.len() {
                     let j = self.a.jewels.remove(i);
+                    if self.a.jewels.is_empty() {
+                        self.jewels.select(None);
+                    } else if let Some(sel) = self.jewels.selected() {
+                        self.jewels.select(Some(sel.min(self.a.jewels.len() - 1)));
+                    }
                     self.changed();
                     self.status = format!("Removed {}.", display_name(&j.name));
                 }
@@ -676,7 +681,12 @@ impl App {
                 }
             }
             FormRow::Platform => {
-                let platforms: Vec<&str> = self.a.platforms.iter().map(String::as_str).collect();
+                let mut platforms: Vec<&str> = Vec::new();
+                for p in &self.a.platforms {
+                    if self.cat.bundle(p).is_some() && !platforms.contains(&p.as_str()) {
+                        platforms.push(p.as_str());
+                    }
+                }
                 let next = cycle_required(&platforms, &self.a.jewels[ji].platform, forward);
                 if next != self.a.jewels[ji].platform {
                     let first = self
@@ -696,7 +706,9 @@ impl App {
                 let ids: Vec<String> = self.asset_types(&j.platform).iter().map(|t| t.id.clone()).collect();
                 let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
                 let next = cycle_required(&ids, &j.asset_type, forward);
-                self.mutate(|app| app.a.jewels[ji].asset_type = next);
+                if next != j.asset_type {
+                    self.mutate(|app| app.a.jewels[ji].asset_type = next);
+                }
             }
             FormRow::Classification => {
                 let ids = CLASSIFICATIONS.map(|c| c.0);
@@ -1028,5 +1040,44 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         let idx = app.controls.selected().unwrap();
         assert_eq!(app.control_list()[idx].id, second);
+    }
+
+    #[test]
+    fn deleting_last_jewel_keeps_selection_in_bounds() {
+        let mut app = new_app();
+        app.a.platforms = vec!["microsoft".into()];
+        press(&mut app, KeyCode::Char('3'));
+        press(&mut app, KeyCode::Char('a'));
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Char('a'));
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(app.a.jewels.len(), 2);
+        assert_eq!(app.jewels.selected(), Some(1));
+
+        press(&mut app, KeyCode::Char('d'));
+        press(&mut app, KeyCode::Char('y'));
+        assert_eq!(app.a.jewels.len(), 1);
+        assert_eq!(app.jewels.selected(), Some(0));
+
+        press(&mut app, KeyCode::Char('d'));
+        press(&mut app, KeyCode::Char('y'));
+        assert!(app.a.jewels.is_empty());
+        assert_eq!(app.jewels.selected(), None);
+    }
+
+    #[test]
+    fn cycling_jewel_platform_skips_duplicates_and_unknowns() {
+        let mut app = new_app();
+        for p in ["microsoft", "microsoft", "unknown-cloud", "aws"] {
+            app.a.platforms.push(p.into());
+        }
+        press(&mut app, KeyCode::Char('3'));
+        press(&mut app, KeyCode::Char('a'));
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Right);
+        assert_eq!(app.a.jewels[0].platform, "aws");
+        assert!(!app.a.jewels[0].asset_type.is_empty());
+        press(&mut app, KeyCode::Right);
+        assert_eq!(app.a.jewels[0].platform, "microsoft");
     }
 }

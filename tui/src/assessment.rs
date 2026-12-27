@@ -252,8 +252,139 @@ pub struct Opened {
     pub web_only: Vec<&'static str>,
 }
 
+/// Validate `soc.workbook` against the same structure and limits as `socWorkbookSchema` (`src/format/schema.ts`).
+fn is_valid_soc_workbook(v: &Value) -> bool {
+    let str_ok = |val: &Value, max: usize| val.as_str().is_some_and(|s| s.encode_utf16().count() <= max);
+    let req_str = |obj: &Map<String, Value>, k: &str, max: usize| obj.get(k).is_some_and(|val| str_ok(val, max));
+    let opt_str = |obj: &Map<String, Value>, k: &str, max: usize| obj.get(k).is_none_or(|val| str_ok(val, max));
+    let num_ok =
+        |val: &Value, min: f64, max: f64| val.as_f64().is_some_and(|n| n.is_finite() && (min..=max).contains(&n));
+    let req_num =
+        |obj: &Map<String, Value>, k: &str, min: f64, max: f64| obj.get(k).is_some_and(|val| num_ok(val, min, max));
+    let opt_num =
+        |obj: &Map<String, Value>, k: &str, min: f64, max: f64| obj.get(k).is_none_or(|val| num_ok(val, min, max));
+    let nullable_num = |obj: &Map<String, Value>, k: &str, min: f64, max: f64| {
+        obj.get(k).is_some_and(|val| val.is_null() || num_ok(val, min, max))
+    };
+
+    let Some(w) = v.as_object() else { return false };
+    if !req_str(w, "fileName", 240) || !req_str(w, "importedAt", 60) || !opt_str(w, "version", 120) {
+        return false;
+    }
+    if let Some(profile) = w.get("profile") {
+        let Some(p) = profile.as_object() else { return false };
+        for (k, max) in [
+            ("assessmentDate", 60),
+            ("assessors", 400),
+            ("departments", 400),
+            ("purpose", 2000),
+            ("scope", 2000),
+            ("assessmentType", 120),
+            ("assessmentStyle", 120),
+            ("businessSize", 120),
+            ("sector", 200),
+            ("yearsOperating", 80),
+            ("socSize", 120),
+            ("organisationalModel", 200),
+            ("region", 120),
+            ("geographicOperation", 120),
+            ("notes", 4000),
+        ] {
+            if !opt_str(p, k, max) {
+                return false;
+            }
+        }
+    }
+    let Some(domains) = w.get("domains").and_then(Value::as_array) else {
+        return false;
+    };
+    if domains.len() > 10 {
+        return false;
+    }
+    for domain in domains {
+        let Some(d) = domain.as_object() else { return false };
+        if !req_str(d, "id", 40)
+            || !req_str(d, "name", 80)
+            || !nullable_num(d, "maturity", 0.0, 5.0)
+            || !req_num(d, "targetMaturity", 0.0, 5.0)
+            || !nullable_num(d, "capability", 0.0, 3.0)
+            || !opt_num(d, "targetCapability", 0.0, 3.0)
+        {
+            return false;
+        }
+        let Some(aspects) = d.get("aspects").and_then(Value::as_array) else {
+            return false;
+        };
+        if aspects.len() > 30 {
+            return false;
+        }
+        for aspect in aspects {
+            let Some(a) = aspect.as_object() else { return false };
+            if !req_str(a, "id", 80)
+                || !req_str(a, "name", 120)
+                || !nullable_num(a, "maturity", 0.0, 5.0)
+                || !nullable_num(a, "capability", 0.0, 3.0)
+                || !a.get("inScope").is_some_and(Value::is_boolean)
+                || !opt_num(a, "completeness", 0.0, 1.0)
+            {
+                return false;
+            }
+            if let Some(comments) = a.get("comments") {
+                let Some(cs) = comments.as_array() else { return false };
+                if cs.len() > 60 {
+                    return false;
+                }
+                for comment in cs {
+                    let Some(c) = comment.as_object() else { return false };
+                    if !req_str(c, "ref", 40) || !req_str(c, "text", 1500) {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    if let Some(nist) = w.get("nistCsf") {
+        let Some(nc) = nist.as_object() else { return false };
+        if !req_str(nc, "version", 40) {
+            return false;
+        }
+        let Some(functions) = nc.get("functions").and_then(Value::as_array) else {
+            return false;
+        };
+        if functions.len() > 10 {
+            return false;
+        }
+        for func in functions {
+            let Some(f) = func.as_object() else { return false };
+            if !req_str(f, "name", 80)
+                || !nullable_num(f, "maturity", 0.0, 5.0)
+                || !nullable_num(f, "capability", 0.0, 3.0)
+            {
+                return false;
+            }
+            let Some(categories) = f.get("categories").and_then(Value::as_array) else {
+                return false;
+            };
+            if categories.len() > 20 {
+                return false;
+            }
+            for cat in categories {
+                let Some(c) = cat.as_object() else { return false };
+                if !req_str(c, "name", 160)
+                    || !nullable_num(c, "maturity", 0.0, 5.0)
+                    || !nullable_num(c, "capability", 0.0, 3.0)
+                {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 /// Parse a saved file, migrating older formats as the web app does (`src/format/migrations.ts`).
 pub fn parse(text: &str) -> Result<(Assessment, Opened)> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut raw: Map<String, Value> = match serde_json::from_str(text).context("not valid JSON")? {
         Value::Object(m) => m,
         _ => bail!("not a crownguard assessment (expected a JSON object)"),
@@ -273,9 +404,16 @@ pub fn parse(text: &str) -> Result<(Assessment, Opened)> {
     if from > SCHEMA_VERSION {
         opened.read_only = true;
     } else if from < SCHEMA_VERSION {
-        // 1 → 2 drops the legacy `version` marker. Every later step (up to 6 → 7) only moves the version: 2 → 3 and
-        // 3 → 4 added optional fields, 4 → 5 widened the AI register's usage patterns, 5 → 6 lengthened evidence
-        // check ids, and 6 → 7 added the standalone SOC maturity mode.
+        // 1 → 2 drops the legacy `version` marker. 6 → 7 moves any custom non-workbook `soc.workbook` extension to
+        // `soc.legacyWorkbook` so schema 7 validation never rejects a previously valid v6 file.
+        if let Some(Value::Object(soc)) = raw.get_mut("soc") {
+            let is_v7_workbook = soc.get("workbook").is_some_and(is_valid_soc_workbook);
+            if soc.contains_key("workbook") && !is_v7_workbook {
+                if let Some(old) = soc.remove("workbook") {
+                    soc.entry("legacyWorkbook").or_insert(old);
+                }
+            }
+        }
         raw.remove("version");
         raw.insert("schemaVersion".into(), json!(SCHEMA_VERSION));
         opened.migrated_from = Some(from);
@@ -327,14 +465,20 @@ pub fn to_save_file(a: &Assessment) -> Result<String> {
     let mut out = a.clone();
     out.schema = Some(SCHEMA_URL.into());
     out.schema_version = SCHEMA_VERSION;
-    let content_hash = a.rest.get("savedBy").and_then(|s| s.get("contentHash")).cloned();
+    out.rest.remove("version");
+    let content_hash = a
+        .rest
+        .get("savedBy")
+        .and_then(|s| s.get("contentHash"))
+        .and_then(Value::as_str)
+        .filter(|h| h.encode_utf16().count() <= 64);
     let mut saved_by = json!({
         "app": "crownguard-tui",
         "appVersion": env!("CARGO_PKG_VERSION"),
         "savedAt": now_iso(),
     });
     if let Some(hash) = content_hash {
-        saved_by["contentHash"] = hash;
+        saved_by["contentHash"] = json!(hash);
     }
     out.rest.insert("savedBy".into(), saved_by);
     Ok(serde_json::to_string_pretty(&out)?)
@@ -452,5 +596,87 @@ mod tests {
         v["schemaVersion"] = json!(SCHEMA_VERSION + 1);
         let (_, opened) = parse(&v.to_string()).unwrap();
         assert!(opened.read_only);
+    }
+
+    #[test]
+    fn accepts_utf8_bom_and_preserves_legacy_v6_soc_workbook_extension() {
+        let schema_path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../public/schema/crownguard-assessment.v7.json"
+        );
+        let schema: Value = serde_json::from_str(&fs::read_to_string(schema_path).unwrap()).unwrap();
+        let validator = jsonschema::validator_for(&schema).unwrap();
+
+        // A deceptive v6 extension that has fileName/importedAt/domains but invalid domain objects must move to legacyWorkbook.
+        let mut v: Value = serde_json::from_str(&to_save_file(&Assessment::empty()).unwrap()).unwrap();
+        v["schemaVersion"] = json!(6);
+        v["soc"] = json!({
+            "answers": {},
+            "outOfScope": [],
+            "workbook": { "fileName": "x", "importedAt": "x", "domains": [{}] }
+        });
+        let bom_prefixed = format!("\u{feff}{v}");
+        let (a, opened) = parse(&bom_prefixed).unwrap();
+        assert_eq!(opened.migrated_from, Some(6));
+        assert_eq!(a.schema_version, SCHEMA_VERSION);
+        let soc = a.rest.get("soc").unwrap().as_object().unwrap();
+        assert!(!soc.contains_key("workbook"));
+        assert_eq!(
+            soc.get("legacyWorkbook"),
+            Some(&json!({ "fileName": "x", "importedAt": "x", "domains": [{}] }))
+        );
+        let saved: Value = serde_json::from_str(&to_save_file(&a).unwrap()).unwrap();
+        assert!(validator.iter_errors(&saved).next().is_none());
+
+        // Pre-existing legacyWorkbook is preserved instead of overwritten.
+        let mut with_existing = v.clone();
+        with_existing["soc"]["legacyWorkbook"] = json!({ "keep": 1 });
+        let (b, _) = parse(&with_existing.to_string()).unwrap();
+        let soc_b = b.rest.get("soc").unwrap().as_object().unwrap();
+        assert!(!soc_b.contains_key("workbook"));
+        assert_eq!(soc_b.get("legacyWorkbook"), Some(&json!({ "keep": 1 })));
+
+        // A genuinely valid v7 workbook stays under soc.workbook.
+        let valid_wb = json!({
+            "fileName": "soc.xlsx",
+            "importedAt": "2026-10-09T10:00:00Z",
+            "domains": [{
+                "id": "business",
+                "name": "Business",
+                "maturity": 3.0,
+                "targetMaturity": 3.0,
+                "capability": null,
+                "aspects": [{
+                    "id": "business-drivers",
+                    "name": "Business Drivers",
+                    "maturity": 3.0,
+                    "capability": null,
+                    "inScope": true
+                }]
+            }]
+        });
+        let mut valid_v = v;
+        valid_v["soc"] = json!({ "answers": {}, "outOfScope": [], "workbook": valid_wb });
+        let (c, _) = parse(&valid_v.to_string()).unwrap();
+        let soc_c = c.rest.get("soc").unwrap().as_object().unwrap();
+        assert_eq!(soc_c.get("workbook"), Some(&valid_wb));
+        assert!(!soc_c.contains_key("legacyWorkbook"));
+        let saved_c: Value = serde_json::from_str(&to_save_file(&c).unwrap()).unwrap();
+        assert!(validator.iter_errors(&saved_c).next().is_none());
+    }
+
+    #[test]
+    fn to_save_file_drops_legacy_version_and_invalid_content_hash() {
+        let mut a = Assessment::empty();
+        a.rest.insert("version".into(), json!(1));
+        a.rest.insert("savedBy".into(), json!({ "contentHash": Value::Null }));
+        let saved: Value = serde_json::from_str(&to_save_file(&a).unwrap()).unwrap();
+        assert!(saved.get("version").is_none());
+        assert!(saved["savedBy"].get("contentHash").is_none());
+
+        a.rest
+            .insert("savedBy".into(), json!({ "contentHash": "9f2c1ab34de56780" }));
+        let saved_ok: Value = serde_json::from_str(&to_save_file(&a).unwrap()).unwrap();
+        assert_eq!(saved_ok["savedBy"]["contentHash"], "9f2c1ab34de56780");
     }
 }

@@ -5,6 +5,7 @@
  */
 import type { Catalogue } from "../content/schema";
 import { levelFor } from "../engine/soc";
+import { displayGap, socAspectStatus } from "../engine/socExport";
 import type { Assessment } from "../format/schema";
 import { andList, socProviders, stampText } from "../format/vocab";
 import { xmlText, zipStore } from "../lib/xlsx";
@@ -18,37 +19,56 @@ const WP_NS = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDr
 const A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const PIC_NS = "http://schemas.openxmlformats.org/drawingml/2006/picture";
 
+const DOCX_PRIORITIES_SHOWN = 12;
+const LONG_ROW_CHARS = 400;
+const LONG_ROW_BREAKS = 6;
+
 const hex6 = (color: string, fallback: string) => (/^#[0-9a-fA-F]{6}$/.test(color) ? color.slice(1).toUpperCase() : fallback);
 
 /** Parse a PNG or JPEG data URL into bytes and pixel dimensions so Word draws the logo at its true aspect ratio. */
-function decodeLogo(dataUrl: string | undefined): { ext: "png" | "jpeg"; mime: string; bytes: Uint8Array; widthPx: number; heightPx: number } | undefined {
+export function decodeLogo(dataUrl: string | undefined): { ext: "png" | "jpeg"; mime: string; bytes: Uint8Array; widthPx: number; heightPx: number } | undefined {
   if (!dataUrl) return undefined;
   const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
   if (!m) return undefined;
   const ext = m[1] as "png" | "jpeg";
-  const bin = atob(m[2]);
+  let bin: string;
+  try {
+    bin = atob(m[2]);
+  } catch {
+    return undefined;
+  }
+  if (!bin.length) return undefined;
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
 
   let widthPx = 240;
   let heightPx = 80;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (ext === "png" && bytes.length >= 24 && view.getUint32(0) === 0x89504e47) {
+  if (ext === "png" && bytes.length >= 24 && view.getUint32(0) === 0x89504e47 && view.getUint32(12) === 0x49484452) {
     widthPx = view.getUint32(16);
     heightPx = view.getUint32(20);
   } else if (ext === "jpeg" && bytes.length >= 4 && view.getUint16(0) === 0xffd8) {
     let i = 2;
-    while (i + 9 < bytes.length) {
+    while (i < bytes.length) {
       if (bytes[i] !== 0xff) break;
-      const marker = bytes[i + 1];
-      const len = view.getUint16(i + 2);
+      while (i < bytes.length && bytes[i] === 0xff) i++;
+      if (i >= bytes.length) break;
+      const marker = bytes[i++];
+      // End of image, start of scan, or byte stuffing: no SOF frame follows.
+      if (marker === 0xd9 || marker === 0xda || marker === 0x00) break;
+      // Standalone markers (TEM, RST0-RST7, SOI) carry no 2-byte length field.
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue;
+      if (i + 2 > bytes.length) break;
+      const len = view.getUint16(i);
+      if (len < 2 || i + len > bytes.length) break;
       if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-        heightPx = view.getUint16(i + 5);
-        widthPx = view.getUint16(i + 7);
+        if (len >= 7) {
+          heightPx = view.getUint16(i + 3);
+          widthPx = view.getUint16(i + 5);
+        }
         break;
       }
-      if (len < 2) break;
-      i += 2 + len;
+      i += len;
     }
   }
   if (!widthPx || !heightPx) {
@@ -65,7 +85,11 @@ function run(text: string, opts: { bold?: boolean; italic?: boolean; size?: numb
     opts.color ? `<w:color w:val="${opts.color}"/>` : "",
     opts.size ? `<w:sz w:val="${opts.size}"/><w:szCs w:val="${opts.size}"/>` : "",
   ].join("");
-  return `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ""}<w:t xml:space="preserve">${xmlText(text)}</w:t></w:r>`;
+  const body = text
+    .split(/\r?\n/)
+    .map((line) => `<w:t xml:space="preserve">${xmlText(line)}</w:t>`)
+    .join("<w:br/>");
+  return `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ""}${body}</w:r>`;
 }
 
 function para(content: string, opts: { style?: string; before?: number; after?: number; align?: "left" | "center" | "right"; pageBreak?: boolean; keepNext?: boolean; borderBottom?: string; shade?: string } = {}): string {
@@ -109,7 +133,11 @@ function table(
   const body = rows
     .map((cells, rIdx) => {
       const isHeader = Boolean(opts.firstRowHeader && rIdx === 0);
-      const trPr = `<w:trPr><w:cantSplit/>${isHeader ? "<w:tblHeader/>" : ""}</w:trPr>`;
+      const isLongRow =
+        !isHeader && cells.some((c) => c.text.length > LONG_ROW_CHARS || (c.text.match(/\r?\n/g)?.length ?? 0) >= LONG_ROW_BREAKS);
+      const cantSplit = isHeader || !isLongRow ? "<w:cantSplit/>" : "";
+      const tblHeader = isHeader ? "<w:tblHeader/>" : "";
+      const trPr = cantSplit || tblHeader ? `<w:trPr>${cantSplit}${tblHeader}</w:trPr>` : "";
       const tds = cells
         .map((c, cIdx) => {
           const fill = c.fill ?? (isHeader ? opts.headerFill : rIdx % 2 === 0 && opts.firstRowHeader ? "F7F9FC" : undefined);
@@ -130,8 +158,8 @@ function table(
 function logoDrawing(rId: string, widthPx: number, heightPx: number): string {
   // Fit inside max 170px wide × 56px tall (1 px = 9525 EMU at 96 dpi).
   const scale = Math.min(170 / widthPx, 56 / heightPx, 1);
-  const cx = Math.round(widthPx * scale * 9525);
-  const cy = Math.round(heightPx * scale * 9525);
+  const cx = Math.max(1, Math.round(widthPx * scale * 9525));
+  const cy = Math.max(1, Math.round(heightPx * scale * 9525));
   return `<w:p><w:pPr><w:spacing w:after="240"/></w:pPr><w:r><w:drawing><wp:inline xmlns:wp="${WP_NS}" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="1" name="Organisation Logo"/><a:graphic xmlns:a="${A_NS}"><a:graphicData uri="${PIC_NS}"><pic:pic xmlns:pic="${PIC_NS}"><pic:nvPicPr><pic:cNvPr id="0" name="logo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
 }
 
@@ -149,20 +177,26 @@ function buildStylesXml(primary: string, accent: string): string {
 }
 
 function buildHeaderXml(org: string, marking: string): string {
-  const label = [org, marking].filter(Boolean).join("  |  ");
+  const label = [org.trim() || "Organisation", marking.trim()].filter(Boolean).join("  |  ");
   return `${XML}<w:hdr xmlns:w="${W_NS}">${para(run(label, { size: 16, color: "64748B" }), { align: "right", after: 0 })}</w:hdr>`;
 }
 
-function buildFooterXml(generated: string): string {
+function buildFooterXml(generated: string, marking: string): string {
   const field = (instr: string) =>
     `<w:r><w:rPr><w:sz w:val="16"/><w:color w:val="64748B"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r>` +
     `<w:r><w:rPr><w:sz w:val="16"/><w:color w:val="64748B"/></w:rPr><w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r>` +
     `<w:r><w:rPr><w:sz w:val="16"/><w:color w:val="64748B"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>`;
-  return `${XML}<w:ftr xmlns:w="${W_NS}"><w:p><w:pPr><w:spacing w:after="0"/><w:tabs><w:tab w:val="right" w:pos="9638"/></w:tabs></w:pPr>${run(`Generated ${generated}  ·  crownguard`, { size: 16, color: "64748B" })}<w:r><w:tab/></w:r>${run("Page ", { size: 16, color: "64748B" })}${field("PAGE")}${run(" of ", { size: 16, color: "64748B" })}${field("NUMPAGES")}</w:p></w:ftr>`;
+  const trimmedMarking = marking.trim();
+  const markingPara = trimmedMarking
+    ? para(run(trimmedMarking, { bold: true, size: 16, color: "1F2937" }), { align: "center", before: 40, after: 0 })
+    : "";
+  return `${XML}<w:ftr xmlns:w="${W_NS}"><w:p><w:pPr><w:spacing w:after="0"/><w:tabs><w:tab w:val="right" w:pos="9638"/></w:tabs></w:pPr>${run(`Generated ${generated}  ·  crownguard`, { size: 16, color: "64748B" })}<w:r><w:tab/></w:r>${run("Page ", { size: 16, color: "64748B" })}${field("PAGE")}${run(" of ", { size: 16, color: "64748B" })}${field("NUMPAGES")}</w:p>${markingPara}</w:ftr>`;
 }
 
 function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; heightPx: number } | undefined): string {
   const { header: h, soc } = model;
+  const orgName = h.org.trim() || "Organisation";
+  const marking = h.branding.marking.trim();
   const primary = hex6(h.theme.heading, "1E3A8A");
   const accent = hex6(h.theme.accent, "2563EB");
   const tintFill = hex6(h.theme.tint, "EFF6FF");
@@ -173,13 +207,13 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
   const parts: string[] = [];
 
   // ── Cover page ──────────────────────────────────────────────────────────────────────────────
-  if (h.branding.marking) {
-    parts.push(para(run(h.branding.marking.toUpperCase(), { bold: true, size: 18, color: accent }), { after: 200 }));
+  if (marking) {
+    parts.push(para(run(marking, { bold: true, size: 18, color: accent }), { align: "center", after: 200 }));
   }
   if (hasLogo) parts.push(logoDrawing("rIdLogo", hasLogo.widthPx, hasLogo.heightPx));
 
   parts.push(para(run("SOC MATURITY EXECUTIVE REPORT", { bold: true, size: 20, color: accent }), { before: 120, after: 80 }));
-  parts.push(para(run(h.org || "Organisation", { bold: true, size: 52, color: primary }), { after: 100 }));
+  parts.push(para(run(orgName, { bold: true, size: 52, color: primary }), { after: 100 }));
   if (h.abn) parts.push(para(run(`ABN ${h.abn}`, { size: 20, color: "64748B" }), { after: 160 }));
 
   const subtitle = wb
@@ -193,17 +227,21 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
     ...(wb?.profile?.assessmentDate ? [[{ text: "Assessment date", bold: true, color: "475569" }, { text: wb.profile.assessmentDate }]] : []),
     ...(wb ? [[{ text: "Source workbook", bold: true, color: "475569" }, { text: `${wb.fileName}${wb.version ? ` (SOC-CMM v${wb.version})` : ""}` }]] : []),
     ...(soc.provider ? [[{ text: "Operating model", bold: true, color: "475569" }, { text: socProviders[soc.provider] }]] : []),
-    [{ text: "Protective marking", bold: true, color: "475569" }, { text: h.branding.marking || "Unclassified" }],
+    [{ text: "Protective marking", bold: true, color: "475569" }, { text: marking || "Unclassified" }],
     [{ text: "Generated", bold: true, color: "475569" }, { text: stampText(h.generatedAt) }],
+    ...(h.answersAsAt ? [[{ text: "Answers as at", bold: true, color: "475569" }, { text: stampText(h.answersAsAt) }]] : []),
   ];
   parts.push(table([2600, 7038], metaRows, { border: "E2E8F0" }));
+  if (marking) {
+    parts.push(para(run(marking, { bold: true, size: 18, color: accent }), { align: "center", before: 360, after: 0 }));
+  }
 
   // ── 1. Executive Summary ────────────────────────────────────────────────────────────────────
   parts.push(para(run("1. Executive Summary"), { style: "Heading1", pageBreak: true }));
   parts.push(
     para(
       run(
-        `This executive report presents the security operations maturity and capability posture for ${h.org}, based on ${
+        `This executive report presents the security operations maturity and capability posture for ${orgName}, based on ${
           wb ? `the imported SOC-CMM® workbook (${wb.fileName})` : "crownguard's SOC-CMM®-aligned self-assessment"
         }. It summarises overall performance against target levels, highlights priority capability and maturity gaps, and provides actionable next-level milestones for leadership.`,
       ),
@@ -256,6 +294,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
   );
 
   const assessed = soc.result.domains.filter((d) => d.maturity !== null);
+  const hasAssessedAspects = soc.result.domains.some((d) => d.aspects.some((a) => a.inScope && a.maturity !== null));
   const sorted = [...assessed].sort((a, b) => (b.maturity ?? 0) - (a.maturity ?? 0));
   const strongest = sorted[0];
   const weakest = sorted.at(-1);
@@ -265,12 +304,14 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
   if (soc.result.overall !== null) {
     parts.push(
       bullet(
-        `Overall maturity is ${fmt(soc.result.overall)} / 5 (${maturityName(soc.result.overall)}) against an average target of ${fmt(soc.result.overallTarget)}, with ${soc.onTarget} of ${soc.assessed} domains at or above target.`,
+        `Overall maturity is ${fmt(soc.result.overall)} / 5 (${maturityName(soc.result.overall)}) against an average target of ${fmt(soc.result.overallTarget)}, with ${soc.onTarget} of ${soc.assessed} ${soc.assessed === 1 ? "domain" : "domains"} at or above target.`,
         "Current posture: ",
       ),
     );
+  } else {
+    parts.push(bullet("No in-scope domains have recorded maturity scores yet.", "Current posture: "));
   }
-  if (strongest && weakest && strongest.id !== weakest.id) {
+  if (strongest && weakest && strongest.maturity !== null && weakest.maturity !== null && strongest.maturity > weakest.maturity) {
     parts.push(
       bullet(
         `${strongest.name} leads at ${fmt(strongest.maturity)} / 5, while ${weakest.name} sits lowest at ${fmt(weakest.maturity)} / 5 against its ${fmt(weakest.target.maturity)} target.`,
@@ -293,7 +334,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
         "Top maturity priorities: ",
       ),
     );
-  } else {
+  } else if (hasAssessedAspects) {
     parts.push(bullet("All assessed in-scope aspects currently meet or exceed their domain maturity targets."));
   }
 
@@ -344,7 +385,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
           { text: "Aspects" },
         ],
         ...soc.result.domains.map((d): CellSpec[] => {
-          const gap = d.maturity === null ? null : Math.max(0, Math.round((d.target.maturity - d.maturity) * 100) / 100);
+          const gap = d.maturity === null ? null : displayGap(d.target.maturity, d.maturity, digits);
           return [
             { text: d.name, bold: true },
             { text: d.maturity === null ? "–" : `${fmt(d.maturity)} / 5` },
@@ -373,9 +414,11 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
   }
 
   for (const d of soc.result.domains) {
+    const matSummary = d.maturity === null ? "Not assessed" : `${fmt(d.maturity)} / 5`;
+    const capSummary = d.capability === null ? "Not assessed" : `${fmt(d.capability)} / 3`;
     parts.push(
       para(
-        run(`${d.name}: Maturity ${fmt(d.maturity)} / 5 (target ${fmt(d.target.maturity)})${d.target.capability !== undefined ? `  ·  Capability ${fmt(d.capability)} / 3 (target ${fmt(d.target.capability)})` : ""}`),
+        run(`${d.name}: Maturity ${matSummary} (target ${fmt(d.target.maturity)})${d.target.capability !== undefined ? `  ·  Capability ${capSummary} (target ${fmt(d.target.capability)})` : ""}`),
         { style: "Heading2" },
       ),
     );
@@ -392,19 +435,10 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
             { text: "Complete" },
           ],
           ...d.aspects.map((a): CellSpec[] => {
-            const unassessed = a.inScope && a.maturity === null && a.capability === null;
             const below = a.inScope && a.maturity !== null && a.maturity < d.target.maturity;
             const capBelow = a.inScope && d.target.capability !== undefined && a.capability !== null && a.capability < d.target.capability;
-            const status = !a.inScope
-              ? "Out of scope"
-              : unassessed
-                ? "Not assessed"
-                : below
-                  ? "Below target"
-                  : capBelow
-                    ? "Capability gap"
-                    : "On target";
-            const statusColor = !a.inScope || unassessed ? "64748B" : below || capBelow ? "B45309" : "15803D";
+            const status = socAspectStatus(a, d.target);
+            const statusColor = status === "At or above target" ? "15803D" : below || capBelow ? "B45309" : "64748B";
             const comp = completenessByAspect.get(`${d.id}:${a.id}`);
             return [
               { text: a.name, bold: a.inScope },
@@ -430,18 +464,39 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
         [600, 2300, 1650, 5088],
         [
           [{ text: "#" }, { text: "Aspect & Domain" }, { text: "Score / Target" }, { text: "Next Maturity Milestone" }],
-          ...soc.result.priorities.slice(0, 12).map((p, i): CellSpec[] => [
+          ...soc.result.priorities.slice(0, DOCX_PRIORITIES_SHOWN).map((p, i): CellSpec[] => [
             { text: String(i + 1), bold: true, color: primary },
             { text: p.aspect.name, bold: true, subtext: p.domain },
-            { text: `${fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(p.gap)}` },
+            { text: `${fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(displayGap(p.target, p.score, digits))}` },
             { text: p.next ? `Level ${p.next.level} (${p.next.name}): ${p.next.description}` : "Advance towards target level." },
           ]),
         ],
         { headerFill: primary, firstRowHeader: true },
       ),
     );
+    if (soc.result.priorities.length > DOCX_PRIORITIES_SHOWN) {
+      const extra = soc.result.priorities.length - DOCX_PRIORITIES_SHOWN;
+      parts.push(
+        para(
+          run(`+ ${extra} more ${extra === 1 ? "aspect" : "aspects"} below target, listed in Section 3 (Aspect Profile by Domain).`, {
+            italic: true,
+            size: 18,
+            color: "64748B",
+          }),
+          { before: 80 },
+        ),
+      );
+    }
   } else {
-    parts.push(para(run("No in-scope aspects fall below their domain maturity target.")));
+    parts.push(
+      para(
+        run(
+          hasAssessedAspects
+            ? "No in-scope aspects fall below their domain maturity target."
+            : "No in-scope aspects have recorded maturity scores yet.",
+        ),
+      ),
+    );
   }
 
   if (soc.result.capabilityGaps.length > 0) {
@@ -453,7 +508,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
           [{ text: "Aspect & Domain" }, { text: "Capability / Target" }, { text: "Next Capability Milestone" }],
           ...soc.result.capabilityGaps.map((p): CellSpec[] => [
             { text: p.aspect.name, bold: true, subtext: p.domain },
-            { text: `${fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(p.gap)}` },
+            { text: `${fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(displayGap(p.target, p.score, digits))}` },
             { text: p.next ? `Level ${p.next.level} (${p.next.name}): ${p.next.description}` : "Expand operational coverage." },
           ]),
         ],
@@ -523,13 +578,14 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
   }
 
   // ── Final Section: About, Scales & Attribution ──────────────────────────────────────────────
+  const asAtClause = h.answersAsAt ? ` as at ${stampText(h.answersAsAt)}` : "";
   parts.push(para(run(`${nextSection}. Scope, Scoring Scales & Attribution`), { style: "Heading1" }));
   parts.push(
     para(
       run(
         wb
-          ? `This report was generated locally from the SOC-CMM®${wb.version ? ` v${wb.version}` : ""} workbook '${wb.fileName}'. It represents a point-in-time snapshot as at ${stampText(h.answersAsAt)} and is not an independent audit or certification.`
-          : `This report summarises an indicative SOC maturity self-assessment prepared with crownguard as at ${stampText(h.answersAsAt)}. It is not a formal SOC-CMM assessment, audit or certification.`,
+          ? `This report was generated locally from the SOC-CMM®${wb.version ? ` v${wb.version}` : ""} workbook '${wb.fileName}'. It represents a point-in-time snapshot${asAtClause} and is not an independent audit or certification.`
+          : `This report summarises an indicative SOC maturity self-assessment prepared with crownguard${asAtClause}. It is not a formal SOC-CMM assessment, audit or certification.`,
       ),
     ),
   );
@@ -592,7 +648,7 @@ export function buildSocDocx(catalogue: Catalogue, assessment: Assessment, gener
     },
     { name: "word/styles.xml", data: enc.encode(buildStylesXml(primary, accent)) },
     { name: "word/header1.xml", data: enc.encode(buildHeaderXml(model.header.org, model.header.branding.marking)) },
-    { name: "word/footer1.xml", data: enc.encode(buildFooterXml(stampText(generatedAt))) },
+    { name: "word/footer1.xml", data: enc.encode(buildFooterXml(stampText(model.header.generatedAt), model.header.branding.marking)) },
     { name: "word/document.xml", data: enc.encode(buildDocumentXml(model, logo)) },
   ];
 
@@ -600,5 +656,5 @@ export function buildSocDocx(catalogue: Catalogue, assessment: Assessment, gener
     files.push({ name: `word/media/logo.${logo.ext === "jpeg" ? "jpg" : "png"}`, data: logo.bytes });
   }
 
-  return zipStore(files, generatedAt);
+  return zipStore(files, model.header.generatedAt);
 }

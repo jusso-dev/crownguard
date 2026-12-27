@@ -1,8 +1,8 @@
 import { aiRegisterSources } from "../content/aiRegisterSources";
-import { dayText, ISO_DATE, stampText } from "../format/vocab";
+import { dayText, stampText } from "../format/vocab";
 import type { Catalogue } from "../content/schema";
 import { aiAccess, aiAutonomy, aiBases, aiData, criterionShort, aiDomains, aiLifecycles, aiRiskRatings, aiStandardUse, aiTechnologies, aiUsagePatterns, type AiBasis, type AiCriterion } from "../format/aiOptions";
-import { aiFieldLabels, aiRegisterSummary, shareWithDta, isAgentic, type AiField } from "./aiRegister";
+import { aiFieldLabels, aiRegisterSummary, isAgentic, isValidIsoDate, shareWithDta, type AiField } from "./aiRegister";
 import { pct } from "./percent";
 import { answerCredit, assessAll } from "./risk";
 import type { Assessment } from "../format/schema";
@@ -90,6 +90,8 @@ export function registerTable(catalogue: Catalogue, assessment: Assessment, opts
 }
 
 
+const formatIsoDay = (value: string) => (isValidIsoDate(value) ? dayText(value) : value);
+
 /** The "About" sheet: what the columns are, any example data, the dates and caveats, and the sources. */
 export function aboutRows(catalogue: Catalogue, assessment: Assessment, opts: RegisterOptions = {}): string[][] {
   const asAt = opts.asAt ?? new Date();
@@ -113,14 +115,14 @@ export function aboutRows(catalogue: Catalogue, assessment: Assessment, opts: Re
             "Key date",
             `The worked-out dates in this register were confirmed by ${assessment.aiRegister.dateConfirmation.by}${
               assessment.aiRegister.dateConfirmation.on
-                ? ` on ${ISO_DATE.test(assessment.aiRegister.dateConfirmation.on) ? dayText(assessment.aiRegister.dateConfirmation.on) : assessment.aiRegister.dateConfirmation.on}`
+                ? ` on ${formatIsoDay(assessment.aiRegister.dateConfirmation.on)}`
                 : ""
             }.`,
           ],
         ]
       : []),
     ...(share.due
-      ? [["Key date", `Next share with the DTA due ${dayText(share.due)} (${share.overdue ? "overdue" : `counted from ${share.basis === "shared" ? "the last share" : "the register's creation"}`}).`]]
+      ? [["Key date", `Next share with the DTA due ${formatIsoDay(share.due)} (${share.overdue ? "overdue" : `counted from ${share.basis === "shared" ? "the last share" : "the register's creation"}`}).`]]
       : []),
     [
       "Example data",
@@ -129,7 +131,7 @@ export function aboutRows(catalogue: Catalogue, assessment: Assessment, opts: Re
         : "None. Every entry was recorded by the organisation.",
     ],
     ["Applies to", model.appliesTo],
-    ...model.dates.map((d) => ["Key date", `${d.date ? `${dayText(d.date)}: ` : ""}${d.text}`]),
+    ...model.dates.map((d) => ["Key date", `${d.date ? `${formatIsoDay(d.date)}: ` : ""}${d.text}`]),
     ...model.caveats.map((c) => ["Note", c.text]),
     ["Readiness", `Readiness is crownguard's severity-weighted score of the readiness questions asked for each use case (${answerCredit()}). It isn't a DTA rating.`],
     ...sources.map((s) => ["Source", `${s.publisher}. ${s.title}. ${s.url} (retrieved ${s.retrieved})`]),
@@ -142,7 +144,7 @@ export function aboutRows(catalogue: Catalogue, assessment: Assessment, opts: Re
  */
 export function toCsv({ headers, rows }: Pick<RegisterTable, "headers" | "rows">): string {
   const cell = (v: string) => {
-    const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+    const safe = /^[\t\r\n]|^\s*[=+\-@]/.test(v) ? `'${v}` : v;
     return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   return `\uFEFF${[headers, ...rows].map((r) => r.map(cell).join(",")).join("\r\n")}\r\n`;

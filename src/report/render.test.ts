@@ -1,16 +1,20 @@
 // @vitest-environment node
-import { renderToBuffer } from "@react-pdf/renderer";
+import { createElement } from "react";
+import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import type { ReactElement } from "react";
 import { beforeAll, describe, expect, it } from "vitest";
 import { catalogue } from "../content/catalogue";
 import { exampleEntries } from "../engine/aiExamples";
 import { emptyAssessment } from "../format/empty";
 import type { Assessment } from "../format/schema";
 import type { SocAnswer } from "../format/vocab";
+import { ReportDocument } from "./Document";
 import { fixtureAssessment } from "./fixture";
 import { breakLongWords, registerFontsFromDisk } from "./fonts";
-import { buildReport } from "./model";
+import { buildReport, type ReportModel } from "./model";
 import { documentFor, type PdfKind } from "./render";
+import { radarLabelLayout } from "./sections/Soc";
 import { truncateText } from "./text";
 
 beforeAll(() => registerFontsFromDisk());
@@ -312,6 +316,83 @@ describe("PDF report", () => {
     for (let i = 1; i <= 20; i++) expect(appendix).toContain(`${i % 2 ? "fail" : "pass"} Setting ${i} unique-token-${i} expected-${i}`);
     expect(text).toContain("Scan evidence in this report came from Prowler (Microsoft 365) 5.44.0.");
   }, 120_000);
+
+  it("prints very long Appendix A scan-evidence settings and expected values in full below the table", async () => {
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    const gap = buildReport(catalogue, a, AT).findings[0].items[0].question;
+    const longSetting = Array.from({ length: 45 }, (_, i) => `evSet${i}`).join(" ");
+    const longExpected = Array.from({ length: 160 }, (_, i) => `evExp${i}`).join(" ");
+    a.evidence = {
+      [gap.id]: {
+        source: "M365-Secure",
+        tenant: "riverbend.onmicrosoft.com",
+        scannedAt: "2026-10-01T04:00:00.000Z",
+        suggested: "no",
+        checks: [{ id: "CHK-LONG", status: "fail", setting: longSetting, current: "", expected: longExpected }],
+      },
+    };
+    const text = await pdfText(a);
+    expect(text).toContain("(in full below)");
+    expect(text).toContain("CHK-LONG setting: evSet0 evSet1");
+    expect(text).toMatch(/\bevSet43 evSet44\b/);
+    expect(text).toContain("CHK-LONG expected: evExp0 evExp1");
+    expect(text).toMatch(/\bevExp158 evExp159\b/);
+  }, 120_000);
+
+  it("describes an imported SOC-CMM workbook accurately in a full assessment PDF", async () => {
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    a.soc = {
+      answers: {},
+      outOfScope: [],
+      workbook: {
+        fileName: "riverbend-soc-cmm.xlsx",
+        importedAt: "2026-10-08T00:00:00.000Z",
+        version: "2.4.2",
+        domains: [
+          {
+            id: "business",
+            name: "Business",
+            maturity: 3.25,
+            targetMaturity: 3,
+            capability: null,
+            aspects: [{ id: "business-drivers", name: "Business Drivers", maturity: 3.25, capability: null, inScope: true }],
+          },
+          {
+            id: "people",
+            name: "People",
+            maturity: 2.5,
+            targetMaturity: 3,
+            capability: null,
+            aspects: [{ id: "employees", name: "Employees", maturity: 2.5, capability: null, inScope: true }],
+          },
+        ],
+      },
+    };
+    const { text, outline } = await render(a);
+    expect(outline).toContain("SOC-CMM maturity and capability profile");
+    expect(outline).not.toContain("SOC maturity (indicative)");
+    expect(text).toContain("SOC maturity assessment: imported from riverbend-soc-cmm.xlsx (SOC-CMM® v2.4.2), 2 domains");
+    expect(text).toContain("An imported SOC-CMM® workbook (riverbend-soc-cmm.xlsx) rated security operations at 2.88 of 5 against a target of 3.00; 1 of 2 domains is below target.");
+    expect(text).toContain("The SOC maturity section was imported directly from an official SOC-CMM® v2.4.2 workbook");
+    expect(text.replace(/- /g, "")).toContain("(riverbend-soc-cmm.xlsx)");
+    expect(text).not.toContain("SOC results are self-ratings from far fewer questions");
+    expect(text).not.toContain("SOC maturity (indicative)");
+  }, 120_000);
+
+  it("renders clean empty states when all controls are in place and no crown jewels are recorded", async () => {
+    const a = emptyAssessment();
+    a.org = { name: "Riverbend Health", sector: "Health", size: "200–999 staff", jurisdiction: "Australia", regulations: [] };
+    a.platforms = ["microsoft"];
+    a.licence = { microsoft: "e5" };
+    a.jewels = [];
+    for (const q of catalogue.platforms.get("microsoft")!.questions) a.answers[q.id] = "yes";
+
+    const text = await pdfText(a);
+    expect(text).toContain("No crown jewels are recorded on Microsoft 365 & Entra ID yet.");
+    expect(text).toContain("No crown jewels are recorded on the selected platforms.");
+    expect(text).toContain("No open findings: every control in scope is fully in place or confirmed not applicable.");
+    expect(text).toContain("No remediation actions are open.");
+  }, 120_000);
 });
 
 describe("AI register dates and bases", () => {
@@ -406,6 +487,13 @@ describe("standalone AI register report", () => {
     expect(text).not.toContain("EXAMPLE");
     expect(text).toContain("3 use cases in the register");
   }, 120_000);
+
+  it("renders a clean empty state when no AI use cases are recorded yet", async () => {
+    const empty = standaloneAssessment(false);
+    empty.aiRegister = { entries: [] };
+    const text = await pdfText(empty, "ai-register");
+    expect(text).toContain("No AI use cases have been recorded yet.");
+  }, 120_000);
 });
 
 describe("standalone SOC maturity report", () => {
@@ -465,5 +553,170 @@ describe("standalone SOC maturity report", () => {
     expect(text).toContain("(in full below)");
     expect(text).toContain("General notes: socNote0 socNote1");
     expect(text).toMatch(/\bsocNote418 socNote419\b/);
+  }, 120_000);
+
+  it("labels unassessed in-scope aspects in an imported SOC workbook as Not assessed rather than Below target", async () => {
+    const a = emptyAssessment();
+    a.org = { name: "Riverbend Health", sector: "Health", size: "200–999 staff", jurisdiction: "Australia", regulations: [] };
+    a.mode = "soc";
+    a.soc = {
+      answers: {},
+      outOfScope: [],
+      workbook: {
+        fileName: "unassessed-soc.xlsx",
+        importedAt: "2026-10-08T00:00:00.000Z",
+        version: "2.4.2",
+        domains: [
+          {
+            id: "business",
+            name: "Business",
+            maturity: null,
+            targetMaturity: 3,
+            capability: null,
+            aspects: [{ id: "business-drivers", name: "Business Drivers", maturity: null, capability: null, inScope: true }],
+          },
+        ],
+      },
+    };
+    const text = await pdfText(a, "soc");
+    expect(text).toContain("Business Drivers – Not assessed");
+    expect(text).not.toContain("Business Drivers – Below target");
+    // Unassessed executive summary must not claim all aspects meet target, and singularises 1 domain / 1 aspect.
+    expect(text).toContain("No in-scope domains have recorded maturity scores yet.");
+    expect(text).not.toContain("Every assessed in-scope aspect currently meets or exceeds");
+    expect(text).toContain("across 1 domain and 1 aspect.");
+  }, 120_000);
+
+  it("renders Appendix A resource examples, safe dates, empty Essentials domain and radar edge cases cleanly", async () => {
+    // SocRadar label geometry stays strictly inside the 224x196 container for 3 to 6 domains and omits < 3 domains.
+    expect(radarLabelLayout(0)).toEqual([]);
+    expect(radarLabelLayout(1)).toEqual([]);
+    expect(radarLabelLayout(2)).toEqual([]);
+    for (const count of [3, 4, 5, 6]) {
+      const boxes = radarLabelLayout(count);
+      expect(boxes).toHaveLength(count);
+      for (const b of boxes) {
+        expect(b.left).toBeGreaterThanOrEqual(0);
+        expect(b.left + b.width).toBeLessThanOrEqual(224);
+        expect(b.top).toBeGreaterThanOrEqual(0);
+        expect(b.top).toBeLessThanOrEqual(196);
+      }
+    }
+
+    // Full PDF with Appendix A examples (inline + overflow), malformed dates, 0 assessed controls, 1 crown jewel,
+    // an empty Essentials domain, and a 5-domain SOC workbook with only 2 assessed domains.
+    const a = emptyAssessment();
+    a.org = { name: "Riverbend Health", sector: "Health", size: "200–999 staff", jurisdiction: "Australia", regulations: [] };
+    a.updatedAt = "not-a-date";
+    a.platforms = ["microsoft"];
+    a.licence = { microsoft: "e5" };
+    a.essentials = { chapter: "enterprise-it" };
+    a.jewels = [
+      {
+        id: "j-only",
+        name: "Patient Portal",
+        platform: "microsoft",
+        assetType: "ms-entra-tenant",
+        description: "",
+        classification: "confidential",
+        confidentiality: 4,
+        integrity: 3,
+        availability: 3,
+        regulations: [],
+        exposures: [],
+        businessProcesses: "",
+      },
+    ];
+    const firstQ = buildReport(catalogue, a, AT).questions[0];
+    const longExamples = Array.from({ length: 10 }, (_, i) => `bucket item ${i} example alpha beta`);
+    a.evidence = {
+      [firstQ.id]: {
+        source: "Prowler (Microsoft 365)",
+        tenant: "riverbend.onmicrosoft.com",
+        scannedAt: "not-a-date",
+        suggested: "no",
+        checks: [
+          {
+            id: "CHK-EX-1",
+            status: "fail",
+            setting: "MFA enforced on admin roles",
+            current: "off",
+            expected: "on",
+            examples: ["acct-alpha", "acct-beta"],
+          },
+          {
+            id: "CHK-EX-LONG",
+            status: "fail",
+            setting: "Legacy auth blocked",
+            current: "enabled",
+            expected: "disabled",
+            examples: longExamples,
+          },
+        ],
+      },
+    };
+    a.imports = [
+      {
+        source: "Prowler (Microsoft 365)",
+        tenant: "riverbend.onmicrosoft.com",
+        scannedAt: "not-a-date",
+        importedAt: "2026-10-08T00:00:00Z",
+        applied: 1,
+      },
+    ];
+    a.aiRegister = {
+      dateConfirmation: { by: "the accountable official", on: "October 2026" },
+      entries: [],
+    };
+    a.soc = {
+      answers: {},
+      outOfScope: [],
+      workbook: {
+        fileName: "two-assessed.xlsx",
+        importedAt: "2026-10-08T00:00:00Z",
+        domains: [
+          { id: "business", name: "Business", maturity: 3.2, targetMaturity: 3, capability: null, aspects: [{ id: "business-drivers", name: "Business Drivers", maturity: 3.2, capability: null, inScope: true }] },
+          { id: "people", name: "People", maturity: 2.5, targetMaturity: 3, capability: null, aspects: [{ id: "employees", name: "Employees", maturity: 2.5, capability: null, inScope: true }] },
+          { id: "process", name: "Process", maturity: null, targetMaturity: 3, capability: null, aspects: [{ id: "soc-management", name: "SOC management", maturity: null, capability: null, inScope: false }] },
+          { id: "technology", name: "Technology", maturity: null, targetMaturity: 3, capability: null, targetCapability: 2, aspects: [{ id: "log-monitoring", name: "Log monitoring", maturity: null, capability: null, inScope: false }] },
+          { id: "services", name: "Services", maturity: null, targetMaturity: 3, capability: null, targetCapability: 2, aspects: [{ id: "threat-hunting", name: "Threat hunting", maturity: null, capability: null, inScope: false }] },
+        ],
+      },
+    };
+
+    const baseModel = buildReport(catalogue, a, AT);
+    const model: ReportModel = {
+      ...baseModel,
+      essentials: {
+        ...baseModel.essentials!,
+        domains: baseModel.essentials!.domains.map((d, i) => (i === 0 ? { ...d, principles: [] } : d)),
+      },
+    };
+    const buf = await renderToBuffer(createElement(ReportDocument, { model }) as unknown as ReactElement<DocumentProps>);
+    const doc = await getDocument({ data: new Uint8Array(buf) }).promise;
+    const pages: string[] = [];
+    for (let i = 1; i <= doc.numPages; i++) pages.push((await (await doc.getPage(i)).getTextContent()).items.map((it) => ("str" in it ? it.str : "")).join(" "));
+    const text = pages.join("\n").replace(/\s+/g, " ");
+
+    // Safe dates: zero "Invalid Date" anywhere, non-ISO date confirmation preserved verbatim.
+    expect(text).not.toContain("Invalid Date");
+    expect(text).toContain("confirmed by the accountable official on October 2026");
+
+    // Empty-state and singularisation polish.
+    expect(text).toContain("Riverbend Health has not assessed any controls yet.");
+    expect(text).toContain("none assessed yet");
+    expect(text).toContain("of 1 crown jewel");
+    expect(text).not.toContain("of 1 crown jewels");
+
+    // Essentials empty domain message instead of a header-only table.
+    expect(text).toContain("No applicable actions in this domain: all mapped controls were confirmed not applicable.");
+
+    // Appendix A includes both inline resource examples and long overflow examples printed below the table.
+    const [, appendix] = text.split("Appendix A: Scan evidence Every mapped scan check");
+    expect(appendix).toBeDefined();
+    expect(appendix).toContain("(including passing controls)");
+    expect(appendix).toContain("acct-alpha, acct-beta");
+    expect(appendix).toContain("CHK-EX-LONG examples:");
+    expect(appendix).toContain("bucket item 9 example alpha beta");
   }, 120_000);
 });

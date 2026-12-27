@@ -11,7 +11,9 @@ describe("vite content modules", () => {
     for (const [id, bundle] of catalogue.platforms) {
       const chunk = modules.platforms[id];
       expect(chunk, id).toBeDefined();
-      expect(chunk.questions.map((q) => q.id).sort()).toEqual(bundle.questions.map((q) => q.id).sort());
+      const sortedIds = bundle.questions.map((q) => q.id).sort();
+      expect(chunk.questions.map((q) => q.id).sort()).toEqual(sortedIds);
+      expect(modules.shared.platforms[id]?.questionIds).toEqual(sortedIds);
       expect(chunk.assetTypes.map((a) => a.id).sort()).toEqual(bundle.assetTypes.map((a) => a.id).sort());
     }
     expect(modules.shared.platformIds.sort()).toEqual([...catalogue.platforms.keys()].sort());

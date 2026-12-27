@@ -22,6 +22,7 @@ import {
   writeProgress,
 } from "./persistence";
 import { getSessionPassphrase, setLockedEnvelope, setSessionPassphrase } from "./sessionSecrets";
+import { unlockProgress } from "./unlock";
 import { emptyAssessment } from "../format/empty";
 
 const named = (name: string): Assessment => ({ ...emptyAssessment(), org: { ...emptyAssessment().org, name } });
@@ -839,4 +840,15 @@ it("rechecks recovery at dispatch and retains its source", async () => {
     expect(disk.items.has(STORAGE_KEY)).toBe(false);
     expect(await crypto.decrypt(JSON.parse(disk.items.get(UNREADABLE_KEY)!), "recovery-passphrase")).toBe("{source");
   } finally { await gate.cleanup(); await Promise.allSettled(pending); }
+});
+
+describe("unlockProgress malformed decrypted payloads", () => {
+  it.each(["null", '"text"', "[]", "{}"])("returns a clean error instead of throwing when decrypted JSON is %s", async (payload) => {
+    const env = await crypto.encrypt(payload, "valid-passphrase");
+    setLockedEnvelope(JSON.stringify(env));
+    await expect(unlockProgress("valid-passphrase")).resolves.toEqual({
+      ok: false,
+      error: "Encrypted progress had no assessment.",
+    });
+  });
 });

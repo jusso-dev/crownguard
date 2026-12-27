@@ -88,6 +88,7 @@ test("example entries are labelled, export to CSV and XLSX, and come out in one 
   expect(text.startsWith("\uFEFFUse case name,Agency identifier (reference number),Description,AI technology type,Lifecycle stage")).toBe(true);
   expect(text.split("\r\n").filter(Boolean)).toHaveLength(4);
   expect(text).toContain("Yes: example data, not a real use case");
+  await expect(page.getByRole("status").filter({ hasText: /AI register CSV downloaded/ })).toBeVisible();
 
   const xlsxDownload = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download XLSX" }).click();
@@ -96,6 +97,7 @@ test("example entries are labelled, export to CSV and XLSX, and come out in one 
   const bytes = await readFile(await xlsx.path());
   expect(bytes.subarray(0, 4).toString("hex")).toBe("504b0304");
   expect(bytes.includes(Buffer.from("xl/worksheets/sheet2.xml"))).toBe(true);
+  await expect(page.getByRole("status").filter({ hasText: /AI register XLSX downloaded/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Remove example entries" }).click();
   await expect(page.getByRole("note")).toHaveCount(0);
@@ -179,4 +181,40 @@ test("warns when one product is registered both whole and in parts", async ({ pa
   await expect(page.getByText(/registered both on its own/)).toHaveCount(0);
   await entry.getByLabel("Grouped under").fill("Microsoft 365 Copilot");
   await expect(page.getByRole("status").filter({ hasText: /registered both on its own .* and as parts of one/ })).toBeVisible();
+});
+
+test("validates accountable owner email and high-risk review date order while preserving hints", async ({ page }) => {
+  await toAiStep(page);
+  await page.getByRole("button", { name: "Start an AI use-case register" }).click();
+  await page.getByRole("button", { name: "Add AI use case: Microsoft 365 Copilot" }).click();
+  const entry = page.locator("[data-ai-entry]");
+
+  const email = entry.getByLabel("Accountable use case owner (email address)");
+  await email.fill("not-an-email");
+  await email.blur();
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  const emailErrId = (await email.getAttribute("aria-describedby"))!;
+  expect(emailErrId).toMatch(/-owner-email-err$/);
+  await expect(page.locator(`[id="${emailErrId}"]`)).toContainText("Enter an email address such as name@agency.gov.au.");
+
+  await email.fill("owner@agency.gov.au");
+  await expect(email).not.toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator(`[id="${emailErrId}"]`)).toHaveCount(0);
+
+  await entry.getByRole("radiogroup", { name: "Inherent risk rating" }).getByRole("radio", { name: "High" }).click();
+  await entry.getByLabel("Last date of review").fill("2026-09-15");
+  const nextReview = entry.getByLabel("Date for next review");
+  await nextReview.fill("2026-08-01");
+  await expect(nextReview).toHaveAttribute("aria-invalid", "true");
+  const described = (await nextReview.getAttribute("aria-describedby"))!;
+  const [hintId, reviewErrId] = described.split(/\s+/);
+  expect(hintId).toMatch(/-next-review-hint$/);
+  expect(reviewErrId).toMatch(/-next-review-err$/);
+  await expect(page.locator(`[id="${reviewErrId}"]`)).toContainText("The next review date is earlier than the last review date.");
+  await expect(page.getByTestId("ai-gaps")).toContainText("The next review date is earlier than the last review date.");
+
+  await nextReview.fill("2027-09-15");
+  await expect(nextReview).not.toHaveAttribute("aria-invalid", "true");
+  await expect(nextReview).toHaveAttribute("aria-describedby", hintId);
+  await expect(page.locator(`[id="${reviewErrId}"]`)).toHaveCount(0);
 });

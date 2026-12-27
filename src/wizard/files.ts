@@ -21,8 +21,10 @@ export const fileNames = {
   report: (org: string, mode: Mode, at: Date) =>
     mode === "full" ? `${slug(org)}-crown-jewel-risk-${fileDate(at, true)}.pdf` : `${slug(org)}${modeSuffix[mode]}.pdf`,
   socDocx: (org: string) => `${slug(org)}-soc-maturity-executive-report.docx`,
+  socScores: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-soc-maturity-${fileDate(at)}.${ext}`,
   riskRegister: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-risk-register-${fileDate(at)}.${ext}`,
   register: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-ai-use-case-register-${fileDate(at)}.${ext}`,
+  comparison: (org: string, at: Date, ext: "txt" | "md" = "txt") => `${slug(org)}-comparison-${fileDate(at)}.${ext}`,
 };
 
 /**

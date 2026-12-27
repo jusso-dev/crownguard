@@ -184,7 +184,7 @@ fn draw_org(f: &mut Frame, app: &mut App, area: Rect) {
         ),
     ];
     if let Some(abn) = &app.a.org.abn {
-        if abn.len() != 11 {
+        if !abn.is_empty() && abn.len() != 11 {
             help.push(Line::default());
             help.push(Line::from("An ABN has 11 digits.").fg(Color::Yellow));
         }
@@ -335,7 +335,7 @@ fn draw_jewels(f: &mut Frame, app: &mut App, area: Rect) {
             let risk = report.risks.iter().find(|r| r.jewel.id == j.id);
             let band = match risk {
                 Some(r) => Span::styled(format!("{:<8}", r.band), Style::new().fg(band_color(r.band))),
-                None => Span::styled(format!("{:<8}", "—"), DIM),
+                None => Span::styled(format!("{:<8}", "–"), DIM),
             };
             ListItem::new(vec![
                 Line::from(vec![band, Span::raw(display_name(&j.name).to_string()).bold()]),
@@ -692,8 +692,8 @@ fn pct(x: f64) -> String {
 }
 
 fn bar(x: f64, width: usize) -> String {
-    let filled = (x * width as f64).round() as usize;
-    format!("{}{}", "█".repeat(filled), "░".repeat(width - filled.min(width)))
+    let filled = ((x.clamp(0.0, 1.0) * width as f64).round() as usize).min(width);
+    format!("{}{}", "█".repeat(filled), "░".repeat(width - filled))
 }
 
 fn draw_review(f: &mut Frame, app: &mut App, area: Rect) {
@@ -747,12 +747,12 @@ fn review_summary(app: &App, r: &Report) -> Vec<Line<'static>> {
     );
     let na_missing = app.a.answers.keys().filter(|id| needs_reason(&app.a, id)).count();
     if na_missing > 0 {
-        lines.push(
-            Line::from(format!(
-                "{na_missing} N/A answers have no reason and count as unanswered."
-            ))
-            .fg(Color::Yellow),
-        );
+        let msg = if na_missing == 1 {
+            "1 N/A answer has no reason and counts as unanswered.".to_string()
+        } else {
+            format!("{na_missing} N/A answers have no reason and count as unanswered.")
+        };
+        lines.push(Line::from(msg).fg(Color::Yellow));
     }
     lines.push(Line::default());
 
@@ -1084,5 +1084,41 @@ mod tests {
                 assert!(s.contains("Current Co"), "header shows the organisation");
             }
         }
+    }
+
+    #[test]
+    fn unscored_jewel_and_empty_abn_render_cleanly_without_em_dash() {
+        let fixture = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../e2e/fixtures/schema3.crownguard.json"
+        ));
+        let (mut a, opened) = assessment::load(fixture).unwrap();
+        a.org.abn = Some(String::new());
+        a.platforms.clear();
+        let cat = Catalogue::embedded().unwrap();
+        let path = PathBuf::from("x.crownguard.json");
+        let mut app = App::new(cat, a, path, opened, true);
+        let mut term = Terminal::new(TestBackend::new(120, 30)).unwrap();
+
+        app.step = 0;
+        term.draw(|f| draw(f, &mut app)).unwrap();
+        let org_screen = screen(&term);
+        assert!(!org_screen.contains("An ABN has 11 digits."));
+        assert!(!org_screen.contains('\u{2014}'));
+
+        app.step = 2;
+        term.draw(|f| draw(f, &mut app)).unwrap();
+        let jewels_screen = screen(&term);
+        assert!(jewels_screen.contains("Its platform isn't selected"));
+        assert!(!jewels_screen.contains('\u{2014}'));
+    }
+
+    #[test]
+    fn bar_clamps_out_of_range_values() {
+        for x in [-0.5, 0.0, 0.5, 1.0, 1.5, f64::NAN] {
+            assert_eq!(bar(x, 10).chars().count(), 10);
+        }
+        assert_eq!(bar(1.5, 4), "████");
+        assert_eq!(bar(-0.5, 4), "░░░░");
     }
 }

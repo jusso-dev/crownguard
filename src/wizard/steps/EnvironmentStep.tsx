@@ -1,4 +1,4 @@
-import { catalogue, ensurePlatforms } from "../../content/catalogue";
+import { catalogue, ensurePlatforms, platformQuestionIds } from "../../content/catalogue";
 import { useEnsurePlatforms } from "../../content/useCatalogue";
 import { useStore } from "../store";
 import { Card, Field, inputClass, StepHeader } from "../ui";
@@ -30,6 +30,13 @@ export function EnvironmentStep() {
       <div className="grid gap-4 md:grid-cols-2">
         {bundles.map(({ platform }) => {
           const on = assessment.platforms.includes(platform.id);
+          const savedJewels = assessment.jewels.filter((j) => j.platform === platform.id).length;
+          const qIds = platformQuestionIds.get(platform.id) ?? [];
+          const savedAnswers = qIds.filter((id) => assessment.answers[id] !== undefined).length;
+          const savedParts = [
+            savedJewels > 0 ? `${savedJewels} crown jewel${savedJewels === 1 ? "" : "s"}` : "",
+            savedAnswers > 0 ? `${savedAnswers} answer${savedAnswers === 1 ? "" : "s"}` : "",
+          ].filter(Boolean);
           return (
             <Card key={platform.id} className={`transition-colors duration-150 ${on ? "border-ink!" : "[@media(hover:hover)]:hover:border-rule-2!"}`}>
               <label className="flex cursor-pointer items-start gap-3">
@@ -44,6 +51,11 @@ export function EnvironmentStep() {
                   <span className="mt-1 block text-sm leading-relaxed text-muted">{platform.description}</span>
                 </span>
               </label>
+              {!on && savedParts.length > 0 && (
+                <p className="mt-3 rounded-[var(--radius-control)] border border-rule bg-paper px-3 py-2 text-xs text-ink-2">
+                  You still have {savedParts.join(" and ")} saved for {platform.name}; tick it again to include them.
+                </p>
+              )}
               {on && (platform.licenceTiers.length > 1 || platform.modules.some((m) => m.optional)) && (
                 <div className="mt-5 space-y-4 border-t border-rule pt-4">
                   {platform.licenceTiers.length > 1 && (

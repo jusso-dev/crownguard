@@ -102,6 +102,18 @@ test("two use cases from presets export to CSV and XLSX, and the standalone PDF 
   await next(page);
   await expect(page.getByRole("button", { name: "Turn this into a full crown-jewel assessment" })).toBeVisible();
 
+  const reportCsvDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download AI register (CSV)" }).click();
+  const reportCsv = await reportCsvDl;
+  expect(reportCsv.suggestedFilename()).toMatch(/^riverbend-health-ai-use-case-register-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect((await readFile(await reportCsv.path())).toString("utf8")).toContain("AI-2026-001");
+
+  const reportXlsxDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download AI register (XLSX)" }).click();
+  const reportXlsx = await reportXlsxDl;
+  expect(reportXlsx.suggestedFilename()).toMatch(/\.xlsx$/);
+  expect((await readFile(await reportXlsx.path())).subarray(0, 4).toString("hex")).toBe("504b0304");
+
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Generate PDF report" }).click();
   const pdf = await download;

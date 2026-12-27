@@ -26,10 +26,12 @@ export function ScanImport() {
   const assessment = useStore((s) => s.assessment);
   const applyScan = useStore((s) => s.applyScan);
   const input = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const generation = useRef(0);
   useEffect(() => () => { generation.current++; }, []);
   const [preview, setPreview] = useState<ScanResult>();
   const [previewer, setPreviewer] = useState<ScanImporter>();
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [overwrite, setOverwrite] = useState(false);
   const [setLicence, setSetLicence] = useState(true);
@@ -47,6 +49,7 @@ export function ScanImport() {
     setError(undefined);
     setDone(undefined);
     setPreview(undefined);
+    setBusy(true);
     try {
       assertImportBytes(file.size);
       const text = await file.text();
@@ -58,15 +61,23 @@ export function ScanImport() {
         for (const i of usable) i.read(text, catalogue.imports.get(i.id)!);
         throw new Error("this file isn't output from a scanner crownguard can read");
       }
-      const result = readScan(catalogue, found, text, assessment);
+      const result = readScan(catalogue, found, text, started);
       setPreview(result);
       setPreviewer(found);
       setOverwrite(false);
-      setSetLicence(!!result.licence && result.licence !== assessment.licence[found.platform]);
+      setSetLicence(!!result.licence && result.licence !== started.licence[found.platform]);
     } catch (e) {
       if (request !== generation.current) return;
       setError(`Couldn't import that scan: ${(e as Error).message}.`);
+    } finally {
+      if (request === generation.current) setBusy(false);
     }
+  }
+
+  function dismissPreview() {
+    setPreview(undefined);
+    setPreviewer(undefined);
+    requestAnimationFrame(() => trigger.current?.focus());
   }
 
   function apply() {
@@ -74,14 +85,12 @@ export function ScanImport() {
     const reason = unusable(catalogue, previewer, useStore.getState().assessment);
     if (reason) {
       setError(`Couldn't apply that scan: ${reason}. Choose the scan again.`);
-      setPreview(undefined);
-      setPreviewer(undefined);
+      dismissPreview();
       return;
     }
     const n = applyScan(preview, { platform: previewer.platform, overwrite, licence: setLicence });
     setDone(`Imported ${n} answer${n === 1 ? "" : "s"} from the scan of ${preview.tenant}. Each one shows its evidence; check and adjust as needed.`);
-    setPreview(undefined);
-    setPreviewer(undefined);
+    dismissPreview();
   }
 
   const decisive = preview?.suggestions.filter((s) => s.evidence.suggested) ?? [];
@@ -114,7 +123,7 @@ export function ScanImport() {
             {last && ` Last import: ${last.tenant}, scanned ${stamp(last.scannedAt)} (${relativeTime(last.importedAt)}).`}
           </p>
         </div>
-        <Button variant="secondary" onClick={() => input.current?.click()}>
+        <Button ref={trigger} variant="secondary" loading={busy} onClick={() => input.current?.click()}>
           {last ? "Import another scan" : "Import scan results"}
         </Button>
         <input
@@ -222,13 +231,7 @@ export function ScanImport() {
             <Button onClick={apply} disabled={willApply === 0 && !setLicence}>
               Apply {willApply} answer{willApply === 1 ? "" : "s"}
             </Button>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setPreview(undefined);
-                setPreviewer(undefined);
-              }}
-            >
+            <Button variant="ghost" onClick={dismissPreview}>
               Cancel
             </Button>
           </div>

@@ -31,6 +31,7 @@ import { modeOf, stepIndex } from "../flow";
 import { BandBadge, bandClasses, Card, ExampleBadge, StepHeader, Tile } from "../ui";
 import { IsmBaselineCard, useIsmSummary } from "../IsmBaseline";
 import { EssentialsCard } from "../EssentialsOption";
+import { CompareCard } from "../CompareCard";
 import { aiFieldLabels, aiRegisterSummary } from "../../engine/aiRegister";
 
 
@@ -91,6 +92,21 @@ export function ReviewStep() {
         missing. Change answers in the previous step and this page updates.
       </StepHeader>
 
+      {risks.length === 0 && (
+        <div role="status" className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius-control)] border border-warn/20 bg-warn-soft px-4 py-2.5 text-sm text-warn" data-testid="no-in-scope-jewels">
+          <span>
+            No crown jewels are recorded for your selected platform{assessment.platforms.length === 1 ? "" : "s"}. Add at least one crown jewel to score risk.
+          </span>
+          <button
+            type="button"
+            className="font-medium underline underline-offset-2"
+            onClick={() => setStep(stepIndex("full", "jewels"))}
+          >
+            Go to Crown jewels
+          </button>
+        </div>
+      )}
+
       {unanswered > 0 && (
         <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius-control)] border border-warn/20 bg-warn-soft px-4 py-2.5 text-sm text-warn">
           <span>
@@ -134,35 +150,43 @@ export function ReviewStep() {
         </Card>
         <Card className="overflow-x-auto" role="region" aria-label="Crown jewels by risk" tabIndex={0}>
           <h2 className="mb-1 text-base font-semibold">Crown jewels by risk</h2>
-          <p className="mb-3 text-xs text-muted">Select a crown jewel to inspect its score breakdown and open gaps below.</p>
-          <table className="w-full text-sm">
-            <thead className="mono-label text-left text-muted [&_th]:whitespace-nowrap [&_th]:pb-2.5 [&_th]:pr-3 [&_th]:font-medium">
-              <tr><th>Crown jewel</th><th>Impact</th><th>Likelihood</th><th>Risk</th><th>Open gaps</th></tr>
-            </thead>
-            <tbody className="divide-y divide-rule tabular-nums [&_td]:py-2 [&_td]:pr-3">
-              {risks.map((r) => {
-                const active = r.jewel.id === selectedRisk?.jewel.id;
-                return (
-                  <tr key={r.jewel.id} className={active ? "bg-sunken" : undefined}>
-                    <td className="font-medium text-ink">
-                      <button
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => selectJewel(r.jewel.id)}
-                        className="inline-flex min-h-6 items-center text-left font-medium text-ink underline decoration-rule-2 underline-offset-2 transition-colors [@media(hover:hover)]:hover:decoration-accent"
-                      >
-                        {r.jewel.name}
-                      </button>
-                    </td>
-                    <td>{r.impact}</td>
-                    <td>{r.likelihood}</td>
-                    <td className="whitespace-nowrap"><BandBadge band={r.band} /> <span className="ml-1 font-mono text-xs text-muted">{riskScore(r.score)}</span></td>
-                    <td>{r.gaps.length}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          {risks.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">
+              No crown jewels match your selected platform{assessment.platforms.length === 1 ? "" : "s"} yet.
+            </p>
+          ) : (
+            <>
+              <p className="mb-3 text-xs text-muted">Select a crown jewel to inspect its score breakdown and open gaps below.</p>
+              <table className="w-full text-sm">
+                <thead className="mono-label text-left text-muted [&_th]:whitespace-nowrap [&_th]:pb-2.5 [&_th]:pr-3 [&_th]:font-medium">
+                  <tr><th>Crown jewel</th><th>Impact</th><th>Likelihood</th><th>Risk</th><th>Open gaps</th></tr>
+                </thead>
+                <tbody className="divide-y divide-rule tabular-nums [&_td]:py-2 [&_td]:pr-3">
+                  {risks.map((r) => {
+                    const active = r.jewel.id === selectedRisk?.jewel.id;
+                    return (
+                      <tr key={r.jewel.id} className={active ? "bg-sunken" : undefined}>
+                        <td className="font-medium text-ink">
+                          <button
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => selectJewel(r.jewel.id)}
+                            className="inline-flex min-h-6 items-center text-left font-medium text-ink underline decoration-rule-2 underline-offset-2 transition-colors [@media(hover:hover)]:hover:decoration-accent"
+                          >
+                            {r.jewel.name}
+                          </button>
+                        </td>
+                        <td>{r.impact}</td>
+                        <td>{r.likelihood}</td>
+                        <td className="whitespace-nowrap"><BandBadge band={r.band} /> <span className="ml-1 font-mono text-xs text-muted">{riskScore(r.score)}</span></td>
+                        <td>{r.gaps.length}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </>
+          )}
         </Card>
       </div>
 
@@ -281,6 +305,14 @@ export function ReviewStep() {
           )}
         </Card>
       )}
+
+      <CompareCard
+        current={assessment}
+        onJumpToControl={(pid, domain) => {
+          setSection(`${pid}:${domain}`);
+          setStep(stepIndex("full", "controls"));
+        }}
+      />
     </>
   );
 }
@@ -291,37 +323,40 @@ function SocCard() {
   const setStep = useStore((s) => s.setStep);
   const module = catalogue.soc;
   if (!soc || !module) return null;
+  const wb = soc.workbook;
+  const digits = wb ? 2 : 1;
   const r = socMaturity(module.model, module.questions, soc);
   const outOfScope = r.domains.reduce((n, d) => n + d.aspects.filter((a) => !a.inScope).length, 0);
   return (
     <Card className="mt-4" data-testid="soc-card">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold">SOC maturity (indicative)</h2>
+        <h2 className="text-base font-semibold">{wb ? "SOC maturity assessment" : "SOC maturity (indicative)"}</h2>
         <button type="button" className="text-sm font-medium text-accent underline underline-offset-2" onClick={() => setStep(stepIndex("full", "soc"))}>
-          Edit SOC answers
+          {wb ? "View SOC workbook" : "Edit SOC answers"}
         </button>
       </div>
       <p className="mt-1 text-xs text-muted">
-        {r.answered} of {r.total} answered{r.unknown ? `, ${r.unknown} unknown (scored 0)` : ""}
-        {outOfScope ? `, ${outOfScope} aspect${outOfScope === 1 ? "" : "s"} left out of scoring` : ""}. Reported separately; it doesn&apos;t change the risk ratings.
+        {wb
+          ? `Imported from ${wb.fileName}${wb.version ? ` (SOC-CMM v${wb.version})` : ""}${outOfScope ? `, ${outOfScope} aspect${outOfScope === 1 ? "" : "s"} left out of scoring` : ""}. Reported separately; it doesn't change the risk ratings.`
+          : `${r.answered} of ${r.total} answered${r.unknown ? `, ${r.unknown} unknown (scored 0)` : ""}${outOfScope ? `, ${outOfScope} aspect${outOfScope === 1 ? "" : "s"} left out of scoring` : ""}. Reported separately; it doesn't change the risk ratings.`}
       </p>
       <ul className="mt-4 grid gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-5">
         {r.domains.map((d) => (
           <li key={d.id} className="text-sm">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               <span className="text-ink">{d.name}</span>
-              <span className="whitespace-nowrap font-mono text-xs tabular-nums text-muted">{d.maturity === null ? "not assessed" : `${d.maturity.toFixed(1)} of 5`}</span>
+              <span className="whitespace-nowrap font-mono text-xs tabular-nums text-muted">{d.maturity === null ? "not assessed" : `${d.maturity.toFixed(digits)} of 5`}</span>
             </div>
             <div
               className="relative mt-1.5 h-1 rounded-full bg-rule"
               role="img"
-              aria-label={d.maturity === null ? `${d.name}: not assessed` : `${d.name}: maturity ${d.maturity.toFixed(1)} of 5, target ${d.target.maturity.toFixed(1)}`}
+              aria-label={d.maturity === null ? `${d.name}: not assessed` : `${d.name}: maturity ${d.maturity.toFixed(digits)} of 5, target ${d.target.maturity.toFixed(digits)}`}
             >
               <div className="h-full rounded-full bg-ink-2" style={{ width: `${((d.maturity ?? 0) / 5) * 100}%` }} />
               <div className="absolute -top-0.5 h-2 w-px bg-accent" style={{ left: `${(d.target.maturity / 5) * 100}%` }} />
             </div>
             <div className="mt-1 text-xs text-muted">
-              {d.maturity !== null && `${levelFor(module.model.scales.maturity, d.maturity).name} · `}target {d.target.maturity.toFixed(1)}
+              {d.maturity !== null && `${levelFor(module.model.scales.maturity, d.maturity).name} · `}target {d.target.maturity.toFixed(digits)}
             </div>
           </li>
         ))}
@@ -494,6 +529,8 @@ function SocReview() {
           </ul>
         </Card>
       )}
+
+      <CompareCard current={assessment} />
     </>
   );
 }
@@ -565,6 +602,8 @@ function AiRegisterReview() {
           </Card>
         </>
       )}
+
+      <CompareCard current={assessment} />
     </>
   );
 }

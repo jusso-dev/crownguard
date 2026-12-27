@@ -17,18 +17,45 @@ export default function DesktopPanel({ onOpenRecent }: { onOpenRecent: (path: st
   const [now] = useState(Date.now);
 
   useEffect(() => {
-    desktopSettings.listRecent().then((r) => setRecent(r.filter((x) => x.filePath).slice(0, 8)), () => setRecent([]));
-    desktopSettings.get().then(setSettings, () => setSettings(undefined));
+    let active = true;
+    desktopSettings.listRecent().then(
+      (r) => {
+        if (active) setRecent(r.filter((x) => x.filePath).slice(0, 8));
+      },
+      () => {
+        if (active) setRecent([]);
+      },
+    );
+    desktopSettings.get().then(
+      (s) => {
+        if (active) setSettings(s);
+      },
+      () => {
+        if (active) setSettings(undefined);
+      },
+    );
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function toggleUpdates(on: boolean) {
-    await desktopSettings.setUpdateCheck(on);
-    setSettings((s) => s && { ...s, updateCheck: on });
-    setUpdate(undefined);
-    setStatus(on ? "Update checks are on. crownguard only connects to GitHub when you choose Check for updates." : "Update checks are off. crownguard makes no network connections.");
+    if (busy) return;
+    setBusy(true);
+    try {
+      await desktopSettings.setUpdateCheck(on);
+      setSettings((s) => s && { ...s, updateCheck: on });
+      setUpdate(undefined);
+      setStatus(on ? "Update checks are on. crownguard only connects to GitHub when you choose Check for updates." : "Update checks are off. crownguard makes no network connections.");
+    } catch (e) {
+      setStatus(String(e instanceof Error ? e.message : e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function check() {
+    if (busy) return;
     setBusy(true);
     setStatus("Checking GitHub Releases…");
     try {
@@ -43,6 +70,7 @@ export default function DesktopPanel({ onOpenRecent }: { onOpenRecent: (path: st
   }
 
   async function install() {
+    if (busy) return;
     setBusy(true);
     setStatus("Downloading and verifying the update…");
     try {
@@ -83,7 +111,7 @@ export default function DesktopPanel({ onOpenRecent }: { onOpenRecent: (path: st
               type="checkbox"
               className="mt-0.5"
               checked={settings.updateCheck}
-              disabled={!settings.updateAvailableInBuild}
+              disabled={!settings.updateAvailableInBuild || busy}
               onChange={(e) => void toggleUpdates(e.target.checked)}
             />
             <span>

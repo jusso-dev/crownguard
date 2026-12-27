@@ -1,4 +1,4 @@
-import { assertImportBytes, assertImportRows, assertImportText } from "./limits";
+import { assertImportBytes, assertImportRows, assertImportText, stripBom } from "./limits";
 import { aiAppCategories, type AiAppCategory, type AiKind, type KnownAiApp, type OAuthScope } from "../content/schema";
 import { newUseCase } from "../engine/aiRegister";
 import type { AiDataKind } from "../format/aiOptions";
@@ -102,8 +102,8 @@ function classifyApp(name: string, clientId: string, known: KnownAiApp[]): { app
 function summariseScopes(tokens: string[], table: OAuthScope[], source: ConsentSource): { lines: string[]; highReach: boolean; data: AiDataKind[] } {
   const lines: string[] = [];
   const data = new Set<AiDataKind>();
+  const seenUnknown = new Set<string>();
   let highReach = false;
-  let unknown = 0;
   for (const raw of tokens) {
     const token = shortScope(raw);
     if (!token) continue;
@@ -115,13 +115,13 @@ function summariseScopes(tokens: string[], table: OAuthScope[], source: ConsentS
       if (!lines.includes(entry.summary)) lines.push(entry.summary);
       highReach = highReach || entry.highReach;
       for (const d of entry.data) data.add(d);
-    } else {
-      unknown++;
-      const line = `Other permission: ${token}`;
-      if (unknown <= 5 && !lines.includes(line)) lines.push(line);
+    } else if (!seenUnknown.has(lower)) {
+      seenUnknown.add(lower);
+      if (seenUnknown.size <= 5) lines.push(`Other permission: ${token}`);
     }
   }
-  if (unknown > 5) lines.push(`${unknown - 5} more permissions crownguard has no plain-English name for`);
+  const extra = seenUnknown.size - 5;
+  if (extra > 0) lines.push(`${extra} more permission${extra === 1 ? "" : "s"} crownguard has no plain-English name for`);
   if (lines.length && data.size === 0) data.add("unknown");
   return { lines, highReach, data: [...data].sort() };
 }
@@ -209,7 +209,8 @@ const lowerKeys = (o: JsonObject): JsonObject => Object.fromEntries(Object.entri
 const asString = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "");
 
 /** A consent grant from `Get-MgOauth2PermissionGrant`; any other row collected is a service principal. */
-const isGrant = (o: JsonObject) => "consenttype" in o || ("clientid" in o && ("scope" in o || "principalid" in o));
+const isGrant = (o: JsonObject) =>
+  Object.hasOwn(o, "consenttype") || (Object.hasOwn(o, "clientid") && (Object.hasOwn(o, "scope") || Object.hasOwn(o, "principalid")));
 
 /**
  * Collect the grant and service principal rows out of whatever wrapper the file has: a bare array, `{"value": [...]}`
@@ -223,7 +224,7 @@ function collectItems(value: unknown, rows: JsonObject[], depth = 0): void {
   }
   if (!value || typeof value !== "object") return;
   const o = lowerKeys(value as JsonObject);
-  if (isGrant(o) || "appid" in o || "displayname" in o || "appownerorganizationid" in o) {
+  if (isGrant(o) || Object.hasOwn(o, "appid") || Object.hasOwn(o, "displayname") || Object.hasOwn(o, "appownerorganizationid")) {
     assertImportRows(rows.length + 1, undefined, "Microsoft consent export");
     rows.push(o);
     return;
@@ -248,7 +249,7 @@ export function readGraphConsent(text: string | string[], known: KnownAiApp[], s
   for (const file of files) {
     let json: unknown;
     try {
-      json = JSON.parse(file);
+      json = JSON.parse(stripBom(file));
     } catch {
       throw new Error("this isn't a Microsoft consent export: it isn't JSON. Look for the Get-MgOauth2PermissionGrant and Get-MgServicePrincipal output");
     }
@@ -295,7 +296,10 @@ export function readGraphConsent(text: string | string[], known: KnownAiApp[], s
     named.add(app);
     if (spAppId) app.clientId = spAppId;
     const displayName = asString(sp.displayname).trim();
-    const verified = sp.verifiedpublisher && typeof sp.verifiedpublisher === "object" ? lowerKeys(sp.verifiedpublisher as JsonObject) : {};
+    const verified =
+      sp.verifiedpublisher && typeof sp.verifiedpublisher === "object" && !Array.isArray(sp.verifiedpublisher)
+        ? lowerKeys(sp.verifiedpublisher as JsonObject)
+        : {};
     const publisher = asString(verified.displayname).trim() || asString(sp.publishername).trim();
     const ownerOrgId = asString(sp.appownerorganizationid).trim();
     if (displayName) app.name = displayName;
@@ -332,14 +336,17 @@ const googleColumns = {
  */
 export function readGoogleConsent(text: string, known: KnownAiApp[], scopes: OAuthScope[]): FoundInventory {
   assertImportText(text, "Google consent export");
-  if (!text.trim()) throw new Error("this isn't a Google OAuth log export: the file is empty");
-  const lines = text.split(/\r?\n/);
+  const src = stripBom(text);
+  if (!src.trim()) throw new Error("this isn't a Google OAuth log export: the file is empty");
+  const lines = src.split(/\r\n|\r|\n/);
   // The header can sit below preamble lines, and the preamble can carry punctuation (a ";" throws the delimiter
-  // sniffing off), so find the header line first and parse from there.
+  // sniffing off) or mention column names in prose, so parse candidate lines to find the actual header row first.
   let headerAt = -1;
   for (let r = 0; r < Math.min(lines.length, 50); r++) {
-    const upper = lines[r].toUpperCase();
-    if (googleColumns.name.some((n) => upper.includes(n)) && (googleColumns.scope.some((n) => upper.includes(n)) || googleColumns.event.some((n) => upper.includes(n)))) {
+    const line = lines[r];
+    if (!line.trim()) continue;
+    const { found } = readTable(parseCsv(line, { stopAfter: 1, label: "Google consent export" }), googleColumns);
+    if (found.has("name") && (found.has("scope") || found.has("event"))) {
       headerAt = r;
       break;
     }
@@ -382,6 +389,28 @@ export function readGoogleConsent(text: string, known: KnownAiApp[], scopes: OAu
   const warnings: string[] = [];
   if (!agentColumn) warnings.push(`This export has no "By an agent" column. Add that attribute to the OAuth log events report to see which grants an AI agent made.`);
   return assemble({ source: "google", label: "Google OAuth log export", byApp, people, grants, warnings, agentColumn }, known, scopes);
+}
+
+/** Parse one or two Microsoft Graph JSON exports, or one Google OAuth log CSV export, into a classified inventory. */
+export function readConsentExport(texts: string[], known: KnownAiApp[], scopes: OAuthScope[]): FoundInventory {
+  if (!texts.length) throw new Error("choose at least one consent export file");
+  let bytes = 0;
+  for (const file of texts) {
+    bytes += assertImportText(file, "consent export selection");
+    assertImportBytes(bytes, "consent export selection");
+  }
+  const sniffed = texts.map(stripBom);
+  if (sniffed.some((t) => !t.trim())) {
+    throw new Error("this consent export file is empty");
+  }
+  const json = sniffed.every((t) => /^\s*[[{]/.test(t));
+  const csv = sniffed.length === 1 && /^\s*[^[{]/.test(sniffed[0]);
+  if (!json && !csv) {
+    throw new Error("pick either the Microsoft Graph export (one or two JSON files) or the Google OAuth log export (one CSV file)");
+  }
+  const result = json ? readGraphConsent(texts, known, scopes) : readGoogleConsent(texts[0], known, scopes);
+  if (!result.apps.length) throw new Error("no apps with consent grants were found in that file");
+  return result;
 }
 
 /** What a register entry created from the panel carries. Never a readiness answer, never a user identity. */

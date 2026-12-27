@@ -1,5 +1,5 @@
 import { assertImportBytes } from "../imports/limits";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { catalogue } from "../content/catalogue";
 import type { AiUseCase } from "../format/schema";
 import {
@@ -7,8 +7,7 @@ import {
   consentText,
   groupApps,
   importedUseCase,
-  readGoogleConsent,
-  readGraphConsent,
+  readConsentExport,
   type FoundApp,
   type FoundInventory,
 } from "../imports/consent";
@@ -64,6 +63,8 @@ export function FoundApps({ state, setState }: { state: FoundAppsState; setState
     panel.current?.scrollIntoView({ block: "start" });
   }, []);
   const input = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [busy, setBusy] = useState(false);
   const setAiIncluded = useStore((s) => s.setAiIncluded);
   const addImportedAiUseCase = useStore((s) => s.addImportedAiUseCase);
   const entries = useStore((s) => s.assessment.aiRegister?.entries) ?? NO_ENTRIES;
@@ -77,6 +78,7 @@ export function FoundApps({ state, setState }: { state: FoundAppsState; setState
     const request = ++generation.current;
     const started = useStore.getState().assessment;
     setState((s) => ({ ...s, error: undefined, done: undefined, preview: undefined }));
+    setBusy(true);
     try {
       let bytes = 0;
       for (const file of picked) {
@@ -89,16 +91,21 @@ export function FoundApps({ state, setState }: { state: FoundAppsState; setState
       if (started !== useStore.getState().assessment) throw new Error("the assessment changed while reading. Choose the export again");
       const known = catalogue.aiRegister?.knownApps ?? [];
       const scopes = catalogue.aiRegister?.scopes ?? [];
-      const json = texts.every((t) => /^\s*[[{]/.test(t));
-      const csv = texts.length === 1 && /^\s*[^[{]/.test(texts[0]);
-      if (!json && !csv) throw new Error("pick either the Microsoft Graph export (one or two JSON files) or the Google OAuth log export (one CSV file)");
-      const result = json ? readGraphConsent(texts, known, scopes) : readGoogleConsent(texts[0], known, scopes);
-      if (!result.apps.length) throw new Error("no apps with consent grants were found in that file");
+      const result = readConsentExport(texts, known, scopes);
       setState((s) => ({ ...s, preview: result }));
     } catch (e) {
       if (request !== generation.current) return;
       setState((s) => ({ ...s, error: `Couldn't read that export: ${(e as Error).message}.` }));
+    } finally {
+      if (request === generation.current) setBusy(false);
     }
+  }
+
+  function clearPreview() {
+    generation.current++;
+    setBusy(false);
+    setState(() => ({}));
+    requestAnimationFrame(() => trigger.current?.focus());
   }
 
   function add(app: FoundApp) {
@@ -125,9 +132,16 @@ export function FoundApps({ state, setState }: { state: FoundAppsState; setState
             </button>
           </p>
         </div>
-        <Button variant="secondary" onClick={() => input.current?.click()}>
-          Choose an export file
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button ref={trigger} variant="secondary" loading={busy} onClick={() => input.current?.click()}>
+            Choose an export file
+          </Button>
+          {preview && (
+            <Button variant="ghost" onClick={clearPreview}>
+              Clear results
+            </Button>
+          )}
+        </div>
         <input
           ref={input}
           type="file"

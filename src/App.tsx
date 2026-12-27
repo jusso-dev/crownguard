@@ -11,14 +11,16 @@ import { afterStepChange } from "./wizard/a11y";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
 import { detectImporter, readScan } from "./imports";
-import { assertImportBytes } from "./imports/limits";
+import { assertAssessmentBytes, assertAssessmentText, assertImportBytes, stripBom } from "./imports/limits";
 import { backupIsEncrypted, isEphemeralMode, protectionSnapshot, recoveryDownload, rehydrateNotices, storageWriteFailed, subscribeProtection, unreadableBackup } from "./wizard/persistence";
 import {
   EphemeralToggle,
   LegacyOriginBanner,
   PassphraseFields,
   UnlockCard,
+  useEphemeralMode,
 } from "./wizard/PrivacyControls";
+import { summariseSocResume } from "./wizard/resumeSummary";
 import { toEncryptedSaveFile, toSaveFile } from "./format/saveFile";
 import { getSessionPassphrase, hasLockedEnvelope, setSessionPassphrase } from "./wizard/sessionSecrets";
 import { hasProgress, storageAvailable, useReachable, useStep, useStore } from "./wizard/store";
@@ -178,13 +180,17 @@ function SaveStatus({
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-function useDocumentTitle(screen: "start" | "resume" | "wizard", stepName: string, orgName: string) {
+function useDocumentTitle(screen: "start" | "resume" | "wizard", stepName: string, orgName: string, locked: boolean) {
   useEffect(() => {
+    if (locked) {
+      document.title = "Enter passphrase | crownguard";
+      return;
+    }
     const org = orgName.trim() || "New assessment";
     if (screen === "start") document.title = `Start | ${org} | crownguard`;
     else if (screen === "resume") document.title = `Welcome back | ${org} | crownguard`;
     else document.title = `${stepName} | ${org} | crownguard`;
-  }, [screen, stepName, orgName]);
+  }, [screen, stepName, orgName, locked]);
 }
 
 function ResumeCard({
@@ -193,16 +199,15 @@ function ResumeCard({
   onNew,
   linkedMode,
   onStartLinked,
-  onPrivacyChange,
 }: {
   onContinue: () => void;
   onSave: () => void;
   onNew: () => void;
   linkedMode?: Exclude<Mode, "full">;
   onStartLinked?: () => void;
-  onPrivacyChange?: () => void;
 }) {
   const a = useStore((s) => s.assessment);
+  const readOnly = useStore((s) => s.readOnly);
   const now = useNow();
   const mode = modeOf(a);
   const platformsReady = useEnsurePlatforms(a.platforms);
@@ -210,11 +215,10 @@ function ResumeCard({
   const answers = effectiveAnswers(a);
   const answered = questions.filter((q) => answers[q.id]).length;
   const socResult = mode === "soc" && catalogue.soc ? socMaturity(catalogue.soc.model, catalogue.soc.questions, a.soc ?? { answers: {}, outOfScope: [] }) : undefined;
+  const socSummary = mode === "soc" ? summariseSocResume(a, socResult) : undefined;
   const progressRatio =
     mode === "soc"
-      ? socResult && socResult.total > 0
-        ? socResult.answered / socResult.total
-        : null
+      ? (socSummary?.progressRatio ?? null)
       : questions.length > 0
         ? answered / questions.length
         : null;
@@ -232,7 +236,20 @@ function ResumeCard({
             <span className="mr-2 font-mono text-xs text-muted">{pad(at + 1)}</span>
             <span>{stepsFor(mode)[at]}</span>
           </dd>
-          {mode === "soc" ? (
+          {socSummary?.kind === "workbook" ? (
+            <>
+              <dt className="text-muted">SOC workbook</dt>
+              <dd className="min-w-0 break-words text-ink">
+                {socSummary.fileName}
+                {socSummary.version ? ` (SOC-CMM v${socSummary.version})` : ""}
+              </dd>
+              <dt className="text-muted">In-scope aspects</dt>
+              <dd className="tabular-nums text-ink">
+                {socSummary.totalAspects > 0 ? `${socSummary.inScope} of ${socSummary.totalAspects}` : "0"}
+                {socSummary.overall !== null ? ` · overall ${socSummary.overall.toFixed(2)} / 5` : ""}
+              </dd>
+            </>
+          ) : mode === "soc" ? (
             <>
               <dt className="text-muted">SOC questions</dt>
               <dd className="tabular-nums text-ink">{socResult ? `${socResult.answered} of ${socResult.total}` : "–"}</dd>
@@ -255,7 +272,9 @@ function ResumeCard({
               <dt className="text-muted">Crown jewels</dt>
               <dd className="tabular-nums text-ink">{a.jewels.length}</dd>
               <dt className="text-muted">Questions answered</dt>
-              <dd className="tabular-nums text-ink">{answered} of {questions.length}</dd>
+              <dd className="tabular-nums text-ink">
+                {a.platforms.length > 0 && !platformsReady ? "Loading…" : `${answered} of ${questions.length}`}
+              </dd>
             </>
           )}
           <dt className="text-muted">Last saved</dt>
@@ -269,7 +288,14 @@ function ResumeCard({
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-rule bg-paper px-7 py-4">
         <Button onClick={onContinue} autoFocus>Continue where you left off</Button>
-        <Button variant="secondary" onClick={onSave}>Save file</Button>
+        <Button
+          variant="secondary"
+          disabled={readOnly}
+          title={readOnly ? "This file came from a newer crownguard and can't be saved from here" : undefined}
+          onClick={onSave}
+        >
+          Save file
+        </Button>
         <Button variant="ghost" className="sm:ml-auto" onClick={onNew}>Start a new assessment</Button>
       </div>
       {linkedMode && onStartLinked && (
@@ -285,8 +311,8 @@ function ResumeCard({
         </div>
       )}
       <div className="space-y-4 border-t border-rule bg-paper px-7 py-4">
-        <PassphraseFields idPrefix="resume" onApplied={() => onPrivacyChange?.()} />
-        <EphemeralToggle onChange={() => onPrivacyChange?.()} />
+        <PassphraseFields idPrefix="resume" />
+        <EphemeralToggle />
       </div>
       <p className="border-t border-rule px-7 py-3 text-xs leading-relaxed text-muted">
         Progress is kept {HERE} only (unless you turn that off above). To continue on another computer, or to keep a
@@ -347,22 +373,25 @@ const quickStarts: readonly {
   },
 ];
 
+type StartImportState = { kind: "scan" | "soc"; fileName: string } | null;
+
 /** The Home Screen: quick assessment shortcuts, scan import, full crown-jewel assessment and local privacy controls. */
 function StartCard({
   onPick,
   onImportScan,
   onImportSocCmm,
   onOpenFile,
-  onPrivacyChange,
+  importing,
 }: {
   onPick: (choice: QuickStart) => void;
   onImportScan: (file: File) => void;
   onImportSocCmm: (file: File) => void;
-  onOpenFile: () => void;
-  onPrivacyChange?: () => void;
+  onOpenFile: (trigger?: HTMLElement | null) => void;
+  importing: StartImportState;
 }) {
   const scanInput = useRef<HTMLInputElement>(null);
   const socInput = useRef<HTMLInputElement>(null);
+  const busy = importing !== null;
   return (
     <div className="mx-auto mt-4 max-w-3xl">
       <div className="overflow-hidden rounded-[var(--radius-card)] border border-rule bg-surface">
@@ -376,6 +405,19 @@ function StartCard({
             crown-jewel assessment. Everything runs {HERE}, so nothing leaves your device.
           </p>
         </div>
+
+        {importing && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="start-import-status"
+            className="border-t border-rule bg-paper px-6 py-3 text-sm text-ink-2 sm:px-7"
+          >
+            {importing.kind === "soc"
+              ? `Importing SOC-CMM workbook ${importing.fileName}…`
+              : `Importing scan ${importing.fileName}…`}
+          </div>
+        )}
 
         <section aria-labelledby="quick-assessments-heading" className="border-t border-rule">
           <div className="border-b border-rule bg-paper px-6 py-2.5 sm:px-7">
@@ -391,27 +433,33 @@ function StartCard({
                 <p className="mt-1.5 flex-1 text-sm leading-relaxed text-ink-2">{item.summary}</p>
                 {item.id === "soc" ? (
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <Button variant="secondary" onClick={() => socInput.current?.click()}>
-                      Import SOC-CMM (.xlsx)
+                    <Button
+                      variant="secondary"
+                      loading={importing?.kind === "soc"}
+                      disabled={busy}
+                      onClick={() => socInput.current?.click()}
+                    >
+                      {importing?.kind === "soc" ? "Importing workbook…" : "Import SOC-CMM (.xlsx)"}
                     </Button>
-                    <Button variant="ghost" onClick={() => onPick(item.choice)}>
+                    <Button variant="ghost" disabled={busy} onClick={() => onPick(item.choice)}>
                       {item.action}
                     </Button>
                     <input
                       ref={socInput}
                       type="file"
                       accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                      disabled={busy}
                       className="hidden"
                       data-testid="start-soc-xlsx-input"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
-                        if (f) onImportSocCmm(f);
+                        if (f && !busy) onImportSocCmm(f);
                         e.target.value = "";
                       }}
                     />
                   </div>
                 ) : (
-                  <Button variant="secondary" className="mt-4 self-start" onClick={() => onPick(item.choice)}>
+                  <Button variant="secondary" className="mt-4 self-start" disabled={busy} onClick={() => onPick(item.choice)}>
                     {item.action}
                   </Button>
                 )}
@@ -423,18 +471,25 @@ function StartCard({
               <p className="mt-1.5 flex-1 text-sm leading-relaxed text-ink-2">
                 Pre-fill answers from a Prowler (AWS/Azure), M365-Secure or ScubaGoggles export.
               </p>
-              <Button variant="secondary" className="mt-4 self-start" onClick={() => scanInput.current?.click()}>
-                Import scan file
+              <Button
+                variant="secondary"
+                className="mt-4 self-start"
+                loading={importing?.kind === "scan"}
+                disabled={busy}
+                onClick={() => scanInput.current?.click()}
+              >
+                {importing?.kind === "scan" ? "Importing scan…" : "Import scan file"}
               </Button>
               <input
                 ref={scanInput}
                 type="file"
                 accept=".json,.csv,.xlsx,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                disabled={busy}
                 className="hidden"
                 data-testid="start-scan-input"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  if (f) onImportScan(f);
+                  if (f && !busy) onImportScan(f);
                   e.target.value = "";
                 }}
               />
@@ -450,16 +505,16 @@ function StartCard({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => onPick({ kind: "full" })}>Full crown-jewel assessment</Button>
-            <Button variant="secondary" onClick={onOpenFile}>
+            <Button disabled={busy} onClick={() => onPick({ kind: "full" })}>Full crown-jewel assessment</Button>
+            <Button variant="secondary" disabled={busy} onClick={(e) => onOpenFile(e.currentTarget)}>
               Open saved file
             </Button>
           </div>
         </div>
 
         <div className="space-y-4 border-t border-rule bg-surface px-6 py-4 sm:px-7">
-          <PassphraseFields idPrefix="start" onApplied={() => onPrivacyChange?.()} />
-          <EphemeralToggle onChange={() => onPrivacyChange?.()} />
+          <PassphraseFields idPrefix="start" />
+          <EphemeralToggle />
         </div>
       </div>
     </div>
@@ -477,9 +532,19 @@ function FileUnlockForm({
   const [pass, setPass] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const passRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    passRef.current?.focus();
+  }, []);
   return (
     <form
       className="mx-auto flex max-w-6xl flex-wrap items-end gap-3"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented) {
+          e.preventDefault();
+          onCancel();
+        }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         if (busy) return;
@@ -490,6 +555,7 @@ function FileUnlockForm({
           if (err) {
             setError(err);
             setPass("");
+            requestAnimationFrame(() => passRef.current?.focus());
           }
         });
       }}
@@ -497,18 +563,24 @@ function FileUnlockForm({
       <div className="min-w-[16rem] flex-1">
         <Field label="Passphrase for this file" hint="There is no recovery if you have forgotten it.">
           <input
+            ref={passRef}
             id="file-unlock-pass"
             type="password"
             autoComplete="current-password"
             className={inputClass}
             value={pass}
-            onChange={(e) => setPass(e.target.value)}
+            onChange={(e) => {
+              setPass(e.target.value);
+              if (error) setError(null);
+            }}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "file-unlock-error" : undefined}
             autoFocus
             required
           />
         </Field>
         {error && (
-          <p role="alert" className="mt-1.5 text-sm text-danger">
+          <p id="file-unlock-error" role="alert" className="mt-1.5 text-sm text-danger">
             {error}
           </p>
         )}
@@ -558,13 +630,17 @@ export function App() {
   const mode = modeOf(assessment);
   const steps = stepsFor(mode);
   const fileInput = useRef<HTMLInputElement>(null);
+  const openFileButton = useRef<HTMLButtonElement>(null);
+  const unlockReturnFocus = useRef<HTMLElement | null>(null);
   const header = useRef<HTMLElement>(null);
   const [notice, setNotice] = useState<Notice | undefined>(undefined);
   const [persisted] = useState(storageAvailable);
-  const [ephemeral, setEphemeral] = useState(isEphemeralMode);
+  const ephemeral = useEphemeralMode();
   const [hydrated, setHydrated] = useState(() => useStore.persist.hasHydrated());
   const [locked, setLocked] = useState(false);
-  const [pendingEncrypted, setPendingEncrypted] = useState<unknown>(null);
+  const [pendingEncrypted, setPendingEncrypted] = useState<{ id: number; envelope: unknown } | null>(null);
+  const [startImport, setStartImport] = useState<StartImportState>(null);
+  const startImportBusy = useRef(false);
   const [screen, setScreen] = useState<"start" | "resume" | "wizard">("start");
   const [fileSave, setFileSave] = useState<{ file: string; at: string; downloaded: boolean }>();
   const [saver] = useState(() => platform.createFileSaver());
@@ -585,7 +661,7 @@ export function App() {
   const View = views[stepsOf(mode)[step]];
   useEnsurePlatforms(assessment.platforms);
 
-  useDocumentTitle(screen, steps[step], assessment.org.name);
+  useDocumentTitle(screen, steps[step], assessment.org.name, locked);
 
   // Focused elements scroll clear of the sticky header (WCAG 2.2 SC 2.4.11): the scroll margin on content (see
   // index.css) matches the header's height, including when it wraps on a narrow screen.
@@ -606,7 +682,6 @@ export function App() {
       setHydrated(true);
       setNotice(noticeFromRehydrate());
       setLocked(hasLockedEnvelope());
-      setEphemeral(isEphemeralMode());
       const a = useStore.getState().assessment;
       if (hasLockedEnvelope()) {
         setScreen("start");
@@ -639,6 +714,12 @@ export function App() {
     let contents = toSaveFile(a, { contentHash });
     const pass = getSessionPassphrase();
     if (pass) contents = await toEncryptedSaveFile(contents, pass);
+    try {
+      assertAssessmentText(contents);
+    } catch (e) {
+      setNotice({ kind: "error", text: `Couldn't save that assessment: ${(e as Error).message}` });
+      return;
+    }
     const result = await saver.save(saveFileName(a), contents);
     if (result.kind === "cancelled") return;
     if (result.kind === "failed") {
@@ -687,6 +768,8 @@ export function App() {
   /** Show a file this build only partly understands, without any risk of writing it back over the user's work. */
   function openReadOnly(a: Assessment) {
     const seq = ++openSeq.current;
+    startImportBusy.current = false;
+    setStartImport(null);
     void ensurePlatforms(a.platforms).then(
       () => {
         if (seq !== openSeq.current) return;
@@ -714,6 +797,8 @@ export function App() {
     passphrase?: string,
   ) {
     const seq = ++openSeq.current;
+    startImportBusy.current = false;
+    setStartImport(null);
     try {
       await ensurePlatforms(parsed.assessment.platforms);
     } catch (e: unknown) {
@@ -768,27 +853,58 @@ export function App() {
   }
 
   function onOpen(file: File) {
+    try {
+      assertAssessmentBytes(file.size);
+    } catch (e) {
+      setPendingEncrypted(null);
+      pendingFile.current = undefined;
+      unlockReturnFocus.current = null;
+      setNotice({ kind: "error", text: `Couldn't open that file: ${(e as Error).message}` });
+      return;
+    }
     file.text().then(
       (text) => onOpened({ name: file.name, text }),
-      () => setNotice({ kind: "error", text: "Couldn't open that file: it couldn't be read." }),
+      () => {
+        setPendingEncrypted(null);
+        pendingFile.current = undefined;
+        unlockReturnFocus.current = null;
+        setNotice({ kind: "error", text: "Couldn't open that file: it couldn't be read." });
+      },
     );
   }
 
   function onOpened(file: OpenedFile) {
-    openSeq.current++;
+    const seq = ++openSeq.current;
+    startImportBusy.current = false;
+    setStartImport(null);
     setNotice(undefined);
     setPendingEncrypted(null);
     pendingFile.current = undefined;
+    try {
+      assertAssessmentText(file.text);
+    } catch (e) {
+      unlockReturnFocus.current = null;
+      setNotice({ kind: "error", text: `Couldn't open that file: ${(e as Error).message}` });
+      return;
+    }
     let raw: unknown;
     try {
-      raw = JSON.parse(file.text);
+      raw = JSON.parse(stripBom(file.text));
     } catch {
+      unlockReturnFocus.current = null;
       setNotice({ kind: "error", text: "Couldn't open that file: it isn't valid JSON." });
       return;
     }
 
     if (isEncryptedEnvelope(raw)) {
-      setPendingEncrypted(raw);
+      if (!unlockReturnFocus.current) {
+        const active = document.activeElement;
+        unlockReturnFocus.current =
+          active instanceof HTMLElement && active !== document.body && !header.current?.contains(active)
+            ? active
+            : openFileButton.current;
+      }
+      setPendingEncrypted({ id: seq, envelope: raw });
       pendingFile.current = file;
       setNotice({
         kind: "warn",
@@ -797,12 +913,28 @@ export function App() {
       return;
     }
 
+    unlockReturnFocus.current = null;
     openAssessmentJson(raw, file);
+  }
+
+  function cancelFileUnlock() {
+    openSeq.current++;
+    startImportBusy.current = false;
+    setStartImport(null);
+    setPendingEncrypted(null);
+    pendingFile.current = undefined;
+    setNotice(undefined);
+    const target = unlockReturnFocus.current;
+    unlockReturnFocus.current = null;
+    requestAnimationFrame(() => {
+      if (target && target.isConnected) target.focus();
+      else openFileButton.current?.focus();
+    });
   }
 
   async function unlockPendingFile(passphrase: string): Promise<string | null> {
     if (!pendingEncrypted) return "No encrypted file waiting.";
-    const envelope = pendingEncrypted;
+    const { envelope } = pendingEncrypted;
     const file = pendingFile.current;
     const seq = openSeq.current;
     try {
@@ -810,6 +942,7 @@ export function App() {
       if (seq !== openSeq.current) return null;
       setPendingEncrypted(null);
       pendingFile.current = undefined;
+      unlockReturnFocus.current = null;
       openAssessmentJson(raw, file, passphrase);
       return null;
     } catch (e) {
@@ -820,6 +953,11 @@ export function App() {
   /** Forget the assessment, its passphrase and the file it came from, then show `next`. */
   function closeAssessment(next: "start" | "wizard") {
     openSeq.current++;
+    startImportBusy.current = false;
+    setStartImport(null);
+    setPendingEncrypted(null);
+    pendingFile.current = undefined;
+    unlockReturnFocus.current = null;
     forgetProgress();
     saver.reset();
     lastSavedAssessment.current = undefined;
@@ -835,9 +973,15 @@ export function App() {
   }
 
   /** Start a standalone SOC maturity assessment directly from an official SOC-CMM Excel workbook (.xlsx). */
-  async function onStartFromSocCmm(file: File) {
+  async function onStartFromSocCmm(file: File, source: "soc" | "scan" = "soc") {
+    if (startImportBusy.current) return;
+    startImportBusy.current = true;
     const seq = ++openSeq.current;
+    setStartImport({ kind: source, fileName: file.name });
     setNotice(undefined);
+    setPendingEncrypted(null);
+    pendingFile.current = undefined;
+    unlockReturnFocus.current = null;
     try {
       const { assertXlsxBytes, importSocCmmWorkbook } = await import("./imports/socCmm");
       assertXlsxBytes(file.size);
@@ -855,7 +999,6 @@ export function App() {
       saver.reset();
       lastSavedAssessment.current = undefined;
       setFileSave(undefined);
-      setEphemeral(isEphemeralMode());
       setScreen("wizard");
       setNotice({
         kind: res.allZero ? "warn" : "ok",
@@ -871,17 +1014,28 @@ export function App() {
     } catch (e) {
       if (seq !== openSeq.current) return;
       setNotice({ kind: "error", text: `Couldn't import SOC-CMM workbook: ${e instanceof Error ? e.message : String(e)}.` });
+    } finally {
+      if (seq === openSeq.current) {
+        startImportBusy.current = false;
+        setStartImport(null);
+      }
     }
   }
 
   /** Start a fresh assessment directly from a scanner export (Prowler, M365-Secure, ScubaGoggles). */
   async function onStartFromScan(file: File) {
     if (/\.xlsx$/i.test(file.name)) {
-      await onStartFromSocCmm(file);
+      await onStartFromSocCmm(file, "scan");
       return;
     }
+    if (startImportBusy.current) return;
+    startImportBusy.current = true;
     const seq = ++openSeq.current;
+    setStartImport({ kind: "scan", fileName: file.name });
     setNotice(undefined);
+    setPendingEncrypted(null);
+    pendingFile.current = undefined;
+    unlockReturnFocus.current = null;
     try {
       assertImportBytes(file.size);
       const text = await file.text();
@@ -890,8 +1044,10 @@ export function App() {
       if (!found) {
         // If someone picked a saved .crownguard.json or encrypted file here, open it seamlessly instead of failing.
         try {
-          const parsed = JSON.parse(text) as unknown;
+          const parsed = JSON.parse(stripBom(text)) as unknown;
           if (isEncryptedEnvelope(parsed) || detectSchemaVersion(parsed) !== undefined) {
+            startImportBusy.current = false;
+            setStartImport(null);
             onOpened({ name: file.name, text });
             return;
           }
@@ -931,7 +1087,6 @@ export function App() {
       saver.reset();
       lastSavedAssessment.current = undefined;
       setFileSave(undefined);
-      setEphemeral(isEphemeralMode());
       setScreen("wizard");
       setNotice({
         kind: result.warnings?.length ? "warn" : "ok",
@@ -945,6 +1100,11 @@ export function App() {
     } catch (e) {
       if (seq !== openSeq.current) return;
       setNotice({ kind: "error", text: `Couldn't import that scan: ${e instanceof Error ? e.message : String(e)}.` });
+    } finally {
+      if (seq === openSeq.current) {
+        startImportBusy.current = false;
+        setStartImport(null);
+      }
     }
   }
 
@@ -963,15 +1123,24 @@ export function App() {
   }
 
   /** The platform's file picker: a native dialog on desktop, the page's hidden file input on the web. */
-  function openPicker(defaultPath?: string) {
+  function openPicker(defaultPath?: string, trigger?: HTMLElement | null) {
+    const active = document.activeElement;
+    unlockReturnFocus.current =
+      trigger ?? (active instanceof HTMLElement && active !== document.body ? active : openFileButton.current);
     const picked = platform.openFile({ defaultPath });
     if (!picked) {
       fileInput.current?.click();
       return;
     }
     picked.then(
-      (file) => file && onOpened(file),
-      (e: unknown) => setNotice({ kind: "error", text: `Couldn't open that file: ${e instanceof Error ? e.message : String(e)}` }),
+      (file) => {
+        if (file) onOpened(file);
+        else unlockReturnFocus.current = null;
+      },
+      (e: unknown) => {
+        unlockReturnFocus.current = null;
+        setNotice({ kind: "error", text: `Couldn't open that file: ${e instanceof Error ? e.message : String(e)}` });
+      },
     );
   }
 
@@ -1000,9 +1169,12 @@ export function App() {
   if (locked) {
     return (
       <div className="min-h-screen">
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
         <LegacyOriginBanner />
         <RecoveryDownload />
-        <div className="px-4 py-10 sm:px-6">
+        <main id="main-content" tabIndex={-1} className="px-4 py-10 outline-none sm:px-6">
           {deferredSystemFile && (
             <p role="status" className="mx-auto mb-4 max-w-xl rounded-[var(--radius-control)] border border-warn/40 bg-warn-tint px-4 py-3 text-sm text-ink-2">
               <strong className="font-medium text-ink">{deferredSystemFile.name}</strong> is waiting to open. Unlock or remove the encrypted progress {HERE} first so it isn&apos;t overwritten.
@@ -1013,7 +1185,6 @@ export function App() {
               const queued = deferredSystemFileRef.current;
               queueDeferredSystemFile(undefined);
               setLocked(false);
-              setEphemeral(isEphemeralMode());
               setScreen("resume");
               setNotice(undefined);
               if (queued) onOpened(queued);
@@ -1024,7 +1195,7 @@ export function App() {
               if (queued) onOpened(queued);
             }}
           />
-        </div>
+        </main>
       </div>
     );
   }
@@ -1055,7 +1226,7 @@ export function App() {
             >
               Save file
             </Button>
-            <Button variant="secondary" onClick={() => openPicker()} title="Continue from a saved file">
+            <Button ref={openFileButton} variant="secondary" onClick={(e) => openPicker(undefined, e.currentTarget)} title="Continue from a saved file">
               Open file
             </Button>
             <input
@@ -1083,8 +1254,8 @@ export function App() {
                 <p>{notice.text}</p>
                 {notice.details && notice.details.length > 0 && (
                   <ul className="mt-1.5 space-y-0.5 font-mono text-[0.6875rem] leading-relaxed opacity-80">
-                    {notice.details.map((d) => (
-                      <li key={d}>{d}</li>
+                    {notice.details.map((d, i) => (
+                      <li key={`${i}:${d}`}>{d}</li>
                     ))}
                   </ul>
                 )}
@@ -1102,11 +1273,9 @@ export function App() {
             {pendingEncrypted !== null && (
               <div className="mt-3 border-t border-warn/20 pt-3">
                 <FileUnlockForm
+                  key={pendingEncrypted.id}
                   onUnlock={unlockPendingFile}
-                  onCancel={() => {
-                    setPendingEncrypted(null);
-                    setNotice(undefined);
-                  }}
+                  onCancel={cancelFileUnlock}
                 />
               </div>
             )}
@@ -1117,25 +1286,33 @@ export function App() {
       {screen === "resume" ? (
         <main id="main-content" tabIndex={-1} className="px-4 py-10 outline-none sm:px-6">
           <ResumeCard
-            onContinue={() => setScreen("wizard")}
+            onContinue={() => {
+              setScreen("wizard");
+              requestAnimationFrame(() => document.getElementById("step-heading")?.focus());
+            }}
             onSave={() => void saveFile()}
             onNew={startNew}
-            onPrivacyChange={() => setEphemeral(isEphemeralMode())}
             {...(linkedStandalone ? { linkedMode: linkedStandalone, onStartLinked: startLinkedStandalone } : {})}
           />
         </main>
       ) : screen === "start" ? (
         <main id="main-content" tabIndex={-1} className="px-4 py-10 outline-none sm:px-6">
           <StartCard
-            onPrivacyChange={() => setEphemeral(isEphemeralMode())}
+            importing={startImport}
             onImportScan={(file) => void onStartFromScan(file)}
             onImportSocCmm={(file) => void onStartFromSocCmm(file)}
-            onOpenFile={() => openPicker()}
+            onOpenFile={(trigger) => openPicker(undefined, trigger)}
             onPick={(choice) => {
               openSeq.current++;
+              startImportBusy.current = false;
+              setStartImport(null);
+              setPendingEncrypted(null);
+              pendingFile.current = undefined;
+              unlockReturnFocus.current = null;
+              setNotice(undefined);
               startQuick(choice);
-              setEphemeral(isEphemeralMode());
               setScreen("wizard");
+              requestAnimationFrame(() => document.getElementById("step-heading")?.focus());
             }}
           />
         </main>

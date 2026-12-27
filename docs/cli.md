@@ -16,7 +16,11 @@ pnpm cg --help
 | 2 | Content error (catalogue YAML failed to load) |
 | 3 | Unexpected failure |
 
-Machine-readable JSON goes to **stdout**. Human messages go to **stderr**. Assessment and scan files may start with a UTF-8 byte order mark (as PowerShell writes them); it is ignored.
+Machine-readable JSON goes to **stdout**. Human messages go to **stderr**. Assessment and scan files may start with a UTF-8 byte order mark (as PowerShell writes them); it is ignored. Passphrase-encrypted assessment files are refused with exit 1; open them in the web or desktop app and save an unencrypted copy first.
+
+## Safe file writes
+
+All file-writing commands except `cg render` (`catalogue --out`, `new`, `import`, `diff --out`, `risk-register export`, `ai-register export`, `ai-register import-consent`, `soc import`, `soc export` and `migrate --out`) use atomic, restrictive (`0600`) writes (`src/cli/readScanFile.ts`). When overwriting is not allowed (for example `new`, `diff --out`, `soc import --out` or `ai-register import-consent --out` without `--force`), files are created exclusively (`wx`, mode `0600`) so existing files are never clobbered. When overwriting or updating in place, output is written to a `0600` sibling temporary file, the existing destination's permissions are preserved on POSIX when present, and the file is atomically renamed into place so a mid-write error leaves the existing file intact without widening access. (`cg render` writes PDFs through `@react-pdf/renderer`'s file writer.)
 
 ## Commands
 
@@ -37,7 +41,7 @@ Refuses to replace an existing file (the default `--out` is `assessment.crowngua
 
 ### Import a scan
 
-Uses the importer registry (M365-Secure, Prowler AWS/Azure, ScubaGoggles). Writes the assessment back in place. A file saved by a newer crownguard (a higher `schemaVersion`) is refused with exit 1 rather than rewritten as this build's schema, which would drop what the newer build added.
+Uses the importer registry (`--tool auto|m365-secure|prowler|scubagoggles`, default `auto`; pass `--overwrite` to replace existing answers and `--licence` to apply a detected licence tier). Writes the assessment back in place. A file saved by a newer crownguard (a higher `schemaVersion`) is refused with exit 1 rather than rewritten as this build's schema, which would drop what the newer build added.
 
 Scan input must be a regular file (a symlink to one is allowed). Limits are inclusive: **8 MB (8,000,000 source bytes and UTF-8 bytes of decoded text)** and **50,000 raw input records**, with **5,000 findings for M365-Secure**. CSV counts nonblank logical data rows, excluding the header; quoted newlines stay in one row. JSON counts Prowler findings or ScubaGoggles controls, including duplicate, unmapped and blank-ID records. Either excess rejects the whole import with exit 1 and no success JSON; the assessment stays unchanged, including with `--overwrite --licence`. BOM bytes count towards the source limit before removal.
 
@@ -62,6 +66,16 @@ principle's rating and actions, plus `gaps` with ASD's transition `gapAnalysisFi
 format adds a line such as `Essentials (enterprise-it, indicative): BS=50% (FE 0, PE 2, NE 0, NA 1), ...`. All of
 it is indicative and none of it is calculated from Essential Eight levels.
 
+### Compare two assessments
+
+Compare an earlier baseline `.crownguard.json` file with a later one to track posture movement, crown-jewel risk changes, closed gaps, regressions, Essential Eight shifts, and SOC or AI register deltas. `--format` accepts `json` (default), `text` or `markdown`. Pass `--out` to write the formatted output to a file (prints `{ out, format }` JSON on stdout and requires `--force` to replace an existing file):
+
+```sh
+pnpm cg diff q1.crownguard.json q2.crownguard.json                                   # JSON (default)
+pnpm cg diff q1.crownguard.json q2.crownguard.json --format text
+pnpm cg diff q1.crownguard.json q2.crownguard.json --format markdown --out diff.md
+```
+
 ### Render PDF
 
 ```sh
@@ -73,23 +87,50 @@ pnpm cg render soc-assessment.crownguard.json soc-maturity.pdf --kind soc
 
 ### Risk register export
 
-Export the crown-jewel risk register (CSV) or multi-sheet workbook with risk register, 30/60/90-day remediation roadmap, not-applicable controls and scoring summary (XLSX). The assessment must include at least one crown jewel on its selected platforms:
+Export the crown-jewel risk register (CSV) or multi-sheet workbook with risk register, 30/60/90-day remediation roadmap and scoring summary, plus a "Not applicable" sheet when the assessment has justified N/A controls (XLSX). The assessment must include at least one crown jewel on its selected platforms:
 
 ```sh
 pnpm cg risk-register export populated.crownguard.json --format csv --out risk-register.csv
 pnpm cg risk-register export populated.crownguard.json --format xlsx --out risk-register.xlsx
 ```
 
-### AI register export
+### AI register export and consent import
+
+Export an assessment's AI use-case register as CSV or XLSX:
 
 ```sh
 pnpm cg ai-register export riverbend.crownguard.json --format csv --out register.csv
 pnpm cg ai-register export riverbend.crownguard.json --format xlsx --out register.xlsx
 ```
 
+Classify a Microsoft Graph OAuth consent export (1 or 2 JSON files) or Google Workspace OAuth log CSV offline (user identities are counted and dropped). Run without `--into` or `--out` to inspect the classified inventory as JSON, or pass `--out` (creates a standalone `"ai-register"` assessment, with optional `--org`) / `--into` (merges into an existing assessment, refusing newer-schema files) to add matched apps (`--include known` by default, or `high-reach` / `all`) as third-party AI connectors. Previously imported entries are deduplicated by name and total register entries are capped at 200. An `--out` path naming the same file as `--into` is updated in place; other existing `--out` files need `--force`:
+
+```sh
+pnpm cg ai-register import-consent grants.json service-principals.json
+pnpm cg ai-register import-consent oauth-log.csv --into riverbend.crownguard.json
+pnpm cg ai-register import-consent grants.json --org "Riverbend Health" --include high-reach --out ai-register.crownguard.json
+```
+
+### SOC workbook import and report exports
+
+Import an official SOC-CMM Excel workbook (`.xlsx`, up to 25 MB / 25 MiB archive size, regular file or symlink to a regular file, with streaming zip-bomb bounds) into a standalone SOC assessment (`--out`, with optional `--org`) or merge it into an existing assessment (`--into`, updated in place unless a different `--out` is given; an `--out` path naming the same file as `--into` is updated in place). Refuses to rewrite a newer-schema file or replace another existing `--out` file without `--force`, and warns on stderr if all in-scope scores read as `0` (for workbooks edited outside Excel without cached formula values):
+
+```sh
+pnpm cg soc import soc-cmm.xlsx --org "Riverbend Health" --out soc-assessment.crownguard.json
+pnpm cg soc import soc-cmm.xlsx --into riverbend.crownguard.json
+```
+
+Export an executive SOC Word (`.docx`) report, aspect profile CSV, or multi-sheet XLSX workbook (aspect profile, domain summary, summary metadata, plus improvement priorities and NIST CSF alignment sheets when present) from any assessment with SOC maturity answers:
+
+```sh
+pnpm cg soc export soc-assessment.crownguard.json --format docx --out soc-maturity.docx
+pnpm cg soc export soc-assessment.crownguard.json --format csv --out soc-maturity.csv
+pnpm cg soc export soc-assessment.crownguard.json --format xlsx --out soc-maturity.xlsx
+```
+
 ### Migrate
 
-Writes migrated JSON to stdout unless `--out` is set. Never overwrites the input without `--out`.
+Writes migrated JSON to stdout unless `--out` is set. Never overwrites the input without `--out`, and refuses files from a newer `schemaVersion` with exit 1.
 
 ```sh
 pnpm cg migrate old.crownguard.json --out current.crownguard.json
@@ -98,7 +139,7 @@ pnpm cg migrate old.crownguard.json > current.crownguard.json
 
 ### Validate
 
-Lists every Zod issue and path; exits 1 on failure.
+Validates against schema 7 (migrating older files in memory first; newer-schema files are also checked against this build's schema). Prints `{ ok: true, schemaVersion }` on stdout, or `{ ok: false, issues }` with every Zod issue and path on stderr and exit 1 on failure.
 
 ```sh
 pnpm cg validate riverbend.crownguard.json

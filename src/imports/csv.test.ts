@@ -30,4 +30,17 @@ describe("logical CSV record budget", () => {
     expect([...found].sort()).toEqual(["check", "status"]);
     expect(records).toEqual([{ check: "s3_check", status: "PASS" }]);
   });
+
+  it("handles standalone CR line endings and ignores delimiters inside quoted headers", () => {
+    expect(parseCsv("CHECK_ID,STATUS\rcheck_1,PASS\rcheck_2,FAIL\r")).toEqual([
+      ["CHECK_ID", "STATUS"],
+      ["check_1", "PASS"],
+      ["check_2", "FAIL"],
+    ]);
+    const quotedHeader = '"Application, name, (full)";Scope;Event\nFathom;openid;Grant\n';
+    expect(parseCsv(quotedHeader)).toEqual([
+      ["Application, name, (full)", "Scope", "Event"],
+      ["Fathom", "openid", "Grant"],
+    ]);
+  });
 });

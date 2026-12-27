@@ -132,10 +132,14 @@ pub fn launch_file_take(
     let Some(path) = path else {
         return Ok(None);
     };
+    let path_str = path
+        .to_str()
+        .ok_or_else(|| "could not open file: path is not valid UTF-8".to_string())?
+        .to_owned();
     app.fs_scope()
         .allow_file(&path)
         .map_err(|e| format!("could not open file: {e}"))?;
-    Ok(Some(path.to_string_lossy().into_owned()))
+    Ok(Some(path_str))
 }
 
 #[derive(Serialize)]
@@ -155,8 +159,18 @@ pub fn settings_get(app: AppHandle, db: State<'_, Db>) -> Result<Settings, Strin
 }
 
 #[tauri::command]
-pub fn settings_set_update_check(db: State<'_, Db>, enabled: bool) -> Result<(), String> {
-    with_db(&db, |c| db::set_setting_bool(c, db::UPDATE_CHECK, enabled))
+pub fn settings_set_update_check(
+    db: State<'_, Db>,
+    pending: State<'_, PendingUpdate>,
+    enabled: bool,
+) -> Result<(), String> {
+    with_db(&db, |c| db::set_setting_bool(c, db::UPDATE_CHECK, enabled))?;
+    if !enabled {
+        if let Ok(mut slot) = pending.0.lock() {
+            *slot = None;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Serialize)]

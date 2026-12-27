@@ -4,7 +4,8 @@ import { emptyAssessment } from "../format/empty";
 import type { Assessment } from "../format/schema";
 import type { Answer } from "../format/vocab";
 import { activeQuestions, questionPlatform } from "../engine/risk";
-import { buildReport } from "./model";
+import { buildAiRegisterReport, buildReport, buildSocReport } from "./model";
+import { safeDayText, safeStampText } from "./text";
 
 describe("crown jewels across platforms", () => {
   const withPlatforms = (platforms: string[]): Assessment => {
@@ -38,5 +39,77 @@ describe("crown jewels across platforms", () => {
       expect(questionPlatform(catalogue, ["microsoft", "aws"])(item.question)).toBe("aws");
       expect(item.jewels).toEqual([]);
     }
+  });
+});
+
+describe("report model guards and SOC capability targets", () => {
+  it("averages overallCapabilityTarget only over in-scope domains with capability scores", () => {
+    const a = emptyAssessment();
+    a.mode = "soc";
+    a.org.name = "Riverbend Health";
+    a.soc = {
+      answers: {},
+      outOfScope: [],
+      workbook: {
+        fileName: "cap-scope.xlsx",
+        importedAt: "2026-10-08T00:00:00Z",
+        domains: [
+          {
+            id: "technology",
+            name: "Technology",
+            maturity: 3.0,
+            targetMaturity: 3.0,
+            capability: 2.2,
+            targetCapability: 2.0,
+            aspects: [{ id: "log-monitoring", name: "Log monitoring", maturity: 3.0, capability: 2.2, inScope: true }],
+          },
+          {
+            id: "services",
+            name: "Services",
+            maturity: null,
+            targetMaturity: 3.0,
+            capability: null,
+            targetCapability: 3.0,
+            aspects: [{ id: "threat-hunting", name: "Threat hunting", maturity: null, capability: null, inScope: false }],
+          },
+        ],
+      },
+    };
+    const model = buildSocReport(catalogue, a);
+    expect(model.soc.overallCapability).toBe(2.2);
+    expect(model.soc.overallCapabilityTarget).toBe(2);
+
+    // When no capability domain is assessed, overallCapabilityTarget is null rather than averaging out-of-scope targets.
+    a.soc.workbook!.domains[0].capability = null;
+    a.soc.workbook!.domains[0].aspects[0].capability = null;
+    const unassessed = buildSocReport(catalogue, a);
+    expect(unassessed.soc.overallCapability).toBeNull();
+    expect(unassessed.soc.overallCapabilityTarget).toBeNull();
+  });
+
+  it("guards blank organisation names, invalid timestamps and non-ISO dates", () => {
+    const a = emptyAssessment();
+    a.org.name = "   ";
+    a.updatedAt = "not-a-date";
+    a.aiRegister = {
+      dateConfirmation: { by: "the accountable official", on: "   " },
+      entries: [],
+    };
+    const aiModel = buildAiRegisterReport(catalogue, a, new Date("2026-10-08T00:00:00Z"));
+    expect(aiModel.header.org).toBe("Organisation");
+    expect(aiModel.header.answersAsAt).toBeNull();
+    expect(aiModel.aiRegister.dateConfirmation).toEqual({ by: "the accountable official", on: undefined });
+
+    expect(safeDayText("2026-09-15")).toBe("15 September 2026");
+    expect(safeDayText("2026-02-31")).toBe("2026-02-31");
+    expect(safeDayText("October 2026")).toBe("October 2026");
+    expect(safeDayText("not-a-date")).toBe("not-a-date");
+    expect(safeDayText("   ")).toBe("");
+
+    expect(safeStampText("2026-09-15")).toBe("15 September 2026");
+    expect(safeStampText("2026-02-31")).toBe("2026-02-31");
+    expect(safeStampText("not-a-date")).toBe("not-a-date");
+    expect(safeStampText("2026-10-08T04:00:00.000Z")).not.toContain("Invalid Date");
+    expect(safeStampText("")).toBe("");
   });
 });

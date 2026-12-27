@@ -64,12 +64,12 @@ export const migrations: Migration[] = [
     // so v7 validation never rejects a previously valid v6 file.
     up: (raw) => {
       const soc = raw.soc;
-      if (soc && typeof soc === "object" && !Array.isArray(soc) && "workbook" in soc) {
+      if (soc && typeof soc === "object" && !Array.isArray(soc) && Object.hasOwn(soc, "workbook")) {
         const s = soc as Record<string, unknown>;
         if (s.workbook !== undefined && !socWorkbookSchema.safeParse(s.workbook).success) {
           const nextSoc: Record<string, unknown> = { ...s };
           delete nextSoc.workbook;
-          if (!("legacyWorkbook" in nextSoc)) nextSoc.legacyWorkbook = s.workbook;
+          if (!Object.hasOwn(nextSoc, "legacyWorkbook")) nextSoc.legacyWorkbook = s.workbook;
           return { ...raw, soc: nextSoc, schemaVersion: 7 };
         }
       }
@@ -85,8 +85,12 @@ export const migrations: Migration[] = [
 export function detectSchemaVersion(raw: unknown): number | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const r = raw as Record<string, unknown>;
-  if (typeof r.schemaVersion === "number" && Number.isInteger(r.schemaVersion) && r.schemaVersion >= 1) return r.schemaVersion;
-  if (r.version === 1) return 1;
+  if (Object.hasOwn(r, "schemaVersion") && r.schemaVersion !== undefined) {
+    return typeof r.schemaVersion === "number" && Number.isSafeInteger(r.schemaVersion) && r.schemaVersion >= 1
+      ? r.schemaVersion
+      : undefined;
+  }
+  if (Object.hasOwn(r, "version") && r.version === 1) return 1;
   return undefined;
 }
 

@@ -1,0 +1,361 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { encrypt } from "../src/format/crypto";
+
+const next = (page: Page) => page.getByRole("button", { name: /^Next:/ }).click();
+const axeTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+test.use({ reducedMotion: "reduce" });
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+  });
+});
+
+async function startMicrosoft(page: Page) {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Full crown-jewel assessment" }).click();
+  await page.getByLabel("Organisation name").fill("Riverbend Health");
+  await page.getByRole("checkbox", { name: /Privacy Act/ }).check({ force: true });
+  await next(page);
+  await page.getByRole("checkbox", { name: /Microsoft 365/ }).check();
+  await next(page);
+}
+
+test("Controls filters keep the actively edited N/A card mounted mid-keystroke and update cleanly on blur", async ({ page }) => {
+  await startMicrosoft(page);
+  const addFirst = page.getByRole("button", { name: /^Add crown jewel:/ }).first();
+  await addFirst.click();
+  await page.keyboard.press("Escape");
+  await expect(addFirst).toBeFocused();
+  await addFirst.click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await expect(addFirst).toBeFocused();
+  await next(page);
+
+  const cards = page.locator("article[data-question]");
+  await expect(cards.first()).toBeVisible();
+  const total = await cards.count();
+  expect(total).toBeGreaterThanOrEqual(4);
+
+  const yesId = (await cards.nth(0).getAttribute("data-question"))!;
+  const noId = (await cards.nth(1).getAttribute("data-question"))!;
+  const naId = (await cards.nth(2).getAttribute("data-question"))!;
+
+  await cards.nth(0).getByRole("radio", { name: "Yes", exact: true }).click();
+  await cards.nth(1).getByRole("radio", { name: "No", exact: true }).click();
+  await cards.nth(2).getByRole("radio", { name: "N/A", exact: true }).click();
+
+  const filters = page.getByTestId("controls-filter");
+  await expect(filters.getByRole("button", { name: new RegExp(`^All \\(${total}\\)$`) })).toHaveAttribute("aria-pressed", "true");
+  await expect(filters.getByRole("button", { name: new RegExp(`^Unanswered \\(${total - 2}\\)$`) })).toBeVisible();
+  await expect(filters.getByRole("button", { name: new RegExp(`^Open gaps \\(${total - 1}\\)$`) })).toBeVisible();
+  const needsReasonBtn = filters.getByRole("button", { name: /^Needs N\/A reason \(1\)$/ });
+  await expect(needsReasonBtn).toBeVisible();
+
+  // Filter to "Needs N/A reason" and type the reason character by character: the card must stay mounted and focused,
+  // and the filter must not jump back to "All" mid-keystroke.
+  await needsReasonBtn.click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toHaveAttribute("data-question", naId);
+
+  const reason = cards.first().getByLabel(/Why doesn't this apply/);
+  await reason.focus();
+  await reason.pressSequentially("Cloud-only tenant; no on-premises directory.");
+  await expect(reason).toBeFocused();
+  await expect(reason).toHaveValue("Cloud-only tenant; no on-premises directory.");
+  await expect(reason).toHaveAttribute("aria-invalid", "false");
+  await expect(cards).toHaveCount(1);
+  await expect(filters.getByRole("button", { name: /^Needs N\/A reason \(0\)$/ })).toHaveAttribute("aria-pressed", "true");
+
+  // Once focus leaves the card, the empty filtered state appears and "Show all questions" restores the full section.
+  await page.getByRole("heading", { level: 2 }).focus();
+  await expect(cards).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: /match the .*Needs N\/A reason.* filter/ })).toBeVisible();
+  await page.getByRole("button", { name: "Show all questions" }).click();
+  await expect(cards).toHaveCount(total);
+  await expect(page.getByRole("heading", { level: 2 })).toBeFocused();
+  await expect(filters.getByRole("button", { name: /^Needs N\/A reason/ })).toHaveCount(0);
+
+  // Under the "Unanswered" filter, marking a question N/A and typing its reason keeps the card mounted until blur.
+  await filters.getByRole("button", { name: /^Unanswered/ }).click();
+  const secondNaId = (await cards.first().getAttribute("data-question"))!;
+  await cards.first().getByRole("radio", { name: "N/A", exact: true }).click();
+  const secondReason = page.locator(`article[data-question="${secondNaId}"]`).getByLabel(/Why doesn't this apply/);
+  await secondReason.focus();
+  await secondReason.pressSequentially("Managed outside this environment.");
+  await expect(secondReason).toBeFocused();
+  await expect(secondReason).toHaveValue("Managed outside this environment.");
+  await expect(page.locator(`article[data-question="${secondNaId}"]`)).toHaveCount(1);
+
+  // Accessibility check with an active Controls filter.
+  const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(axe.violations, axe.violations.map((v) => v.id).join(", ")).toEqual([]);
+
+  await page.getByRole("heading", { level: 2 }).focus();
+  await expect(page.locator(`article[data-question="${secondNaId}"]`)).toHaveCount(0);
+
+  // "Open gaps" excludes Yes and justified N/A answers, and includes No.
+  await filters.getByRole("button", { name: /^Open gaps/ }).click();
+  await expect(page.locator(`article[data-question="${yesId}"]`)).toHaveCount(0);
+  await expect(page.locator(`article[data-question="${naId}"]`)).toHaveCount(0);
+  await expect(page.locator(`article[data-question="${secondNaId}"]`)).toHaveCount(0);
+  await expect(page.locator(`article[data-question="${noId}"]`)).toHaveCount(1);
+});
+
+test("Crown jewels live impact preview, Review scoring breakdown, interactive heatmap and Controls jump link work end to end", async ({ page }) => {
+  await startMicrosoft(page);
+
+  // First crown jewel: verify live calculated impact preview reacts to C/I/A, obligations and classification.
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  const form = page.locator("form").first();
+  const preview = form.getByTestId("jewel-impact-preview");
+  await expect(preview).toContainText("Calculated impact: 5 / 5 (Severe)");
+  await expect(preview).toContainText("plus 1 for obligations");
+
+  await form.getByRole("radio", { name: /^confidentiality 2/ }).click();
+  await form.getByRole("radio", { name: /^integrity 2/ }).click();
+  await form.getByRole("radio", { name: /^availability 2/ }).click();
+  await form.getByRole("checkbox", { name: /Privacy Act/ }).uncheck({ force: true });
+  await expect(preview).toContainText("Calculated impact: 2 / 5 (Minor)");
+  await expect(preview).toContainText("highest of confidentiality, integrity and availability");
+
+  await form.getByLabel("Classification").selectOption("highly-confidential");
+  await expect(preview).toContainText("Calculated impact: 3 / 5 (Moderate)");
+  await expect(preview).toContainText("plus 1 for highly confidential classification");
+
+  await form.getByLabel("Name").fill("Primary Identity Tenant");
+  await form.getByRole("button", { name: "Save crown jewel" }).click();
+
+  // Second crown jewel with matching impact (3) and likelihood (5) so both share one heatmap cell.
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).nth(1).click();
+  const form2 = page.locator("form").first();
+  await form2.getByRole("radio", { name: /^confidentiality 2/ }).click();
+  await form2.getByRole("radio", { name: /^integrity 2/ }).click();
+  await form2.getByRole("radio", { name: /^availability 2/ }).click();
+  await form2.getByRole("checkbox", { name: /Privacy Act/ }).uncheck({ force: true });
+  await form2.getByLabel("Classification").selectOption("highly-confidential");
+  await form2.getByLabel("Name").fill("Privileged Admin Roles");
+  await form2.getByRole("button", { name: "Save crown jewel" }).click();
+
+  // Jump to Review.
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Review your risk" })).toBeVisible();
+
+  // Expandable scoring-method guide.
+  const method = page.getByTestId("scoring-method");
+  await method.locator("summary").click();
+  await expect(method).toContainText("Severity weights:");
+  await expect(method).toContainText("Likelihood (1 to 5)");
+
+  // Initial breakdown shows the first jewel; clicking the shared heatmap cell cycles to the second and announces it.
+  const breakdown = page.getByTestId("jewel-breakdown");
+  await expect(breakdown).toContainText("Score breakdown and gaps for “Primary Identity Tenant”");
+  await expect(breakdown).toContainText("highly confidential classification");
+
+  const heatmap = page.getByRole("group", { name: /Risk heatmap/ });
+  const sharedCell = heatmap.getByRole("button", { name: /2 crown jewels/ });
+  await expect(sharedCell).toHaveText("2");
+  await expect(sharedCell).toHaveAttribute("aria-pressed", "true");
+  await sharedCell.click();
+
+  await expect(breakdown).toContainText("Score breakdown and gaps for “Privileged Admin Roles”");
+  await expect(page.locator('p.sr-only[role="status"]')).toContainText("Showing score breakdown for Privileged Admin Roles");
+
+  // Selecting from the table switches back.
+  const tableRegion = page.getByRole("region", { name: "Crown jewels by risk" });
+  const firstRowBtn = tableRegion.getByRole("button", { name: "Primary Identity Tenant" });
+  await firstRowBtn.click();
+  await expect(firstRowBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(breakdown).toContainText("Score breakdown and gaps for “Primary Identity Tenant”");
+
+  // Accessibility check on Review with scoring method open and breakdown visible.
+  const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(axe.violations, axe.violations.map((v) => v.id).join(", ")).toEqual([]);
+
+  // Jumping from an open gap lands directly in Controls.
+  await breakdown.getByRole("button", { name: "Edit in Controls" }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "How well are they protected?" })).toBeVisible();
+});
+
+test("Report step downloads CSV risk register and conditional XLSX workbook (Not applicable sheet only when justified)", async ({ page }) => {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.locator("form").first().getByLabel("Name").fill("Primary Identity Tenant");
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Report/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Download your report" })).toBeVisible();
+
+  const csvDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download risk register (CSV)" }).click();
+  const csv = await csvDl;
+  expect(csv.suggestedFilename()).toMatch(/^riverbend-health-risk-register-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csvText = await readFile(await csv.path(), "utf8");
+  expect(csvText.startsWith("\uFEFFCrown jewel,")).toBe(true);
+  expect(csvText).toContain("Primary Identity Tenant");
+  await expect(page.getByRole("status").filter({ hasText: /Risk register CSV downloaded/ })).toBeVisible();
+
+  // Without justified N/A controls, the XLSX workbook omits the Not applicable sheet.
+  const xlsxNoNaDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download workbook (XLSX)" }).click();
+  const xlsxNoNa = await xlsxNoNaDl;
+  expect(xlsxNoNa.suggestedFilename()).toMatch(/^riverbend-health-risk-register-\d{4}-\d{2}-\d{2}\.xlsx$/);
+  const noNaBytes = await readFile(await xlsxNoNa.path());
+  expect(noNaBytes.subarray(0, 4).toString("hex")).toBe("504b0304");
+  const noNaText = noNaBytes.toString("utf8");
+  expect(noNaText).toContain('name="Risk register"');
+  expect(noNaText).toContain('name="Remediation roadmap"');
+  expect(noNaText).toContain('name="Summary"');
+  expect(noNaText).not.toContain('name="Not applicable"');
+  await expect(page.getByRole("status").filter({ hasText: /Risk register XLSX downloaded/ })).toBeVisible();
+
+  // Add a justified N/A control and re-export XLSX: the Not applicable sheet now appears with the reason.
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Controls/ }).click();
+  const firstCard = page.locator("article[data-question]").first();
+  await firstCard.getByRole("radio", { name: "N/A", exact: true }).click();
+  await firstCard.getByLabel(/Why doesn't this apply/).fill("Cloud-only environment; no AD servers.");
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Report/ }).click();
+  const xlsxWithNaDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download workbook (XLSX)" }).click();
+  const withNaBytes = await readFile(await (await xlsxWithNaDl).path());
+  const withNaText = withNaBytes.toString("utf8");
+  expect(withNaText).toContain('name="Not applicable"');
+  expect(withNaText).toContain("Cloud-only environment; no AD servers.");
+});
+
+test("Review and Report guide the user cleanly when no crown jewels exist on the selected platform", async ({ page }) => {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+
+  // Switch platform from Microsoft 365 to Google Workspace so no jewel matches the selected platform.
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Environment/ }).click();
+  await page.getByRole("checkbox", { name: /Google Workspace/ }).check();
+  await page.getByRole("checkbox", { name: /Microsoft 365/ }).uncheck();
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+  await expect(page.getByTestId("no-in-scope-jewels")).toContainText("No crown jewels are recorded for your selected platform");
+  await expect(page.getByTestId("jewel-breakdown")).toHaveCount(0);
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Report/ }).click();
+  await expect(page.getByRole("button", { name: "Download risk register (CSV)" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Download workbook (XLSX)" })).toBeDisabled();
+  await expect(page.getByText(/Add at least one crown jewel on your selected platform to export the risk register/)).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+  await page.getByTestId("no-in-scope-jewels").getByRole("button", { name: "Go to Crown jewels" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Identify your crown jewels" })).toBeVisible();
+});
+
+test("Review step compares against an earlier saved baseline locally with accessible delta reporting", async ({ page }) => {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await next(page);
+
+  const cards = page.locator("article[data-question]");
+  await cards.nth(0).getByRole("radio", { name: "No", exact: true }).click();
+  await cards.nth(1).getByRole("radio", { name: "Yes", exact: true }).click();
+
+  // Save baseline snapshot.
+  const saveDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save file" }).click();
+  const baselineBytes = await readFile((await (await saveDl).path())!);
+
+  // Close one gap (No -> Yes) and introduce one regression (Yes -> No).
+  await cards.nth(0).getByRole("radio", { name: "Yes", exact: true }).click();
+  await cards.nth(1).getByRole("radio", { name: "No", exact: true }).click();
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+  const compare = page.getByTestId("compare-baseline");
+  await compare.locator("summary").click();
+  await compare.getByTestId("compare-baseline-input").setInputFiles({
+    name: "q1-baseline.crownguard.json",
+    mimeType: "application/json",
+    buffer: baselineBytes,
+  });
+
+  const results = page.getByTestId("compare-results");
+  await expect(results).toBeVisible();
+  await expect(results).toContainText("q1-baseline.crownguard.json");
+  await expect(results).toContainText("Regressed controls (1)");
+  await expect(results).toContainText("Closed gaps (1)");
+
+  const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(axe.violations).toEqual([]);
+
+  const summaryDl = page.waitForEvent("download");
+  await results.getByRole("button", { name: "Download summary (.txt)" }).click();
+  const summaryFile = await summaryDl;
+  expect(summaryFile.suggestedFilename()).toMatch(/^riverbend-health-comparison-\d{4}-\d{2}-\d{2}\.txt$/);
+  const summaryText = await readFile((await summaryFile.path())!, "utf8");
+  expect(summaryText).toContain("Riverbend Health comparison");
+  expect(summaryText).toContain("Regressed controls:");
+
+  await results.getByRole("button", { name: "Edit in Controls" }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "How well are they protected?" })).toBeVisible();
+});
+
+test("Review step decrypts a passphrase-protected baseline in memory without changing the active assessment", async ({ page }) => {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await next(page);
+
+  const cards = page.locator("article[data-question]");
+  await cards.nth(0).getByRole("radio", { name: "No", exact: true }).click();
+
+  // Save baseline snapshot and wrap it in a standard passphrase-encrypted envelope.
+  const saveDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save file" }).click();
+  const baselineText = await readFile((await (await saveDl).path())!, "utf8");
+  const encryptedEnvelope = JSON.stringify(await encrypt(baselineText, "baseline-secret-pass"));
+  expect(encryptedEnvelope).toContain("crownguardEncrypted");
+
+  // Close the gap in the active assessment, then compare against the encrypted baseline.
+  await cards.nth(0).getByRole("radio", { name: "Yes", exact: true }).click();
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Review your risk" })).toBeFocused();
+
+  const compare = page.getByTestId("compare-baseline");
+  await compare.locator("summary").click();
+  await compare.getByTestId("compare-baseline-input").setInputFiles({
+    name: "encrypted-q1.crownguard.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(encryptedEnvelope, "utf8"),
+  });
+
+  const unlockForm = compare.getByTestId("compare-baseline-unlock");
+  await expect(unlockForm).toBeVisible();
+  const passField = unlockForm.getByLabel("Baseline passphrase");
+  await expect(passField).toBeFocused();
+
+  // Wrong passphrase shows an accessible error and keeps focus on the field.
+  await passField.fill("wrong-passphrase");
+  await unlockForm.getByRole("button", { name: "Unlock and compare" }).click();
+  await expect(unlockForm.getByRole("alert")).toContainText(/Wrong passphrase/);
+  await expect(passField).toHaveAttribute("aria-invalid", "true");
+  await expect(passField).toBeFocused();
+
+  // Correct passphrase decrypts in memory and shows closed gap.
+  await passField.fill("baseline-secret-pass");
+  await expect(passField).toHaveAttribute("aria-invalid", "false");
+  await unlockForm.getByRole("button", { name: "Unlock and compare" }).click();
+
+  const results = page.getByTestId("compare-results");
+  await expect(results).toBeVisible();
+  await expect(results).toContainText("encrypted-q1.crownguard.json");
+  await expect(results).toContainText("Closed gaps (1)");
+
+  const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(axe.violations).toEqual([]);
+
+  // Clear comparison returns focus to the baseline picker trigger.
+  await compare.getByRole("button", { name: "Clear comparison" }).click();
+  await expect(results).toHaveCount(0);
+  await expect(compare.getByRole("button", { name: "Choose baseline file" })).toBeFocused();
+});

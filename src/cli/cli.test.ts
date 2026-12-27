@@ -7,6 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleEntries } from "../engine/aiExamples";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { toSaveFile } from "../format/saveFile";
+import { buildXlsx } from "../lib/xlsx";
 import { fixtureAssessment } from "../report/fixture";
 import { buildReport } from "../report/model";
 import { EXIT, run } from "./index";
@@ -270,6 +271,57 @@ describe("cg score", () => {
   });
 });
 
+describe("cg diff", () => {
+  it("reports posture, crown-jewel risk, closed gap and regression deltas in JSON and text", async () => {
+    const root = dir();
+    const beforePath = join(root, "q1.crownguard.json");
+    const afterPath = join(root, "q2.crownguard.json");
+    const before = fixtureAssessment(catalogue, ["microsoft"]);
+    const after = structuredClone(before);
+    const closedId = Object.entries(before.answers).find(([, ans]) => ans === "no")![0];
+    const regressedId = Object.entries(before.answers).find(([, ans]) => ans === "yes")![0];
+    after.answers[closedId] = "yes";
+    after.answers[regressedId] = "no";
+    writeAssessment(beforePath, before);
+    writeAssessment(afterPath, after);
+
+    const jsonRes = await capture(["diff", beforePath, afterPath]);
+    expect(jsonRes.code).toBe(EXIT.OK);
+    const got = JSON.parse(jsonRes.stdout);
+    expect(got.controls.closed.map((c: { id: string }) => c.id)).toContain(closedId);
+    expect(got.controls.regressed.map((c: { id: string }) => c.id)).toContain(regressedId);
+
+    const textRes = await capture(["diff", beforePath, afterPath, "--format", "text"]);
+    expect(textRes.code).toBe(EXIT.OK);
+    expect(textRes.stdout).toContain("Riverbend Health comparison");
+    expect(textRes.stdout).toContain("Regressed controls:");
+    expect(textRes.stdout).toContain(regressedId);
+
+    const mdPath = join(root, "diff.md");
+    const mdRes = await capture(["diff", beforePath, afterPath, "--format", "markdown", "--out", mdPath]);
+    expect(mdRes.code).toBe(EXIT.OK);
+    expect(JSON.parse(mdRes.stdout)).toEqual({ out: mdPath, format: "markdown" });
+    const mdContent = readFileSync(mdPath, "utf8");
+    expect(mdContent).toContain("# Riverbend Health assessment comparison");
+    expect(mdContent).toContain(`\`${regressedId}\``);
+    expect(mdContent).toContain(`\`${closedId}\``);
+
+    // Refuses to overwrite an existing --out file without --force, succeeds with --force.
+    const clash = await capture(["diff", beforePath, afterPath, "--format", "markdown", "--out", mdPath]);
+    expect(clash.code).toBe(EXIT.INVALID);
+    expect(clash.stderr).toMatch(/already exists/);
+    const forced = await capture(["diff", beforePath, afterPath, "--format", "markdown", "--out", mdPath, "--force"]);
+    expect(forced.code).toBe(EXIT.OK);
+  });
+
+  it("rejects missing arguments or unknown format", async () => {
+    const path = join(dir(), "a.crownguard.json");
+    writeAssessment(path);
+    expect((await capture(["diff", path])).code).toBe(EXIT.INVALID);
+    expect((await capture(["diff", path, path, "--format", "yaml"])).code).toBe(EXIT.INVALID);
+  });
+});
+
 describe("cg render", () => {
   it("PDF text contains org name and a top risk; AI register when present", async () => {
     const root = dir();
@@ -360,6 +412,262 @@ describe("cg ai-register export", () => {
   });
 });
 
+describe("cg ai-register import-consent", () => {
+  it("classifies a Google OAuth consent CSV offline without keeping user identities", async () => {
+    const csv = join(process.cwd(), "e2e/fixtures/consent-google-oauth.csv");
+    const r = await capture(["ai-register", "import-consent", csv]);
+    expect(r.code).toBe(EXIT.OK);
+    expect(r.stdout).not.toContain("ana.ivanovic");
+    expect(r.stdout).not.toContain("bo.chen");
+    expect(r.stdout).not.toContain("chi.nguyen");
+    const got = JSON.parse(r.stdout);
+    expect(got.source).toBe("google");
+    expect(got.users).toBe(3);
+    expect(got.summary).toEqual({ known: 1, highReach: 1, other: 1 });
+    expect(got.groups.known[0].name).toBe("Fathom Meeting Assistant");
+  });
+
+  it("imports a Microsoft Graph export into a standalone AI register and merges with deduplication via --into", async () => {
+    const root = dir();
+    const graph = join(process.cwd(), "e2e/fixtures/consent-graph.json");
+    const google = join(process.cwd(), "e2e/fixtures/consent-google-oauth.csv");
+    const outPath = join(root, "ai.crownguard.json");
+
+    const standalone = await capture(["ai-register", "import-consent", graph, "--org", "Riverbend Health", "--out", outPath]);
+    expect(standalone.code).toBe(EXIT.OK);
+    const created = JSON.parse(standalone.stdout);
+    expect(created.mode).toBe("ai-register");
+    expect(created.added).toBeGreaterThan(0);
+    const createdFile = JSON.parse(readFileSync(outPath, "utf8")) as { aiRegister?: { createdAt?: string } };
+    expect(createdFile.aiRegister?.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    const clash = await capture(["ai-register", "import-consent", graph, "--out", outPath]);
+    expect(clash.code).toBe(EXIT.INVALID);
+    expect(clash.stderr).toMatch(/already exists/);
+
+    const validated = await capture(["validate", outPath]);
+    expect(validated.code).toBe(EXIT.OK);
+
+    const existing = join(root, "full.crownguard.json");
+    writeAssessment(existing);
+    const merged = await capture(["ai-register", "import-consent", google, "--into", existing, "--include", "high-reach"]);
+    expect(merged.code).toBe(EXIT.OK);
+    expect(JSON.parse(merged.stdout)).toMatchObject({ mode: "full", added: 2, skipped: 0, totalEntries: 2 });
+    const savedText = readFileSync(existing, "utf8");
+    const savedJson = JSON.parse(savedText) as { aiRegister?: { createdAt?: string } };
+    expect(savedJson.aiRegister?.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(savedText).toContain("Fathom Meeting Assistant");
+    expect(savedText).toContain("Contoso Backup Tool");
+    expect(savedText).not.toContain("ana.ivanovic");
+
+    // Re-running the same import skips already imported connectors instead of duplicating them.
+    const again = await capture(["ai-register", "import-consent", google, "--into", existing, "--include", "high-reach"]);
+    expect(again.code).toBe(EXIT.OK);
+    expect(JSON.parse(again.stdout)).toMatchObject({ added: 0, skipped: 2, totalEntries: 2 });
+
+    // An app whose name exceeds 200 characters is deduplicated against its truncated saved name on re-import,
+    // and existing register dates (createdAt) are preserved.
+    const longName = `${"A".repeat(205)} Suffix`;
+    const longCsv = join(root, "long-name.csv");
+    writeFileSync(
+      longCsv,
+      `Application name,Application ID,Scope,Event,User\n"${longName}",long-app-1,https://www.googleapis.com/auth/drive.readonly,Authorize,alex@riverbend.example\n`,
+    );
+    const prior = JSON.parse(readFileSync(existing, "utf8")) as Record<string, unknown>;
+    (prior.aiRegister as Record<string, unknown>).createdAt = "2026-01-15";
+    writeFileSync(existing, JSON.stringify(prior));
+
+    const firstLong = await capture(["ai-register", "import-consent", longCsv, "--into", existing, "--include", "all"]);
+    expect(firstLong.code).toBe(EXIT.OK);
+    expect(JSON.parse(firstLong.stdout)).toMatchObject({ added: 1, skipped: 0 });
+    const afterFirstLong = JSON.parse(readFileSync(existing, "utf8")) as { aiRegister?: { createdAt?: string } };
+    expect(afterFirstLong.aiRegister?.createdAt).toBe("2026-01-15");
+
+    const secondLong = await capture(["ai-register", "import-consent", longCsv, "--into", existing, "--include", "all"]);
+    expect(secondLong.code).toBe(EXIT.OK);
+    expect(JSON.parse(secondLong.stdout)).toMatchObject({ added: 0, skipped: 1 });
+
+    const badInclude = await capture(["ai-register", "import-consent", google, "--include", "unknown"]);
+    expect(badInclude.code).toBe(EXIT.INVALID);
+    expect(badInclude.stderr).toMatch(/unknown --include/);
+  }, 15_000);
+});
+
+describe("cg soc export", () => {
+  it("writes an executive SOC Word (.docx) report", async () => {
+    const root = dir();
+    const assessmentPath = join(root, "soc.crownguard.json");
+    const docxPath = join(root, "soc-report.docx");
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    a.soc = {
+      provider: "hybrid",
+      answers: { "SOC-BUS-001": 3, "SOC-TEC-001": 2 },
+      notes: { "SOC-BUS-001": "Board-approved charter." },
+      outOfScope: [],
+    };
+    writeAssessment(assessmentPath, a);
+    const r = await capture(["soc", "export", assessmentPath, "--format", "docx", "--out", docxPath]);
+    expect(r.code).toBe(EXIT.OK);
+    expect(JSON.parse(r.stdout)).toEqual({ out: docxPath, format: "docx" });
+    const bytes = readFileSync(docxPath);
+    expect(bytes.subarray(0, 4).toString("hex")).toBe("504b0304");
+    const text = bytes.toString("utf8");
+    expect(text).toContain("word/document.xml");
+    expect(text).toContain("Board-approved charter.");
+  });
+
+  it("writes CSV and XLSX SOC maturity exports", async () => {
+    const root = dir();
+    const assessmentPath = join(root, "soc.crownguard.json");
+    const csvPath = join(root, "soc.csv");
+    const xlsxPath = join(root, "soc.xlsx");
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    a.soc = {
+      provider: "hybrid",
+      answers: { "SOC-BUS-001": 3, "SOC-TEC-001": 2 },
+      notes: { "SOC-BUS-001": "Board-approved charter." },
+      outOfScope: [],
+    };
+    writeAssessment(assessmentPath, a);
+
+    const csvRes = await capture(["soc", "export", assessmentPath, "--format", "csv", "--out", csvPath]);
+    expect(csvRes.code).toBe(EXIT.OK);
+    expect(JSON.parse(csvRes.stdout).rows).toBeGreaterThan(10);
+    const csv = readFileSync(csvPath, "utf8");
+    expect(csv.startsWith("\uFEFFDomain,Aspect,Scope,")).toBe(true);
+    expect(csv).toContain("Board-approved charter.");
+
+    const xlsxRes = await capture(["soc", "export", assessmentPath, "--format", "xlsx", "--out", xlsxPath]);
+    expect(xlsxRes.code).toBe(EXIT.OK);
+    expect(JSON.parse(xlsxRes.stdout).format).toBe("xlsx");
+    const xlsxBytes = readFileSync(xlsxPath);
+    expect(xlsxBytes.subarray(0, 4).toString("hex")).toBe("504b0304");
+    expect(xlsxBytes.toString("utf8")).toContain("Aspect profile");
+  });
+
+  it("fails without SOC answers or with an unsupported format", async () => {
+    const root = dir();
+    const assessmentPath = join(root, "plain.crownguard.json");
+    writeAssessment(assessmentPath);
+    const missing = await capture(["soc", "export", assessmentPath, "--format", "docx", "--out", join(root, "x.docx")]);
+    expect(missing.code).toBe(EXIT.INVALID);
+    expect(missing.stderr).toMatch(/no SOC maturity answers/);
+
+    const badFormat = await capture(["soc", "export", assessmentPath, "--format", "pdf", "--out", join(root, "x.pdf")]);
+    expect(badFormat.code).toBe(EXIT.INVALID);
+    expect(badFormat.stderr).toMatch(/unknown --format/);
+  });
+});
+
+describe("cg soc import", () => {
+  const sparseRow = (cells: Record<number, string>): string[] => {
+    const max = Math.max(-1, ...Object.keys(cells).map(Number));
+    const out = Array<string>(max + 1).fill("");
+    for (const [col, val] of Object.entries(cells)) out[Number(col)] = val;
+    return out;
+  };
+
+  const makeWorkbook = () =>
+    buildXlsx([
+      { name: "Introduction - INT", rows: [sparseRow({ 1: "Version", 6: "2.4.2, advanced version" })] },
+      {
+        name: "General - PRO",
+        rows: [
+          sparseRow({ 1: "Department(s)", 6: "Riverbend Cyber Operations" }),
+          sparseRow({ 1: "Sector", 6: "Health" }),
+          sparseRow({ 1: "Name(s)", 6: "Alex Chen" }),
+          sparseRow({ 1: "SOC organisational model", 6: "Hybrid SOC" }),
+        ],
+      },
+      {
+        name: "Results - OVR",
+        rows: [
+          sparseRow({ 1: "Domain", 3: "Aspect", 7: "Maturity Score", 9: "Maturity Target", 11: "Capability score", 13: "Capability target", 15: "In scope?" }),
+          sparseRow({ 1: "Business", 3: "1. Business Drivers", 7: "3.20" }),
+          sparseRow({ 2: "overall", 3: "Business", 7: "3.20", 9: "3.0" }),
+          sparseRow({ 1: "Technology", 3: "1. Log monitoring", 7: "2.80", 11: "2.20", 15: "Yes" }),
+          sparseRow({ 3: "2. Network Monitoring", 7: "0", 11: "0", 15: "No" }),
+          sparseRow({ 2: "overall", 3: "Technology", 7: "2.80", 9: "3.0", 11: "2.20", 13: "2.0" }),
+        ],
+      },
+    ]);
+
+  it("imports a SOC-CMM workbook into a standalone SOC assessment and exports DOCX", async () => {
+    const root = dir();
+    const xlsxPath = join(root, "riverbend-soc.xlsx");
+    const outPath = join(root, "soc.crownguard.json");
+    const docxPath = join(root, "soc.docx");
+    writeFileSync(xlsxPath, makeWorkbook());
+
+    const res = await capture(["soc", "import", xlsxPath, "--org", "Riverbend Health", "--out", outPath]);
+    expect(res.code).toBe(EXIT.OK);
+    expect(JSON.parse(res.stdout)).toMatchObject({
+      out: outPath,
+      mode: "soc",
+      org: "Riverbend Health",
+      fileName: "riverbend-soc.xlsx",
+      version: "2.4.2, advanced version",
+      aspects: 3,
+      inScope: 2,
+      allZero: false,
+    });
+
+    // Refuses to replace an existing --out file without --force.
+    const clash = await capture(["soc", "import", xlsxPath, "--out", outPath]);
+    expect(clash.code).toBe(EXIT.INVALID);
+    expect(clash.stderr).toMatch(/already exists/);
+
+    const score = await capture(["score", outPath]);
+    expect(score.code).toBe(EXIT.OK);
+    expect(JSON.parse(score.stdout).soc).toMatchObject({ overall: 3, provider: "hybrid" });
+
+    const docx = await capture(["soc", "export", outPath, "--format", "docx", "--out", docxPath]);
+    expect(docx.code).toBe(EXIT.OK);
+    expect(readFileSync(docxPath).toString("utf8")).toContain("riverbend-soc.xlsx");
+  }, 15_000);
+
+  it("merges a workbook into an existing assessment via --into while preserving jewels and unknown fields", async () => {
+    const root = dir();
+    const xlsxPath = join(root, "soc.xlsx");
+    const assessmentPath = join(root, "full.crownguard.json");
+    writeFileSync(xlsxPath, makeWorkbook());
+    const base = fixtureAssessment(catalogue, ["microsoft"]);
+    const raw = JSON.parse(toSaveFile(base, { contentHash })) as Record<string, unknown>;
+    raw.soc = { answers: {}, outOfScope: [], customSocExtension: "keep-me" };
+    writeFileSync(assessmentPath, JSON.stringify(raw, null, 2));
+
+    const res = await capture(["soc", "import", xlsxPath, "--into", assessmentPath]);
+    expect(res.code).toBe(EXIT.OK);
+    expect(JSON.parse(res.stdout)).toMatchObject({ out: assessmentPath, mode: "full", org: "Riverbend Health" });
+
+    const updated = JSON.parse(readFileSync(assessmentPath, "utf8")) as Record<string, unknown>;
+    expect((updated.jewels as unknown[]).length).toBeGreaterThan(0);
+    expect((updated.soc as Record<string, unknown>).customSocExtension).toBe("keep-me");
+    expect(((updated.soc as Record<string, unknown>).workbook as Record<string, unknown>).fileName).toBe("soc.xlsx");
+  });
+
+  it("rejects missing targets, non-SOC-CMM files and newer-schema in-place updates", async () => {
+    const root = dir();
+    const xlsxPath = join(root, "soc.xlsx");
+    const badPath = join(root, "not-soc.xlsx");
+    const futurePath = join(root, "future.crownguard.json");
+    writeFileSync(xlsxPath, makeWorkbook());
+    writeFileSync(badPath, buildXlsx([{ name: "Sheet1", rows: [["hello"]] }]));
+    const future = JSON.parse(toSaveFile(fixtureAssessment(catalogue, ["microsoft"]), { contentHash })) as Record<string, unknown>;
+    future.schemaVersion = 999;
+    writeFileSync(futurePath, JSON.stringify(future));
+
+    expect((await capture(["soc", "import", xlsxPath])).code).toBe(EXIT.INVALID);
+    const bad = await capture(["soc", "import", badPath, "--out", join(root, "bad.json")]);
+    expect(bad.code).toBe(EXIT.INVALID);
+    expect(bad.stderr).toMatch(/Results - OVR/);
+
+    const newer = await capture(["soc", "import", xlsxPath, "--into", futurePath]);
+    expect(newer.code).toBe(EXIT.INVALID);
+    expect(newer.stderr).toMatch(/newer than this build/);
+  });
+});
+
 describe("cg migrate", () => {
   it("writes migrated JSON to --out without touching the input", async () => {
     const root = dir();
@@ -438,6 +746,94 @@ describe("cg validate", () => {
       expect(r.stderr).toContain(issue);
     }
     expect(body.issues.some((i: string) => i.startsWith("org.name") || i.startsWith("platforms") || i.startsWith("answers"))).toBe(true);
+  });
+
+  it("refuses passphrase-encrypted assessments with a clear message across commands", async () => {
+    const encrypted = join(process.cwd(), "e2e/fixtures/encrypted-file-v1.json");
+    const root = dir();
+
+    const validated = await capture(["validate", encrypted]);
+    expect(validated.code).toBe(EXIT.INVALID);
+    expect(validated.stderr).toMatch(/encrypted with a passphrase/);
+    expect(JSON.parse(validated.stdout).issues[0]).toMatch(/encrypted with a passphrase/);
+
+    const scored = await capture(["score", encrypted]);
+    expect(scored.code).toBe(EXIT.INVALID);
+    expect(scored.stderr).toMatch(/encrypted with a passphrase/);
+
+    const migrated = await capture(["migrate", encrypted, "--out", join(root, "out.json")]);
+    expect(migrated.code).toBe(EXIT.INVALID);
+    expect(migrated.stderr).toMatch(/encrypted with a passphrase/);
+
+    const exported = await capture(["risk-register", "export", encrypted, "--format", "csv", "--out", join(root, "risk.csv")]);
+    expect(exported.code).toBe(EXIT.INVALID);
+    expect(exported.stderr).toMatch(/encrypted with a passphrase/);
+
+    // Future encryption envelope versions also produce the clear encrypted-file message.
+    const futureEnc = join(root, "future-enc.json");
+    writeFileSync(futureEnc, JSON.stringify({ crownguardEncrypted: 2, kdf: "Argon2id" }));
+    const futureValidated = await capture(["validate", futureEnc]);
+    expect(futureValidated.code).toBe(EXIT.INVALID);
+    expect(futureValidated.stderr).toMatch(/encrypted with a passphrase/);
+    expect((await capture(["score", futureEnc])).stderr).toMatch(/encrypted with a passphrase/);
+  }, 15_000);
+
+  it("emits JSON errors for malformed/missing files and warns when validating a newer-schema file", async () => {
+    const root = dir();
+    const missing = await capture(["validate", join(root, "missing.json")]);
+    expect(missing.code).toBe(EXIT.INVALID);
+    expect(JSON.parse(missing.stdout)).toMatchObject({ ok: false, issues: [expect.stringMatching(/cannot read/)] });
+
+    const broken = join(root, "broken.json");
+    writeFileSync(broken, "{not-json");
+    const bad = await capture(["validate", broken]);
+    expect(bad.code).toBe(EXIT.INVALID);
+    expect(JSON.parse(bad.stdout).ok).toBe(false);
+
+    const future = join(root, "future.json");
+    writeFileSync(future, JSON.stringify({ ...fixtureAssessment(catalogue, ["microsoft"]), schemaVersion: 99 }));
+    const ahead = await capture(["validate", future]);
+    expect(ahead.code).toBe(EXIT.OK);
+    expect(JSON.parse(ahead.stdout)).toEqual({ ok: true, schemaVersion: 99 });
+    expect(ahead.stderr).toMatch(/newer than this build/);
+  });
+
+  it("rejects extra positional arguments, blank flag values and invalid output paths with EXIT.INVALID", async () => {
+    const root = dir();
+    const path = join(root, "a.crownguard.json");
+    const out = join(root, "out.csv");
+    const google = join(process.cwd(), "e2e/fixtures/consent-google-oauth.csv");
+    writeAssessment(path);
+
+    for (const argv of [
+      ["score", path, "extra"],
+      ["diff", path, path, "extra"],
+      ["validate", path, "extra"],
+      ["migrate", path, "extra"],
+      ["import", path, path, "extra"],
+      ["soc", "export", path, "--format", "csv", "--out", out, "extra"],
+      ["risk-register", "export", path, "--format", "csv", "--out", out, "extra"],
+      ["ai-register", "export", path, "--format", "csv", "--out", out, "extra"],
+      ["catalogue", "--platform", ""],
+      ["catalogue", "--out", "   "],
+      ["new", "--org", "Acme", "--platforms", "aws", "--out", "   "],
+      ["diff", path, path, "--out", ""],
+      ["migrate", path, "--out", ""],
+      ["ai-register", "import-consent", google, "--out", ""],
+    ]) {
+      expect((await capture(argv)).code, argv.join(" ")).toBe(EXIT.INVALID);
+    }
+
+    const dirOut = await capture(["new", "--org", "Acme", "--platforms", "aws", "--out", root]);
+    expect(dirOut.code).toBe(EXIT.INVALID);
+    expect(dirOut.stderr).toMatch(/directory/);
+    expect(dirOut.stderr).not.toMatch(/pass --force/);
+
+    const dirForced = await capture(["new", "--org", "Acme", "--platforms", "aws", "--out", root, "--force"]);
+    expect(dirForced.code).toBe(EXIT.INVALID);
+
+    const missingParent = await capture(["new", "--org", "Acme", "--platforms", "aws", "--out", join(root, "missing-dir", "out.json")]);
+    expect(missingParent.code).toBe(EXIT.INVALID);
   });
 });
 

@@ -113,6 +113,7 @@ pub fn summarise(json: &str) -> Summary {
         platforms: None,
         mode: None,
     };
+    let json = json.strip_prefix('\u{feff}').unwrap_or(json);
     let Ok(v) = serde_json::from_str::<Value>(json) else {
         return none(false);
     };
@@ -215,15 +216,17 @@ fn upsert_index(
 
 /// Record a file the user opened or saved. Only the summary is kept, never the contents.
 pub fn record_file(conn: &Connection, path: &str, contents: &str) -> Result<()> {
-    upsert_index(conn, path, Some(path), &summarise(contents), &now())?;
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    upsert_index(&tx, path, Some(path), &summarise(contents), &now())?;
     // Keep the index to the files someone is likely to want again.
-    conn.execute(
+    tx.execute(
         "DELETE FROM assessments WHERE file_path IS NOT NULL AND id NOT IN
-           (SELECT id FROM assessments WHERE file_path IS NOT NULL ORDER BY updated_at DESC LIMIT 50)",
-        [],
+           (SELECT id FROM assessments WHERE file_path IS NOT NULL
+            ORDER BY updated_at DESC, (id = ?1) DESC, id LIMIT 50)",
+        params![path],
     )
     .map_err(err)?;
-    Ok(())
+    tx.commit().map_err(err)
 }
 
 pub fn forget_file(conn: &Connection, path: &str) -> Result<()> {
@@ -374,6 +377,74 @@ mod tests {
         );
         let oversized = format!(r#"{{"platforms":["{}"]}}"#, "x".repeat(500));
         assert_eq!(summarise(&oversized).platforms.unwrap().len(), 50);
+    }
+
+    #[test]
+    fn summary_strips_leading_utf8_bom_for_plain_and_encrypted_files() {
+        let plain = r#"{"schemaVersion":7,"org":{"name":"Riverbend Health"},"platforms":["microsoft","aws"],"mode":"soc"}"#;
+        let bom_plain = format!("\u{feff}{plain}");
+        let expected_plain = Summary {
+            encrypted: false,
+            org_name: Some("Riverbend Health".to_string()),
+            platforms: Some("microsoft,aws".to_string()),
+            mode: Some("soc".to_string()),
+        };
+        assert_eq!(summarise(&bom_plain), expected_plain);
+
+        let bom_autosave = format!("\u{feff}{PLAIN}");
+        let expected_autosave = Summary {
+            encrypted: false,
+            org_name: Some("Acme Secret Pty Ltd".to_string()),
+            platforms: Some("microsoft,aws".to_string()),
+            mode: None,
+        };
+        assert_eq!(summarise(&bom_autosave), expected_autosave);
+
+        let expected_encrypted = Summary {
+            encrypted: true,
+            org_name: None,
+            platforms: None,
+            mode: None,
+        };
+        let bom_envelope = format!("\u{feff}{ENVELOPE}");
+        assert_eq!(summarise(&bom_envelope), expected_encrypted);
+
+        let decoy = r#"{"crownguardEncrypted":1,"org":{"name":"Riverbend Health"},"platforms":["microsoft"],"mode":"soc"}"#;
+        let bom_decoy = format!("\u{feff}{decoy}");
+        assert_eq!(summarise(&bom_decoy), expected_encrypted);
+
+        let c = mem();
+        record_file(&c, "/f/plain.crownguard.json", &bom_plain).unwrap();
+        record_file(&c, "/f/enc.crownguard.json", &bom_envelope).unwrap();
+        let rows = recent(&c).unwrap();
+        assert_eq!(rows.len(), 2);
+        for r in &rows {
+            if r.id == "/f/enc.crownguard.json" {
+                assert!(r.encrypted);
+                assert_eq!(r.org_name, None);
+                assert!(r.platforms.is_empty());
+                assert_eq!(r.mode, None);
+            } else {
+                assert_eq!(r.id, "/f/plain.crownguard.json");
+                assert!(!r.encrypted);
+                assert_eq!(r.org_name.as_deref(), Some("Riverbend Health"));
+                assert_eq!(r.platforms, vec!["microsoft", "aws"]);
+                assert_eq!(r.mode.as_deref(), Some("soc"));
+            }
+        }
+
+        autosave_set(&c, ASSESSMENT_KEY, &bom_envelope).unwrap();
+        let mut saw_autosave = false;
+        for r in recent(&c).unwrap() {
+            if r.id == AUTOSAVE_ID {
+                saw_autosave = true;
+                assert!(r.encrypted);
+                assert_eq!(r.org_name, None);
+                assert!(r.platforms.is_empty());
+                assert_eq!(r.mode, None);
+            }
+        }
+        assert!(saw_autosave);
     }
 
     /// The acceptance test for encryption at rest: read the database file itself, byte for byte, after plain

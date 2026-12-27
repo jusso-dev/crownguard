@@ -12,7 +12,7 @@ import { AiRegisterSection } from "./sections/AiRegister";
 import { EssentialsSection } from "./sections/Essentials";
 import { IdcfSection } from "./sections/Idcf";
 import { SocSection } from "./sections/Soc";
-import { exceedsLength, firstSentence, truncateText } from "./text";
+import { exceedsLength, firstSentence, safeStampText, truncateText } from "./text";
 
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
 
@@ -29,17 +29,19 @@ const protects = (jewels: { name: string }[]) =>
  */
 const SUPPORTS_CELL_MAX = 160;
 const NA_REASON_CELL_MAX = 240;
+const EVIDENCE_CELL_MAX = 240;
 const PROFILE_CELL_MAX = 280;
 const supportsInFull = (t: string) => exceedsLength(t, SUPPORTS_CELL_MAX);
 const supportsCell = (t: string) => truncateText(t, SUPPORTS_CELL_MAX, "… (in full below)");
 
 /** Who scanned what and when: "Prowler (AWS) 5.44.0, account 123456789012, 9 Oct 2026 at 3:04 pm". */
 const evidenceHeader = (ev: Evidence) =>
-  [`${ev.source}${ev.toolVersion ? ` ${ev.toolVersion}` : ""}`, ev.account ? `account ${ev.account}` : "", stampText(new Date(ev.scannedAt))]
+  [`${ev.source}${ev.toolVersion ? ` ${ev.toolVersion}` : ""}`, ev.account ? `account ${ev.account}` : "", safeStampText(ev.scannedAt)]
     .filter(Boolean)
     .join(", ");
 
 const checkSetting = (c: Evidence["checks"][number]) => `${c.count ? `${c.count}: ` : ""}${c.setting || c.id}`;
+const checkExamples = (c: Evidence["checks"][number]) => (c.examples?.length ? c.examples.join(", ") : "");
 
 const INLINE_EVIDENCE_LIMIT = 6;
 const PASSES_SHOWN = 6;
@@ -58,7 +60,7 @@ const tocFor = (model: ReportModel) => [
   { id: "frameworks", title: "Framework alignment" },
   ...(model.idcf ? [{ id: "idcf", title: "IDCF Data Security Levels (indicative)" }] : []),
   ...(model.essentials ? [{ id: "essentials", title: "ASD Essentials (indicative)" }] : []),
-  ...(model.soc ? [{ id: "soc", title: "SOC maturity (indicative)" }] : []),
+  ...(model.soc ? [{ id: "soc", title: model.soc.workbook ? "SOC-CMM maturity and capability profile" : "SOC maturity (indicative)" }] : []),
   ...(model.aiRegister ? [{ id: "ai-register", title: "AI use-case register" }] : []),
   { id: "method", title: "Method and limitations" },
   { id: "references", title: "References" },
@@ -127,7 +129,7 @@ export function SocDocument({ model }: { model: SocReportModel }) {
 
 function Paragraphs({ items }: { items: string[] }) {
   const { s } = useTheme();
-  return items.map((t) => <Text key={t} style={s.p}>{t}</Text>);
+  return items.map((t, i) => <Text key={`${i}:${t}`} style={s.p}>{t}</Text>);
 }
 
 function Contents({ model }: { model: ReportModel }) {
@@ -155,7 +157,9 @@ function About({ model }: { model: ReportModel }) {
       </Text>
       <Text style={s.h2}>A point-in-time assessment</Text>
       <Text style={s.p}>
-        It reflects answers recorded as at {stampText(h.answersAsAt)} and was generated on {stampText(h.generatedAt)}.
+        {h.answersAsAt
+          ? `It reflects answers recorded as at ${stampText(h.answersAsAt)} and was generated on ${stampText(h.generatedAt)}.`
+          : `It was generated on ${stampText(h.generatedAt)}.`}{" "}
         Configurations, licences, threats and vendor guidance all change, so the findings may not hold after this date.
         Reassess after any significant change, and at least once a year.
       </Text>
@@ -163,18 +167,24 @@ function About({ model }: { model: ReportModel }) {
       <Bullets
         items={[
           ...model.licenceNames,
-          `${model.risks.length} crown jewel${plural(model.risks.length, "", "s")} and ${model.questions.length} control questions relevant to them`,
-          ...(soc ? [`Optional SOC maturity self-assessment: ${soc.aspects} aspects in ${soc.model.domains.length} domains, aligned to the SOC-CMM® v${soc.version} model`] : []),
+          `${model.risks.length} crown jewel${plural(model.risks.length, "", "s")} and ${model.questions.length} control ${plural(model.questions.length, "question")} relevant to them`,
+          ...(soc
+            ? [
+                soc.workbook
+                  ? `SOC maturity assessment: imported from ${soc.workbook.fileName} (SOC-CMM® v${soc.version}), ${soc.result.domains.length} ${plural(soc.result.domains.length, "domain")}`
+                  : `Optional SOC maturity self-assessment: ${soc.aspects} ${plural(soc.aspects, "aspect")} in ${soc.model.domains.length} ${plural(soc.model.domains.length, "domain")}, aligned to the SOC-CMM® v${soc.version} model`,
+              ]
+            : []),
           ...(ai
             ? [
                 `Optional AI use-case register: ${ai.entries.length} use case${plural(ai.entries.length, "", "s")}, checked against the Policy for the responsible use of AI in government and the agentic AI addendum${ai.examples ? `, including ${ai.examples} example entr${plural(ai.examples, "y", "ies")}` : ""}`,
               ]
             : []),
-          ...model.imports.map(
-            (imp) =>
-              `${imp.applied} answer${plural(imp.applied, "", "s")} pre-filled from an automated ${imp.source}${imp.toolVersion ? ` ${imp.toolVersion}` : ""} scan of ${imp.tenant} run ${stampText(new Date(imp.scannedAt))}, then reviewed by the assessor`,
-          ),
-          ...(ismBaseline ? [`ISM baseline shown: ${ismBaseline.label} (${ismBaseline.findings.length} of ${ismBaseline.totalFindings} findings touch controls it includes)`] : []),
+          ...model.imports.map((imp) => {
+            const scanned = safeStampText(imp.scannedAt);
+            return `${imp.applied} answer${plural(imp.applied, "", "s")} pre-filled from an automated ${imp.source}${imp.toolVersion ? ` ${imp.toolVersion}` : ""} scan of ${imp.tenant}${scanned ? ` run ${scanned}` : ""}, then reviewed by the assessor`;
+          }),
+          ...(ismBaseline ? [`ISM baseline shown: ${ismBaseline.label} (${ismBaseline.findings.length} of ${ismBaseline.totalFindings} ${plural(ismBaseline.totalFindings, "finding")} ${ismBaseline.findings.length === 1 ? "touches" : "touch"} controls it includes)`] : []),
         ]}
       />
       <Text style={s.h2}>Standards and guidance assessed against</Text>
@@ -198,7 +208,11 @@ function strengthsText(model: ReportModel) {
   const { header: h, strengths: st, essentials, notApplicable } = model;
   const phase1 = essentials?.priorityDomains.map((d) => (d.percentage === null ? `${d.name} not assessed` : `${d.name} ${d.percentage}%`)) ?? [];
   return [
-    st.inPlace > 0 ? `${h.org} has ${st.inPlace} of the ${st.assessed} controls assessed fully in place` : `${h.org} assessed ${st.assessed} controls`,
+    st.assessed === 0
+      ? `${h.org} has not assessed any controls yet`
+      : st.inPlace > 0
+        ? `${h.org} has ${st.inPlace} of the ${st.assessed} ${plural(st.assessed, "control")} assessed fully in place`
+        : `${h.org} assessed ${st.assessed} ${plural(st.assessed, "control")}`,
     st.partial > 0 ? `, with a further ${st.partial} partly in place` : "",
     ".",
     st.strongDomains.length > 0 ? ` Its strongest areas are ${andList(st.strongDomains.slice(0, 3).map((d) => `${d.name} (${pct(d.score)})`))}.` : "",
@@ -212,18 +226,29 @@ function focusText(model: ReportModel) {
   const { risks, focus } = model;
   const top = risks[0];
   return [
-    `The assessment covered ${risks.length} crown jewel${plural(risks.length, "", "s")} across ${andList(model.platformNames)}.`,
-    focus.highOrExtreme > 0
-      ? ` ${focus.highOrExtreme} ${plural(focus.highOrExtreme, "is", "are")} rated high or extreme risk${top ? `, led by “${top.jewel.name}” (${top.band.toLowerCase()}, ${riskScore(top.score)})` : ""}, and the priority actions below address them first.`
-      : " None is currently rated high or extreme risk.",
+    risks.length === 0
+      ? `No crown jewels are recorded on ${andList(model.platformNames)} yet.`
+      : `The assessment covered ${risks.length} crown jewel${plural(risks.length, "", "s")} across ${andList(model.platformNames)}.`,
+    risks.length === 0
+      ? ""
+      : focus.highOrExtreme > 0
+        ? ` ${focus.highOrExtreme} ${plural(focus.highOrExtreme, "is", "are")} rated high or extreme risk${top ? `, led by “${top.jewel.name}” (${top.band.toLowerCase()}, ${riskScore(top.score)})` : ""}, and the priority actions below address them first.`
+        : " None is currently rated high or extreme risk.",
     focus.unknown > 0 ? ` ${focus.unknown} control${plural(focus.unknown, " is", "s are")} still unknown and treated as gaps until confirmed.` : "",
   ].join("");
 }
 
-function socSummaryText({ result: r, assessed, onTarget, unsure }: NonNullable<ReportModel["soc"]>) {
+function socSummaryText({ result: r, assessed, onTarget, unsure, workbook }: NonNullable<ReportModel["soc"]>) {
+  if (workbook) {
+    if (r.overall === null) {
+      return `An official SOC-CMM® workbook (${workbook.fileName}) was imported, with no assessed maturity scores recorded yet. It is reported separately and doesn't change the risk ratings.`;
+    }
+    const below = assessed - onTarget;
+    return `An imported SOC-CMM® workbook (${workbook.fileName}) rated security operations at ${r.overall.toFixed(2)} of 5 against a target of ${r.overallTarget.toFixed(2)}; ${below} of ${assessed} ${plural(assessed, "domain")} ${plural(below, "is", "are")} below target. It is reported separately and doesn't change the risk ratings.`;
+  }
   if (r.answered === 0 || r.overall === null) return "An optional SOC maturity self-assessment was included, but none of its questions has been answered yet.";
   const below = assessed - onTarget;
-  return `An optional self-assessment rated security operations at an indicative ${r.overall.toFixed(1)} of 5 against a target of ${r.overallTarget.toFixed(1)}; ${below} of ${assessed} domains ${plural(below, "is", "are")} below target.${
+  return `An optional self-assessment rated security operations at an indicative ${r.overall.toFixed(1)} of 5 against a target of ${r.overallTarget.toFixed(1)}; ${below} of ${assessed} ${plural(assessed, "domain")} ${plural(below, "is", "are")} below target.${
     unsure ? ` ${unsure} of its ${r.total} questions ${plural(unsure, "is", "are")} unanswered or unknown and scored 0.` : ""
   } It is reported separately and doesn't change the risk ratings.`;
 }
@@ -249,9 +274,17 @@ function ExecutiveSummary({ model }: { model: ReportModel }) {
       <StatTiles
         large
         tiles={[
-          ["Controls in place", `${st.inPlace}/${st.assessed}`, st.partial ? `plus ${st.partial} partly in place` : "fully implemented"],
+          [
+            "Controls in place",
+            st.assessed === 0 ? "–" : `${st.inPlace}/${st.assessed}`,
+            st.assessed === 0 ? "none assessed yet" : st.partial ? `plus ${st.partial} partly in place` : "fully implemented",
+          ],
           ["Control posture", pct(model.posture.score), `Severity-weighted, partial counts ${answerValue("partial") === 0.5 ? "half" : answerValue("partial")}`],
-          ["High / extreme risks", String(focus.highOrExtreme), `of ${model.risks.length} crown jewels`],
+          [
+            "High / extreme risks",
+            String(focus.highOrExtreme),
+            model.risks.length === 0 ? "no crown jewels recorded" : `of ${model.risks.length} ${plural(model.risks.length, "crown jewel")}`,
+          ],
         ]}
       />
 
@@ -268,7 +301,11 @@ function ExecutiveSummary({ model }: { model: ReportModel }) {
               </Text>
             </View>
           ))}
-          {st.passes.length > PASSES_SHOWN && <Text style={s.small}>+ {st.passes.length - PASSES_SHOWN} more controls in place.</Text>}
+          {st.passes.length > PASSES_SHOWN && (
+            <Text style={s.small}>
+              + {st.passes.length - PASSES_SHOWN} more {plural(st.passes.length - PASSES_SHOWN, "control")} in place.
+            </Text>
+          )}
         </View>
       )}
 
@@ -280,13 +317,17 @@ function ExecutiveSummary({ model }: { model: ReportModel }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ ...s.h3, color: theme.heading }}>Highest risks</Text>
-          {model.risks.slice(0, RISKS_SHOWN).map((r) => (
-            <View key={r.jewel.id} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 3.5, borderBottomWidth: 0.5, borderColor: line }}>
-              <Badge {...bandColors[r.band]}>{r.band.toUpperCase()}</Badge>
-              <Text style={{ flex: 1, fontWeight: 600 }}>{r.jewel.name}</Text>
-              <Text style={s.small}>{riskScore(r.score)} · {r.gaps.length} {plural(r.gaps.length, "gap")}</Text>
-            </View>
-          ))}
+          {model.risks.length === 0 ? (
+            <Text style={s.small}>No crown jewels are recorded on the selected platforms.</Text>
+          ) : (
+            model.risks.slice(0, RISKS_SHOWN).map((r) => (
+              <View key={r.jewel.id} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 3.5, borderBottomWidth: 0.5, borderColor: line }}>
+                <Badge {...bandColors[r.band]}>{r.band.toUpperCase()}</Badge>
+                <Text style={{ flex: 1, fontWeight: 600 }}>{r.jewel.name}</Text>
+                <Text style={s.small}>{riskScore(r.score)} · {r.gaps.length} {plural(r.gaps.length, "gap")}</Text>
+              </View>
+            ))
+          )}
         </View>
       </View>
 
@@ -354,23 +395,27 @@ function CrownJewelRegister({ model }: { model: ReportModel }) {
       title="Crown-jewel register"
       lead={`The systems and information whose compromise would most seriously harm the organisation, as identified during this assessment. Impact ratings use 1 (minimal) to ${RISK_SCALE} (severe).${model.risks.some((r) => r.jewel.dsl) ? " IDCF DSL is the Data Security Level the organisation assigned; – means not classified." : ""}`}
     >
-      <Table
-        rows={model.risks}
-        columns={[
-          { header: "Crown jewel", width: "24%", render: (r) => (
-            <View>
-              <Text style={{ fontWeight: 600 }}>{r.jewel.name}</Text>
-              <Text style={s.small}>{r.assetTypeName}</Text>
-            </View>
-          ) },
-          { header: "Classification", width: "15%", render: (r) => classifications[r.jewel.classification] },
-          { header: "IDCF DSL", width: "8%", render: (r) => (r.jewel.dsl ? dsls[r.jewel.dsl] : "–") },
-          { header: "C / I / A", width: "10%", render: (r) => `${r.jewel.confidentiality} / ${r.jewel.integrity} / ${r.jewel.availability}` },
-          { header: "Obligations", width: "16%", render: (r) => r.jewel.regulations.map((x) => regulations[x].split(" (")[0]).join("; ") || "–" },
-          { header: "Exposure", width: "15%", render: (r) => r.jewel.exposures.map((x) => exposures[x]).join("; ") || "None recorded" },
-          { header: "Supports", width: "12%", render: (r) => (r.jewel.businessProcesses ? supportsCell(r.jewel.businessProcesses) : "–") },
-        ]}
-      />
+      {model.risks.length === 0 ? (
+        <Text style={s.p}>No crown jewels are recorded on the selected platforms.</Text>
+      ) : (
+        <Table
+          rows={model.risks}
+          columns={[
+            { header: "Crown jewel", width: "24%", render: (r) => (
+              <View>
+                <Text style={{ fontWeight: 600 }}>{r.jewel.name}</Text>
+                <Text style={s.small}>{r.assetTypeName}</Text>
+              </View>
+            ) },
+            { header: "Classification", width: "15%", render: (r) => classifications[r.jewel.classification] },
+            { header: "IDCF DSL", width: "8%", render: (r) => (r.jewel.dsl ? dsls[r.jewel.dsl] : "–") },
+            { header: "C / I / A", width: "10%", render: (r) => `${r.jewel.confidentiality} / ${r.jewel.integrity} / ${r.jewel.availability}` },
+            { header: "Obligations", width: "16%", render: (r) => r.jewel.regulations.map((x) => regulations[x].split(" (")[0]).join("; ") || "–" },
+            { header: "Exposure", width: "15%", render: (r) => r.jewel.exposures.map((x) => exposures[x]).join("; ") || "None recorded" },
+            { header: "Supports", width: "12%", render: (r) => (r.jewel.businessProcesses ? supportsCell(r.jewel.businessProcesses) : "–") },
+          ]}
+        />
+      )}
       {described.length + longSupports.length > 0 && (
         <View style={{ marginTop: 10 }}>
           {described.map((r) => (
@@ -399,30 +444,38 @@ function RiskRegister({ model }: { model: ReportModel }) {
       title="Risk register"
       lead={`Risk = impact × likelihood (${RISK_SCALE}×${RISK_SCALE}). Impact is the highest of the confidentiality, integrity and availability ratings, raised one level for regulated or highly confidential data. Likelihood reflects unmet controls weighted by severity, plus recorded exposures.`}
     >
-      {model.risks.map((r) => (
-        <View key={r.jewel.id} wrap={false} style={{ borderWidth: 0.5, borderColor: line, borderLeftWidth: 3, borderLeftColor: bandColors[r.band].fg, borderRadius: 3, padding: 9, marginBottom: 9 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
-            <Text style={{ ...s.h3, marginBottom: 0, flex: 1 }}>{r.jewel.name}</Text>
-            <Badge {...bandColors[r.band]}>{`${r.band.toUpperCase()} · ${riskScore(r.score)}`}</Badge>
-          </View>
-          <Text style={s.small}>
-            {r.assetTypeName} · Impact {r.impact} · Likelihood {r.likelihood} · Confidence {pct(r.confidence)}
-          </Text>
-          {r.gaps.length === 0 ? (
-            <Text style={{ marginTop: 5 }}>All relevant controls are in place.</Text>
-          ) : (
-            <View style={{ marginTop: 5 }}>
-              {r.gaps.slice(0, GAPS_SHOWN).map((g) => (
-                <View key={g.question.id} style={{ flexDirection: "row", gap: 5, marginBottom: 2 }}>
-                  <Text style={{ width: 44, fontSize: 7, color: severityColors[g.question.severity], fontWeight: 600, textTransform: "uppercase", paddingTop: 1 }}>{g.question.severity}</Text>
-                  <Text style={{ flex: 1, fontSize: 8.5 }}>{g.question.question} <Text style={{ color: muted }}>({answerText(g.answer)})</Text></Text>
-                </View>
-              ))}
-              {r.gaps.length > GAPS_SHOWN && <Text style={s.small}>+ {r.gaps.length - GAPS_SHOWN} further gaps listed under Findings.</Text>}
+      {model.risks.length === 0 ? (
+        <Text style={s.p}>No crown jewels are recorded on the selected platforms.</Text>
+      ) : (
+        model.risks.map((r) => (
+          <View key={r.jewel.id} wrap={false} style={{ borderWidth: 0.5, borderColor: line, borderLeftWidth: 3, borderLeftColor: bandColors[r.band].fg, borderRadius: 3, padding: 9, marginBottom: 9 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
+              <Text style={{ ...s.h3, marginBottom: 0, flex: 1 }}>{r.jewel.name}</Text>
+              <Badge {...bandColors[r.band]}>{`${r.band.toUpperCase()} · ${riskScore(r.score)}`}</Badge>
             </View>
-          )}
-        </View>
-      ))}
+            <Text style={s.small}>
+              {r.assetTypeName} · Impact {r.impact} · Likelihood {r.likelihood} · Confidence {pct(r.confidence)}
+            </Text>
+            {r.gaps.length === 0 ? (
+              <Text style={{ marginTop: 5 }}>All relevant controls are in place.</Text>
+            ) : (
+              <View style={{ marginTop: 5 }}>
+                {r.gaps.slice(0, GAPS_SHOWN).map((g) => (
+                  <View key={g.question.id} style={{ flexDirection: "row", gap: 5, marginBottom: 2 }}>
+                    <Text style={{ width: 44, fontSize: 7, color: severityColors[g.question.severity], fontWeight: 600, textTransform: "uppercase", paddingTop: 1 }}>{g.question.severity}</Text>
+                    <Text style={{ flex: 1, fontSize: 8.5 }}>{g.question.question} <Text style={{ color: muted }}>({answerText(g.answer)})</Text></Text>
+                  </View>
+                ))}
+                {r.gaps.length > GAPS_SHOWN && (
+                  <Text style={s.small}>
+                    + {r.gaps.length - GAPS_SHOWN} further {plural(r.gaps.length - GAPS_SHOWN, "gap")} listed under Findings.
+                  </Text>
+                )}
+              </View>
+            )}
+          </View>
+        ))
+      )}
     </Section>
   );
 }
@@ -440,14 +493,18 @@ function Findings({ model }: { model: ReportModel }) {
           </View>
         ))}
       </View>
-      {model.findings.map(({ domain: d, items }) => (
-        <View key={`${d.platform}:${d.domain}`}>
-          <Text style={s.h2} minPresenceAhead={60}>{d.name}</Text>
-          {items.map((f) => (
-            <FindingCard key={f.question.id} finding={f} ismBaseline={model.ismBaseline?.label} />
-          ))}
-        </View>
-      ))}
+      {model.findings.length === 0 ? (
+        <Text style={s.p}>No open findings: every control in scope is fully in place or confirmed not applicable.</Text>
+      ) : (
+        model.findings.map(({ domain: d, items }) => (
+          <View key={`${d.platform}:${d.domain}`}>
+            <Text style={s.h2} minPresenceAhead={60}>{d.name}</Text>
+            {items.map((f) => (
+              <FindingCard key={f.question.id} finding={f} ismBaseline={model.ismBaseline?.label} />
+            ))}
+          </View>
+        ))
+      )}
     </Section>
   );
 }
@@ -521,25 +578,29 @@ function Roadmap({ model }: { model: ReportModel }) {
   const byPhase = phases.map((phase) => ({ phase, items: model.roadmap.filter((r) => r.phase === phase) })).filter((p) => p.items.length > 0);
   return (
     <Section id="roadmap" title="Remediation roadmap" lead="Gaps ranked by how much risk they remove, per unit of effort, across the crown jewels on each control's platform. Critical gaps that can be fixed with small or medium effort are brought into the first 30 days.">
-      {byPhase.map(({ phase, items }) => (
-        <View key={phase}>
-          <Text style={s.h2} minPresenceAhead={60}>{phase}</Text>
-          <Table<RoadmapItem>
-            rows={items}
-            columns={[
-              { header: "Action", width: "56%", render: (r) => (
-                <View>
-                  <Text style={{ fontWeight: 600 }}>{firstSentence(r.question.remediation)}</Text>
-                  <Text style={s.small}>{r.question.id} · {r.question.question}</Text>
-                </View>
-              ) },
-              { header: "Severity", width: "11%", render: (r) => <Text style={{ color: severityColors[r.question.severity], fontWeight: 600, textTransform: "capitalize" }}>{r.question.severity}</Text> },
-              { header: "Effort", width: "8%", render: (r) => r.question.effort },
-              { header: "Protects", width: "25%", render: (r) => protects(r.jewels) },
-            ]}
-          />
-        </View>
-      ))}
+      {byPhase.length === 0 ? (
+        <Text style={s.p}>No remediation actions are open.</Text>
+      ) : (
+        byPhase.map(({ phase, items }) => (
+          <View key={phase}>
+            <Text style={s.h2} minPresenceAhead={60}>{phase}</Text>
+            <Table<RoadmapItem>
+              rows={items}
+              columns={[
+                { header: "Action", width: "56%", render: (r) => (
+                  <View>
+                    <Text style={{ fontWeight: 600 }}>{firstSentence(r.question.remediation)}</Text>
+                    <Text style={s.small}>{r.question.id} · {r.question.question}</Text>
+                  </View>
+                ) },
+                { header: "Severity", width: "11%", render: (r) => <Text style={{ color: severityColors[r.question.severity], fontWeight: 600, textTransform: "capitalize" }}>{r.question.severity}</Text> },
+                { header: "Effort", width: "8%", render: (r) => r.question.effort },
+                { header: "Protects", width: "25%", render: (r) => protects(r.jewels) },
+              ]}
+            />
+          </View>
+        ))
+      )}
     </Section>
   );
 }
@@ -645,25 +706,69 @@ function ScanEvidenceAppendix({ model }: { model: ReportModel }) {
     <Section
       id="appendix-a"
       title="Appendix A: Scan evidence"
-      lead="Every mapped scan check attached to a finding, grouped by question, tool and scan date. Status, setting and expected value are listed in full; the findings section keeps only a short summary."
+      lead="Every mapped scan check for controls in scope (including passing controls), grouped by question, tool and scan date. Status, setting, expected value and affected resource examples are listed in full; the findings section keeps only a short summary for open findings."
     >
-      {model.scanEvidence.map(({ question: q, evidence: ev }) => (
-        <View key={q.id} style={{ marginBottom: 10 }}>
-          <Text style={s.h2} minPresenceAhead={60}>
-            {q.id}: {q.question}
-          </Text>
-          <Text style={{ ...s.small, marginBottom: 4 }}>{evidenceHeader(ev)}</Text>
-          <Table
-            repeatHeader
-            rows={ev.checks}
-            columns={[
-              { header: "Status", width: "12%", render: (c) => c.status },
-              { header: "Setting", width: "44%", render: checkSetting },
-              { header: "Expected", width: "44%", render: (c) => c.expected || "–" },
-            ]}
-          />
-        </View>
-      ))}
+      {model.scanEvidence.map(({ question: q, evidence: ev }) => {
+        const hasExamples = ev.checks.some((c) => c.examples?.length);
+        const longChecks = ev.checks.filter(
+          (c) =>
+            exceedsLength(checkSetting(c), EVIDENCE_CELL_MAX) ||
+            exceedsLength(c.expected, EVIDENCE_CELL_MAX) ||
+            exceedsLength(checkExamples(c), EVIDENCE_CELL_MAX),
+        );
+        return (
+          <View key={q.id} style={{ marginBottom: 10 }}>
+            <Text style={s.h2} minPresenceAhead={60}>
+              {q.id}: {q.question}
+            </Text>
+            <Text style={{ ...s.small, marginBottom: 4 }}>{evidenceHeader(ev)}</Text>
+            <Table<Evidence["checks"][number]>
+              repeatHeader
+              rows={ev.checks}
+              columns={[
+                { header: "Status", width: hasExamples ? "11%" : "12%", render: (c) => c.status },
+                { header: "Setting", width: hasExamples ? "35%" : "44%", render: (c) => truncateText(checkSetting(c), EVIDENCE_CELL_MAX, "… (in full below)") },
+                { header: "Expected", width: hasExamples ? "32%" : "44%", render: (c) => (c.expected ? truncateText(c.expected, EVIDENCE_CELL_MAX, "… (in full below)") : "–") },
+                ...(hasExamples
+                  ? [
+                      {
+                        header: "Examples",
+                        width: "22%",
+                        render: (c: Evidence["checks"][number]) => (c.examples?.length ? truncateText(checkExamples(c), EVIDENCE_CELL_MAX, "… (in full below)") : "–"),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+            {longChecks.length > 0 && (
+              <View style={{ marginTop: 6 }}>
+                {longChecks.map((c, idx) => (
+                  <View key={`${c.id}-${idx}`} style={{ marginBottom: 4 }}>
+                    {exceedsLength(checkSetting(c), EVIDENCE_CELL_MAX) && (
+                      <Text style={{ ...s.p, fontSize: 8.5, marginBottom: 2 }}>
+                        <Text style={{ fontWeight: 600 }}>{c.id} setting: </Text>
+                        {checkSetting(c)}
+                      </Text>
+                    )}
+                    {exceedsLength(c.expected, EVIDENCE_CELL_MAX) && (
+                      <Text style={{ ...s.p, fontSize: 8.5, marginBottom: 2 }}>
+                        <Text style={{ fontWeight: 600 }}>{c.id} expected: </Text>
+                        {c.expected}
+                      </Text>
+                    )}
+                    {exceedsLength(checkExamples(c), EVIDENCE_CELL_MAX) && (
+                      <Text style={{ ...s.p, fontSize: 8.5, marginBottom: 2 }}>
+                        <Text style={{ fontWeight: 600 }}>{c.id} examples: </Text>
+                        {checkExamples(c)}
+                      </Text>
+                    )}
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        );
+      })}
     </Section>
   );
 }
@@ -682,9 +787,11 @@ function AboutRegister({ model }: { model: AiRegisterReportModel }) {
       <Text style={s.p}>{model.aiRegister.model.appliesTo}</Text>
       <Text style={s.h2}>A point-in-time register</Text>
       <Text style={s.p}>
-        It reflects the entries and answers recorded as at {stampText(h.answersAsAt)} and was generated on{" "}
-        {stampText(h.generatedAt)}. Use cases, owners, dates and policy guidance all change, so update the
-        register after any significant change and review it at least once a year.
+        {h.answersAsAt
+          ? `It reflects the entries and answers recorded as at ${stampText(h.answersAsAt)} and was generated on ${stampText(h.generatedAt)}.`
+          : `It was generated on ${stampText(h.generatedAt)}.`}{" "}
+        Use cases, owners, dates and policy guidance all change, so update the register after any significant change
+        and review it at least once a year.
       </Text>
       <Text style={s.h2}>Readiness is an indicative self-check</Text>
       <Text style={s.p}>
@@ -707,6 +814,7 @@ function SocExecutiveSummary({ model }: { model: SocReportModel }) {
   const digits = wb ? 2 : 1;
   const fmt = (n: number | null) => (n === null ? "–" : n.toFixed(digits));
   const assessed = soc.result.domains.filter((d) => d.maturity !== null);
+  const hasAssessedAspects = soc.result.domains.some((d) => d.aspects.some((a) => a.inScope && a.maturity !== null));
   const sorted = [...assessed].sort((a, b) => (b.maturity ?? 0) - (a.maturity ?? 0));
   const strongest = sorted[0];
   const weakest = sorted.at(-1);
@@ -745,9 +853,9 @@ function SocExecutiveSummary({ model }: { model: SocReportModel }) {
       <Bullets
         items={[
           soc.result.overall !== null
-            ? `Overall SOC maturity stands at ${fmt(soc.result.overall)} / 5 against an average domain target of ${fmt(soc.result.overallTarget)} (${soc.onTarget} of ${soc.assessed} assessed domains currently meet or exceed target).`
+            ? `Overall SOC maturity stands at ${fmt(soc.result.overall)} / 5 against an average domain target of ${fmt(soc.result.overallTarget)} (${soc.onTarget} of ${soc.assessed} assessed ${plural(soc.assessed, "domain")} at or above target).`
             : "No in-scope domains have recorded maturity scores yet.",
-          ...(strongest && weakest && strongest.id !== weakest.id
+          ...(strongest && weakest && strongest.maturity !== null && weakest.maturity !== null && strongest.maturity > weakest.maturity
             ? [`Strongest domain: ${strongest.name} (${fmt(strongest.maturity)} / 5). Lowest-scoring domain: ${weakest.name} (${fmt(weakest.maturity)} / 5, target ${fmt(weakest.target.maturity)}).`]
             : []),
           ...(soc.overallCapability !== null
@@ -755,7 +863,9 @@ function SocExecutiveSummary({ model }: { model: SocReportModel }) {
             : []),
           ...(topPriorities.length > 0
             ? [`Immediate focus areas (largest maturity gaps): ${andList(topPriorities.map((p) => `${p.aspect.name} (${fmt(p.score)} vs ${fmt(p.target)})`))}.`]
-            : ["Every assessed in-scope aspect currently meets or exceeds its domain maturity target."]),
+            : hasAssessedAspects
+              ? ["Every assessed in-scope aspect currently meets or exceeds its domain maturity target."]
+              : []),
         ]}
       />
 
@@ -795,14 +905,16 @@ function AboutSoc({ model }: { model: SocReportModel }) {
     <Section id="about-soc" title="About this assessment">
       <Text style={s.p}>
         {wb
-          ? `This executive report summarises the SOC-CMM®${wb.version ? ` v${wb.version}` : ""} assessment for ${h.org}, imported directly from ${wb.fileName} across ${soc.result.domains.length} domains and ${soc.aspects} aspects. Scores reflect the calculations recorded in the source workbook and are not an independent third-party audit or certification.`
-          : `This is an indicative self-assessment of security operations maturity for ${h.org}, structured on the five domains and ${soc.aspects} aspects of the SOC-CMM® v${soc.version} model. It was prepared with crownguard from answers recorded by the organisation itself. It is not a formal SOC-CMM assessment, an audit or a certification.`}
+          ? `This executive report summarises the SOC-CMM®${wb.version ? ` v${wb.version}` : ""} assessment for ${h.org}, imported directly from ${wb.fileName} across ${soc.result.domains.length} ${plural(soc.result.domains.length, "domain")} and ${soc.aspects} ${plural(soc.aspects, "aspect")}. Scores reflect the calculations recorded in the source workbook and are not an independent third-party audit or certification.`
+          : `This is an indicative self-assessment of security operations maturity for ${h.org}, structured on the five domains and ${soc.aspects} ${plural(soc.aspects, "aspect")} of the SOC-CMM® v${soc.version} model. It was prepared with crownguard from answers recorded by the organisation itself. It is not a formal SOC-CMM assessment, an audit or a certification.`}
       </Text>
       <Text style={s.h2}>A point-in-time snapshot</Text>
       <Text style={s.p}>
-        It reflects the {wb ? "workbook imported" : "answers recorded"} as at {stampText(h.answersAsAt)} and was generated on{" "}
-        {stampText(h.generatedAt)}. Operations, tooling, staffing and managed service contracts all change, so revisit
-        these ratings periodically and after major operational changes.
+        {h.answersAsAt
+          ? `It reflects the ${wb ? "workbook imported" : "answers recorded"} as at ${stampText(h.answersAsAt)} and was generated on ${stampText(h.generatedAt)}.`
+          : `It was generated on ${stampText(h.generatedAt)}.`}{" "}
+        Operations, tooling, staffing and managed service contracts all change, so revisit these ratings periodically
+        and after major operational changes.
       </Text>
       <Text style={s.h2}>How scoring works</Text>
       <Text style={s.p}>

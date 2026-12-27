@@ -26,13 +26,33 @@ however it arrives.
 
 Two rules keep data safe when an older build reads a newer file:
 
-- **Unknown fields are kept, never stripped.** The top level and the `soc` block are loose objects. Opening a file with
-  fields this build has never heard of and re-saving it leaves those fields exactly as they were, and says so.
+- **Unknown fields are kept, never stripped.** The top level, the `soc` block and the `aiRegister` block (including its
+  entries) are loose objects. Opening a file with fields this build has never heard of and re-saving it leaves those
+  fields exactly as they were, and says so.
 - **Answers to questions that are gone are kept, never deleted.** If an answer names a question this build no longer
   asks, it moves to `orphans` with its note and is reported, so it survives into the next save.
 
 The same checks run against the progress kept in the browser, which is just as untrusted. When it can't be read it is
-moved aside rather than deleted, and the app offers a copy to download.
+moved aside rather than deleted, and the app offers a copy to download. If an unexpected UI render error occurs, the
+top-level `ErrorBoundary` recovery screen lets you download your in-memory assessment as a `.crownguard.json` backup
+(encrypted with your active session passphrase when set; disabled for locked envelopes and read-only newer-schema files).
+
+## Size limits, encoding and passphrase encryption
+
+- **32 MiB UTF-8 byte limit.** Opening or saving a `.crownguard.json` file in the web or desktop app (and loading a
+  baseline for comparison on the Review step) enforces an inclusive **32 MiB (33,554,432 UTF-8 byte)** limit
+  (`src/imports/limits.ts`, matching `MAX_VALUE_BYTES` in `src-tauri/src/commands.rs`). Both raw file size and exact
+  UTF-8 byte length are checked so a file saved by the app can always be reopened. If a crash-recovery backup from
+  `ErrorBoundary` exceeds 32 MiB, raw recovery data can still be downloaded with a warning that oversized notes or
+  logos must be trimmed before reopening it directly in crownguard.
+- **Leading UTF-8 BOM.** Assessment files may begin with a UTF-8 byte order mark (`\uFEFF`, as Windows PowerShell
+  writes); it is stripped after byte limits are checked.
+- **Optional passphrase envelope.** When a session passphrase is set, **Save file** (and local autosave) writes a
+  versioned WebCrypto envelope instead of plaintext JSON:
+  `{ crownguardEncrypted: 1, kdf: "PBKDF2-SHA-256", iterations: 600000, salt, iv, ciphertext }` (AES-256-GCM with a
+  fresh random salt and IV on every save). Opening or comparing against an encrypted file prompts for its passphrase and
+  decrypts strictly in memory. The headless CLI and terminal app refuse encrypted files until an unencrypted copy is
+  saved from the web or desktop app.
 
 ## Fields
 
@@ -55,9 +75,9 @@ moved aside rather than deleted, and the app offers a copy to download.
 | `branding` | object | `logoDataUrl?`, `logoBackdrop?`, `primary`, `accent`, `marking`, `preparedBy`, `preparedFor`. |
 | `evidence` | object | Scan evidence per question id, from an optional automated import. Carries the scanner (`tool`, `toolVersion`), the `account` it covered, and per check a `count` ("3 of 41 resources failing") and up to ten `examples`. |
 | `imports` | object[] | One row per scan import: source, `toolVersion?`, tenant, scanned at, imported at, answers applied. |
-| `soc` | object | Optional SOC maturity self-assessment: `answers`, `notes?`, `outOfScope`, `targets?`, `provider?`. |
+| `soc` | object | Optional SOC maturity self-assessment: `answers`, `notes?`, `outOfScope`, `targets?`, `provider?`, `workbook?` (imported official SOC-CMM `.xlsx` data), `legacyWorkbook?` (any custom v6 `soc.workbook` extension preserved on migration). |
 | `aiRegister` | object | Optional AI use-case register: `entries`, plus `createdAt?`, `lastSharedWithDta?` and `dateConfirmation?` for the DTA's dates. Entries may set `groupOf` when they're parts of one product, and `foundBy` when the consent import (shadow AI discovery) created them. |
-| `progress` | object | Where you were: `step`, `section?`, `socSection?`, `layout?`. |
+| `progress` | object | Where you were: `step`, `section?`, `socSection?`, `aiSection?`, `layout?`. |
 | `createdAt`, `updatedAt` | string | ISO 8601 timestamps. |
 
 Anything else in the file is allowed and is carried through unchanged.
@@ -89,7 +109,6 @@ Anything else in the file is allowed and is carried through unchanged.
   opens it read-only instead.
 
 ### 4
-
 
 - `essentials` records the optional ASD Essentials section and its chapter (`enterprise-it` or `cloud`). Optional and
   presentational like `ismBaseline`, so no version move: a build that has never heard of it carries it through a

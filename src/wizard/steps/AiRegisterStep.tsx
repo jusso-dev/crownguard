@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { catalogue } from "../../content/catalogue";
 import { pct } from "../../engine/percent";
 import { type AiKind, type AiQuestion } from "../../content/schema";
@@ -43,7 +43,6 @@ import { FoundApps, type FoundAppsState } from "../FoundApps";
 import { useStore } from "../store";
 import { modeOf } from "../flow";
 import { BandBadge, Button, Card, CheckboxPill, ExampleBadge, Field, FieldGroup, Progress, SeverityBadge, StepHeader, Tile, focusHeading, inputClass, radioKeys, radioTab } from "../ui";
-import { buildXlsx } from "../../lib/xlsx";
 
 const ADD = "add";
 /** The open-gaps filter: one basis of readiness question, or all of them. */
@@ -188,7 +187,13 @@ export function AiRegisterStep() {
           next={entries[index + 1]?.entry}
           onNext={(id) => {
             setActive(id);
+            window.scrollTo({ top: 0 });
             focusHeading(heading);
+          }}
+          onRemoved={(remaining) => {
+            window.scrollTo({ top: 0 });
+            if (remaining > 0) focusHeading(heading);
+            else requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-ai-add] button")?.focus());
           }}
         />
       ) : (
@@ -434,6 +439,7 @@ function Entry({
   onGapBasis,
   next,
   onNext,
+  onRemoved,
 }: {
   r: AiReadiness;
   /** Standalone AI register flow: no crown jewels or Controls answers to relate this use case to. */
@@ -443,6 +449,7 @@ function Entry({
   onGapBasis: (b: GapFilter) => void;
   next?: AiUseCase;
   onNext: (id: string) => void;
+  onRemoved: (remaining: number) => void;
 }) {
   const update = useStore((s) => s.updateAiUseCase);
   const removeAiUseCase = useStore((s) => s.removeAiUseCase);
@@ -750,7 +757,11 @@ function Entry({
         <Button
           variant="ghost"
           onClick={() => {
-            if (confirm(`Remove “${e.name || "this use case"}” from the register?`)) removeAiUseCase(e.id);
+            if (confirm(`Remove “${e.name || "this use case"}” from the register?`)) {
+              const remaining = (useStore.getState().assessment.aiRegister?.entries.length ?? 1) - 1;
+              removeAiUseCase(e.id);
+              onRemoved(remaining);
+            }
           }}
         >
           Remove this use case
@@ -770,8 +781,23 @@ function NotificationDraft({ entry }: { entry: AiUseCase }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => { clearTimeout(copyTimer.current); }, []);
   const text = draft ?? derived;
   const src = catalogue.sources.get("dta-ai-accountability");
+
+  async function handleCopy() {
+    clearTimeout(copyTimer.current);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyError("");
+      setCopied(true);
+      copyTimer.current = setTimeout(() => setCopied(false), 2500);
+    } catch (e) {
+      setCopied(false);
+      setCopyError((e as Error).message || "the clipboard isn't available");
+    }
+  }
   return (
     <div className="mt-5 rounded-[var(--radius-control)] border border-rule bg-paper px-4 py-3 text-sm" data-testid="ai-notification">
       <p className="max-w-[68ch] text-ink-2">
@@ -791,7 +817,7 @@ function NotificationDraft({ entry }: { entry: AiUseCase }) {
         }}
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button variant="secondary" onClick={() => void copyText(text, setCopied, setCopyError)}>
+        <Button variant="secondary" onClick={() => void handleCopy()}>
           Copy notification text
         </Button>
         {draft !== null && draft !== derived && (
@@ -812,18 +838,6 @@ function NotificationDraft({ entry }: { entry: AiUseCase }) {
       </p>
     </div>
   );
-}
-
-async function copyText(text: string, setCopied: (v: boolean) => void, setCopyError: (v: string) => void) {
-  try {
-    await navigator.clipboard.writeText(text);
-    setCopyError("");
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
-  } catch (e) {
-    setCopied(false);
-    setCopyError((e as Error).message || "the clipboard isn't available");
-  }
 }
 
 function ReadinessCard({ q, entry }: { q: AiQuestion; entry: AiUseCase }) {
@@ -1003,7 +1017,43 @@ function Gaps({ r, basis, onBasis }: { r: AiReadiness; basis: GapFilter; onBasis
 function Exports() {
   const assessment = useStore((s) => s.assessment);
   const entries = assessment.aiRegister?.entries.length ?? 0;
-  const file = (ext: "csv" | "xlsx") => fileNames.register(assessment.org.name, ext, new Date());
+  const [status, setStatus] = useState<"idle" | "working" | "done" | "error">("idle");
+  const [kind, setKind] = useState<"csv" | "xlsx">("csv");
+  const [saved, setSaved] = useState<"downloaded" | "saved">("downloaded");
+  const [error, setError] = useState<string>();
+
+  async function downloadRegister(ext: "csv" | "xlsx") {
+    setKind(ext);
+    setStatus("working");
+    setError(undefined);
+    try {
+      const now = new Date();
+      const t = registerTable(catalogue, assessment, { asAt: now });
+      const data =
+        ext === "csv"
+          ? toCsv(t)
+          : (await import("../../lib/xlsx")).buildXlsx(
+              [
+                { name: "Register", rows: [t.headers, ...t.rows], header: true, widths: t.headers.map((h) => (/Description|gaps|missing/i.test(h) ? 48 : 22)) },
+                { name: "About", rows: aboutRows(catalogue, assessment, { asAt: now }), widths: [18, 110] },
+              ],
+              now,
+            );
+      const mime = ext === "csv" ? "text/csv;charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      const result = await platform.saveAs(fileNames.register(assessment.org.name, ext, now), data, mime);
+      if (result === "cancelled" || result === "failed") {
+        setStatus("idle");
+        return;
+      }
+      setSaved(result);
+      setStatus("done");
+    } catch (e) {
+      console.error(e);
+      setError((e as Error).message);
+      setStatus("error");
+    }
+  }
+
   return (
     <Card className="mt-10">
       <h2 className="text-base font-semibold">Download the register</h2>
@@ -1012,24 +1062,35 @@ function Exports() {
         columns follow, so you can keep or drop them. The spreadsheet adds an About sheet with the dates, notes and sources. Files are made in your browser.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button variant="secondary" disabled={!entries} onClick={() => platform.saveAs(file("csv"), toCsv(registerTable(catalogue, assessment)), "text/csv;charset=utf-8")}>
+        <Button
+          variant="secondary"
+          loading={status === "working" && kind === "csv"}
+          disabled={!entries || status === "working"}
+          onClick={() => void downloadRegister("csv")}
+        >
           Download CSV
         </Button>
         <Button
           variant="secondary"
-          disabled={!entries}
-          onClick={() => {
-            const t = registerTable(catalogue, assessment);
-            const bytes = buildXlsx([
-              { name: "Register", rows: [t.headers, ...t.rows], header: true, widths: t.headers.map((h) => (/Description|gaps|missing/i.test(h) ? 48 : 22)) },
-              { name: "About", rows: aboutRows(catalogue, assessment), widths: [18, 110] },
-            ]);
-            platform.saveAs(file("xlsx"), bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-          }}
+          loading={status === "working" && kind === "xlsx"}
+          disabled={!entries || status === "working"}
+          onClick={() => void downloadRegister("xlsx")}
         >
           Download XLSX
         </Button>
       </div>
+      {status === "done" && (
+        <p className="mt-3 text-sm text-ok" role="status">
+          {saved === "saved"
+            ? `AI register ${kind.toUpperCase()} saved.`
+            : `AI register ${kind.toUpperCase()} downloaded. Check your downloads folder.`}
+        </p>
+      )}
+      {status === "error" && (
+        <p className="mt-3 text-sm text-danger" role="alert">
+          Couldn&apos;t build the {kind.toUpperCase()}: {error}
+        </p>
+      )}
     </Card>
   );
 }

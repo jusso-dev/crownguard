@@ -112,6 +112,23 @@ describe("M365-Secure import", () => {
     expect(() => read('{"version": 1, "org": {}}')).toThrow(/doesn't look like an M365-Secure results file/);
   });
 
+  it("accepts a UTF-8 BOM-prefixed M365-Secure results file", () => {
+    const text = `\uFEFF${file([{ check_id: "LEG-1", status: "pass" }])}`;
+    expect(m365SecureImporter.detect(text)).toBe(true);
+    expect(read(text).suggestions[0].evidence.suggested).toBe("yes");
+  });
+
+  it("does not misdetect a CSV mentioning M365-Secure keys and ignores blank check_ids", () => {
+    const csv = 'CHECK_ID,STATUS,CHECK_TITLE\ns3_bucket_public_access,PASS,"note mentioning ""summary"", ""findings"", ""primary_domain"""';
+    expect(m365SecureImporter.detect(csv)).toBe(false);
+    expect(detectImporter(csv)?.id).toBe("prowler-aws");
+
+    const r = read(file([{ check_id: "  ", status: "fail" }, { check_id: " LEG-1 ", status: "pass" }]));
+    expect(r.unmapped).toBe(0);
+    expect(r.unmappedFailing).toEqual([]);
+    expect(r.suggestions[0].evidence.checks[0].id).toBe("LEG-1");
+  });
+
   it("applies the shipped mapping's safeguards to the consent and impersonation checks", () => {
     const r = read(
       file([

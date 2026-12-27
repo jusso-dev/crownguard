@@ -47,15 +47,37 @@ describe("reading Prowler output", () => {
 
   it("handles malformed OCSF JSON and non-string OCSF fields cleanly", () => {
     expect(() => read("not json at all")).toThrow(/isn't valid JSON/);
+    expect(() => read("[[]]")).toThrow(/metadata\.event_code/);
     const oddOcsf = JSON.stringify([
       {
         metadata: { event_code: "s3_bucket_public_access", product: { version: 5 } },
         status_code: 42,
+        muted: { toString: 1, valueOf: 1 },
         resources: "not-an-array",
         cloud: { account: { uid: 123456789012 } },
       },
     ]);
     expect(evidenceFor("s3_bucket_public_access", oddOcsf).checks[0].status).toBe("review");
+  });
+
+  it("skips blank CSV check IDs, fills missing titles/account names from later rows and detects wide CSV headers", () => {
+    const paddedCols = Array.from({ length: 60 }, (_, i) => `EXTRA_COL_${String(i).padStart(2, "0")}_PADDING`).join(",");
+    const wideCsv = [
+      `${paddedCols},CHECK_ID,CHECK_TITLE,STATUS,ACCOUNT_UID,ACCOUNT_NAME`,
+      `${",".repeat(60)},,PASS,123456789012,`,
+      `${",".repeat(60)}s3_bucket_public_access,,PASS,123456789012,`,
+      `${",".repeat(60)}s3_bucket_public_access,Check S3 public access,PASS,123456789012,Primary AWS`,
+    ].join("\n");
+    expect(aws.detect(wideCsv)).toBe(true);
+    const res = read(wideCsv);
+    expect(res.unmapped).toBe(0);
+    expect(res.unmappedFailing).toEqual([]);
+    expect(res.tenant).toBe("Primary AWS");
+    const check = res.suggestions.flatMap((s) => s.evidence.checks).find((c) => c.id === "s3_bucket_public_access");
+    expect(check?.setting).toBe("Check S3 public access");
+
+    // Plain prose mentioning OCSF field names must not trigger OCSF detection.
+    expect(aws.detect('log line: prowler failed on "event_code" and "status_code"')).toBe(false);
   });
 
   it("spots the delimiter and reads quoted fields", () => {
@@ -75,6 +97,7 @@ describe("reading Prowler output", () => {
     expect(fromOcsf.suggestions).toEqual(fromCsv.suggestions);
     expect(fromOcsf.unmapped).toBe(fromCsv.unmapped);
     expect(fromOcsf.scannedAt).toBe(fromCsv.scannedAt);
+    expect(read(`\uFEFF${ocsf}`).suggestions).toEqual(fromOcsf.suggestions);
   });
 });
 
@@ -134,13 +157,13 @@ describe("mapping Prowler findings to questions", () => {
     const a = answers(csv);
     expect(a["AWS-DATA-002"]).toBe("yes");
     expect(a["AWS-DATA-003"]).toBe("no");
-    // cap: partial — the checks only cover part of the question.
+    // cap: partial: the checks only cover part of the question.
     expect(a["AWS-BCK-001"]).toBe("partial");
     // One check fails while another passes.
     expect(a["AWS-DATA-001"]).toBe("partial");
     // MANUAL only: nothing decisive, so it stays for the assessor.
     expect(a["AWS-DATA-004"]).toBeUndefined();
-    // failIsInconclusive — a fail goes to review rather than No.
+    // failIsInconclusive: a fail goes to review rather than No.
     expect(a["AWS-DATA-006"]).toBeUndefined();
   });
 

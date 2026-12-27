@@ -30,6 +30,7 @@ describe("ScubaGoggles JSON", () => {
     expect(r).toMatchObject({ tool: "ScubaGoggles", toolVersion: "1.0.1", tenant: "example.com", domain: "example.com", scannedAt: "2026-10-08T22:00:00.000Z" });
     expect(new Set(checks(example).map((c) => c.id)).size + r.unmapped).toBe(26);
     expect(checks(example).find((c) => c.id === "GWS.GMAIL.4.2v1")).toMatchObject({ status: "fail", setting: "GWS.GMAIL.4.2v1 (Gmail, shall)" });
+    expect(read(`\uFEFF${example}`).suggestions).toEqual(r.suggestions);
   });
 
   it("says so when the file is cut off", () => {
@@ -54,6 +55,28 @@ describe("ScubaGoggles JSON", () => {
     const empty = JSON.parse(example);
     empty.Results = { gmail: [{ GroupName: "x", Controls: [] }] };
     expect(() => read(JSON.stringify(empty))).toThrow(/no policy results/);
+    const nonObject = JSON.parse(example);
+    nonObject.Results = "not-an-object";
+    expect(() => read(JSON.stringify(nonObject))).toThrow(/no policy results/);
+  });
+
+  it("skips null or non-object entries in Controls without crashing", () => {
+    const doc = JSON.parse(example);
+    doc.Results = {
+      gmail: [
+        null,
+        {
+          Controls: [
+            null,
+            42,
+            [],
+            { "Control ID": "GWS.GMAIL.4.2v1", Result: "Pass", Criticality: "Shall", Details: "ok" },
+          ],
+        },
+      ],
+    };
+    const r = read(JSON.stringify(doc));
+    expect(r.suggestions.some((s) => s.question === "GO-GML-001")).toBe(true);
   });
 
   it("warns when the report carries different policy versions, but still lines the policies up", () => {
@@ -171,6 +194,7 @@ describe("the ScubaGoggles importer crownguard registers", () => {
     expect(scubagogglesImporter.detect(example)).toBe(true);
     expect(scubagogglesImporter.detect(fixture("prowler-aws.csv"))).toBe(false);
     expect(scubagogglesImporter.detect(fixture("m365-secure-scan.json"))).toBe(false);
+    expect(scubagogglesImporter.detect('plain text mentioning "Results" and "Tool": "ScubaGoggles"')).toBe(false);
   });
 });
 
@@ -184,8 +208,8 @@ describe("stripping HTML out of Details", () => {
     expect(evidenceText(`${"<a".repeat(50_000)}<>tail`)).not.toContain("<a");
   });
 
-  it("leaves an out-of-range or surrogate character reference as written instead of failing the import", () => {
-    expect(evidenceText("a &#x110000; b &#1114112; c &#xD800; d")).toBe("a &#x110000; b &#1114112; c &#xD800; d");
+  it("leaves an out-of-range, NUL, malformed or surrogate character reference as written instead of failing the import", () => {
+    expect(evidenceText("a &#x110000; b &#1114112; c &#xD800; d &#0; e &#10abc;")).toBe("a &#x110000; b &#1114112; c &#xD800; d &#0; e &#10abc;");
     expect(evidenceText("max &#x10FFFF;")).toBe("max \u{10FFFF}");
   });
 

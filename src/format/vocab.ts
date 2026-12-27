@@ -17,8 +17,24 @@ export type Answer = keyof typeof answerLabels;
 /** An answer's label, or "Unanswered". */
 export const answerText = (a: Answer | undefined) => (a ? answerLabels[a] : "Unanswered");
 
+/** A `YYYY-MM-DD` calendar date. */
+export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** True when `iso` is a valid `YYYY-MM-DD` calendar date (rejecting impossible dates such as `2026-02-31`). */
+export function isIsoDate(iso: string): boolean {
+  if (!ISO_DATE.test(iso)) return false;
+  const [y, m, d] = iso.split("-").map(Number);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d);
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
 /** A YYYY-MM-DD date as "15 September 2026", read as a calendar day so the time zone never shifts it. */
-export const dayText = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+export const dayText = (iso: string) =>
+  isIsoDate(iso)
+    ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+    : iso;
 /** Full timestamp with time zone, e.g. "8 October 2026 at 5:42 pm AEDT". */
 export const stampText = (d: Date) =>
   d.toLocaleString("en-AU", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
@@ -118,6 +134,10 @@ export type EssentialsChapter = (typeof essentialsChapters)[number];
 /** The prefix ASD puts on each chapter's action ids, e.g. IT.PRO-13.4 and CL.GOV-01.x1. */
 export const essentialsActionPrefix = { "enterprise-it": "IT", cloud: "CL" } as const satisfies Record<EssentialsChapter, string>;
 
-/** A `YYYY-MM-DD` calendar date. */
-export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-export const isoDate = z.string().regex(ISO_DATE, "YYYY-MM-DD");
+/**
+ * A date field in a saved assessment. Checks the shape only: one impossible date such as `2026-02-31` must never stop
+ * a whole file from opening, and the engine already treats it as no date.
+ */
+export const savedDate = z.string().regex(ISO_DATE, "YYYY-MM-DD");
+/** A date in crownguard's own content, where an impossible calendar date is a mistake to fix. */
+export const isoDate = savedDate.refine(isIsoDate, "valid calendar date (YYYY-MM-DD)");

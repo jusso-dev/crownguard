@@ -1,4 +1,4 @@
-import { assertImportRows, assertImportText } from "./limits";
+import { assertImportRows, assertImportText, stripBom } from "./limits";
 import type { ScanStatus } from "../format/vocab";
 import { buildScanResult, type CheckRow } from "./aggregate";
 import type { ScanImporter } from "./types";
@@ -45,11 +45,11 @@ function stripTags(s: string): string {
 function stripHtml(s: string): string {
   const entities = new Map(Object.entries({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " }));
   return stripTags(s.replace(/<br\s*\/?>/gi, " "))
-    .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) => {
+    .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (m, e: string) => {
       if (e[0] === "#") {
         const code = e[1]?.toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-        // Past U+10FFFF fromCodePoint throws, and a lone surrogate isn't text: either stays as written.
-        return isNaN(code) || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? m : String.fromCodePoint(code);
+        // Past U+10FFFF fromCodePoint throws, NUL isn't valid XML text, and a lone surrogate isn't text: stay as written.
+        return isNaN(code) || code <= 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? m : String.fromCodePoint(code);
       }
       return entities.get(e.toLowerCase()) ?? m;
     })
@@ -106,12 +106,19 @@ const read: ScanImporter["read"] = (text, mapping) => {
   assertImportText(text);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(stripBom(text));
   } catch {
     throw new Error("this ScubaGoggles file isn't valid JSON, so it may be cut off or incomplete. Pick the ScubaResults file ScubaGoggles wrote");
   }
-  const doc = parsed as { MetaData?: Record<string, unknown>; Results?: Record<string, unknown> };
-  const tool = str(doc?.MetaData?.Tool);
+  const doc =
+    parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as { MetaData?: unknown; Results?: unknown })
+      : undefined;
+  const meta =
+    doc?.MetaData && typeof doc.MetaData === "object" && !Array.isArray(doc.MetaData)
+      ? (doc.MetaData as Record<string, unknown>)
+      : undefined;
+  const tool = str(meta?.Tool);
   if (tool === "ScubaGear")
     throw new Error(
       "this is a ScubaGear report for Microsoft 365. crownguard reads ScubaGoggles reports for Google Workspace; ScubaGear reports can't be imported",
@@ -123,14 +130,20 @@ const read: ScanImporter["read"] = (text, mapping) => {
 
   const controls: ScubaControl[] = [];
   let rawControls = 0;
-  for (const groups of Object.values(doc.Results ?? {})) {
+  const results =
+    doc?.Results && typeof doc.Results === "object" && !Array.isArray(doc.Results)
+      ? (doc.Results as Record<string, unknown>)
+      : {};
+  for (const groups of Object.values(results)) {
     if (!Array.isArray(groups)) continue;
     for (const group of groups) {
-      const list = (group as { Controls?: unknown })?.Controls;
+      if (!group || typeof group !== "object" || Array.isArray(group)) continue;
+      const list = (group as { Controls?: unknown }).Controls;
       if (!Array.isArray(list)) continue;
       rawControls += list.length;
       assertImportRows(rawControls, undefined, "ScubaGoggles scan");
       for (const c of list) {
+        if (!c || typeof c !== "object" || Array.isArray(c)) continue;
         const row = c as Record<string, unknown>;
         const id = str(row["Control ID"]).trim();
         if (id) controls.push({ id, result: str(row.Result), criticality: str(row.Criticality).trim(), details: str(row.Details) });
@@ -139,18 +152,18 @@ const read: ScanImporter["read"] = (text, mapping) => {
   }
   if (!controls.length) throw new Error("this ScubaGoggles report has no policy results in it");
 
-  const domain = str(doc.MetaData?.DomainName).trim() || "Google Workspace";
+  const domain = str(meta?.DomainName).trim() || "Google Workspace";
   return buildScanResult(mapping, controls.map(toRow), {
-    toolVersion: str(doc.MetaData?.ToolVersion).trim() || undefined,
+    toolVersion: str(meta?.ToolVersion).trim() || undefined,
     tenant: domain,
     domain,
-    scannedAt: str(doc.MetaData?.TimestampZulu).trim() || new Date(0).toISOString(),
+    scannedAt: str(meta?.TimestampZulu).trim() || new Date(0).toISOString(),
   }, baseId);
 };
 
 function toRow(c: ScubaControl): CheckRow {
   const status = toStatus(c.result);
-  const product = products.get(c.id.split(".")[1] ?? "") ?? "SCuBA";
+  const product = products.get((c.id.split(".")[1] ?? "").toUpperCase()) ?? "SCuBA";
   return {
     id: c.id,
     status,
@@ -162,7 +175,8 @@ function toRow(c: ScubaControl): CheckRow {
   };
 }
 
-const looksLike = (text: string) => text.includes('"Results"') && /"Tool"\s*:\s*"ScubaGoggles"/.test(text);
+const looksLike = (text: string) =>
+  /^\s*\{/.test(stripBom(text)) && text.includes('"Results"') && /"Tool"\s*:\s*"ScubaGoggles"/.test(text);
 
 /** CISA's ScubaGoggles: `ScubaResults*.json` from a Google Workspace assessment. */
 export const scubagogglesImporter: ScanImporter = {

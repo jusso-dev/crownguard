@@ -58,9 +58,9 @@ function SocWorkbookImportCard({ compact = false }: { compact?: boolean }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-ink">Already completed the official SOC-CMM Excel workbook?</p>
           <p className="mt-0.5 text-xs text-muted">
-            Import your <span className="font-mono">.xlsx</span> file (SOC-CMM v2.3 or v2.4, Basic or Advanced) to keep
-            its exact maturity, capability, target, NIST CSF and comment values for an executive PDF and Word (.docx)
-            report. Everything stays in your browser.
+            Import your <span className="font-mono">.xlsx</span> file (SOC-CMM v2.3 or v2.4, Basic or Advanced, up to 25 MB)
+            to keep its exact maturity, capability, target, NIST CSF and comment values for an executive PDF, Word (.docx),
+            CSV or XLSX report. Everything stays in your browser.
           </p>
         </div>
         <Button variant="secondary" loading={busy} onClick={() => input.current?.click()}>
@@ -99,6 +99,8 @@ export function SocStep() {
   const active = useStore((s) => s.assessment.progress?.socSection);
   const setActive = useStore((s) => s.setSocSection);
   const heading = useRef<HTMLHeadingElement>(null);
+  const [filter, setFilter] = useState<"all" | "unanswered">("all");
+  const [editingId, setEditingId] = useState<string | null>(null);
   const module = catalogue.soc;
   const standalone = modeOf(assessment) === "soc";
 
@@ -231,6 +233,53 @@ export function SocStep() {
               </tbody>
             </table>
           </div>
+
+          <details className="mt-5 border-t border-rule pt-4 text-sm" data-testid="soc-workbook-details">
+            <summary className="cursor-pointer font-medium text-ink-2 transition-colors [@media(hover:hover)]:hover:text-ink">
+              Inspect imported aspect scores{commentTotal > 0 ? ` and ${commentTotal} assessor comment${commentTotal === 1 ? "" : "s"}` : ""}
+            </summary>
+            <div className="mt-4 space-y-5">
+              {wb.domains.map((d) => (
+                <div key={d.id}>
+                  <h3 className="text-sm font-semibold text-ink">{d.name}</h3>
+                  <div className="mt-2 overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead className="mono-label text-left text-muted [&_th]:whitespace-nowrap [&_th]:pb-2 [&_th]:pr-3 [&_th]:font-medium">
+                        <tr>
+                          <th>Aspect</th>
+                          <th>Scope</th>
+                          <th>Maturity</th>
+                          <th>Capability</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-rule tabular-nums [&_td]:py-1.5 [&_td]:pr-3">
+                        {d.aspects.map((a) => (
+                          <tr key={a.id}>
+                            <td className="font-medium text-ink">{a.name}</td>
+                            <td className="text-muted">{a.inScope ? "In scope" : "Out of scope"}</td>
+                            <td>{!a.inScope ? "–" : a.maturity === null ? "Not assessed" : `${fmt(a.maturity, true)} / 5`}</td>
+                            <td>{!a.inScope || a.capability === null ? "–" : `${fmt(a.capability, true)} / 3`}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {d.aspects.some((a) => (a.comments?.length ?? 0) > 0) && (
+                    <ul className="mt-2.5 space-y-1.5 text-xs text-ink-2">
+                      {d.aspects.flatMap((a) =>
+                        (a.comments ?? []).map((c, idx) => (
+                          <li key={`${a.id}-${c.ref}-${idx}`} className="rounded-[var(--radius-control)] border border-rule bg-paper px-3 py-2">
+                            <span className="font-medium text-ink">{a.name}</span>
+                            {c.ref ? <span className="ml-1.5 font-mono text-[0.6875rem] text-muted">({c.ref})</span> : null}: {c.text}
+                          </li>
+                        )),
+                      )}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+          </details>
         </Card>
         <div className="mt-4">
           <Provider value={soc.provider} />
@@ -265,7 +314,10 @@ export function SocStep() {
               key={d.id}
               type="button"
               aria-current={selected ? "true" : undefined}
-              onClick={() => setActive(d.id)}
+              onClick={() => {
+                setEditingId(null);
+                setActive(d.id);
+              }}
               className={`-mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm transition-colors duration-150 ${
                 selected ? "border-accent font-medium text-ink" : "border-transparent text-muted [@media(hover:hover)]:hover:border-rule-2 [@media(hover:hover)]:hover:text-ink"
               }`}
@@ -295,42 +347,127 @@ export function SocStep() {
             Leave an aspect out of scoring only when your organisation genuinely doesn&apos;t need it. If you need it but don&apos;t have it, rate it 0.
           </p>
         )}
-        {domainResult.aspects.map((aspect) => (
-          <div key={aspect.id} className="mt-8" data-aspect={aspect.id}>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-sans text-base font-semibold tracking-normal">{aspect.name}</h3>
-              {domain.scopable && (
-                <label className="inline-flex items-center gap-2 text-sm text-ink-2">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-[var(--color-accent)]"
-                    aria-label={`${aspect.name}: not needed here (leave out of scoring)`}
-                    checked={!aspect.inScope}
-                    onChange={(e) => useStore.getState().setSocScope(aspect.id, !e.target.checked)}
-                  />
-                  Not needed here (leave out of scoring)
-                </label>
-              )}
-            </div>
-            {aspect.inScope ? (
-              <div className="mt-3 space-y-3">
-                {questions
-                  .filter((q) => q.aspect === aspect.id)
-                  .map((q) => (
-                    <SocQuestionCard key={q.id} q={q} />
-                  ))}
+        {(() => {
+          const isAnswered = (q: SocQuestion) => soc.answers[q.id] === "unknown" || isRating(q, soc.answers[q.id]);
+          const domainQs = domainResult.aspects.flatMap((a) => (a.inScope ? questions.filter((q) => q.aspect === a.id) : []));
+          const domainUnanswered = domainQs.filter((q) => !isAnswered(q)).length;
+          const visibleCount =
+            filter === "all"
+              ? domainQs.length
+              : domainQs.filter((q) => !isAnswered(q) || q.id === editingId).length;
+          const otherUnanswered =
+            filter === "unanswered" && visibleCount === 0
+              ? result.domains.find(
+                  (d) =>
+                    d.id !== domain.id &&
+                    d.aspects.some((a) => a.inScope && questions.some((q) => q.aspect === a.id && !isAnswered(q))),
+                )
+              : undefined;
+          return (
+            <>
+              <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter SOC questions in this domain" data-testid="soc-filter">
+                {(
+                  [
+                    { id: "all", label: "All", count: domainQs.length },
+                    { id: "unanswered", label: "Unanswered", count: domainUnanswered },
+                  ] as const
+                ).map((opt) => {
+                  const on = filter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => {
+                        setEditingId(null);
+                        setFilter(opt.id);
+                      }}
+                      className={`min-h-8 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs transition-colors duration-150 ${
+                        on
+                          ? "border-ink bg-ink font-medium text-paper"
+                          : "border-field bg-surface text-ink-2 [@media(hover:hover)]:hover:border-ink/45 [@media(hover:hover)]:hover:text-ink"
+                      }`}
+                    >
+                      {opt.label}{" "}
+                      <span className={`ml-1 font-mono tabular-nums ${on ? "text-paper/80" : "text-muted"}`}>({opt.count})</span>
+                    </button>
+                  );
+                })}
               </div>
-            ) : (
-              <p className="mt-2 text-sm text-muted">Left out of scoring and out of the {domain.name.toLowerCase()} score.</p>
-            )}
-          </div>
-        ))}
+              {filter === "unanswered" && visibleCount === 0 ? (
+                <div className="mt-6 rounded-[var(--radius-card)] border border-rule bg-surface p-5 text-sm text-ink-2" role="status">
+                  <p>Every in-scope question in {domain.name} has been answered.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {otherUnanswered && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setEditingId(null);
+                          setActive(otherUnanswered.id);
+                          window.scrollTo({ top: 0 });
+                          focusHeading(heading);
+                        }}
+                      >
+                        Go to {otherUnanswered.name} →
+                      </Button>
+                    )}
+                    <Button variant="ghost" onClick={() => setFilter("all")}>
+                      Show all questions
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                domainResult.aspects.map((aspect) => {
+                  const aspectQs = questions
+                    .filter((q) => q.aspect === aspect.id)
+                    .filter((q) => filter === "all" || !isAnswered(q) || q.id === editingId);
+                  if (filter === "unanswered" && (!aspect.inScope || aspectQs.length === 0)) return null;
+                  return (
+                    <div key={aspect.id} className="mt-8" data-aspect={aspect.id}>
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h3 className="font-sans text-base font-semibold tracking-normal">{aspect.name}</h3>
+                        {domain.scopable && (
+                          <label className="inline-flex items-center gap-2 text-sm text-ink-2">
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-[var(--color-accent)]"
+                              aria-label={`${aspect.name}: not needed here (leave out of scoring)`}
+                              checked={!aspect.inScope}
+                              onChange={(e) => useStore.getState().setSocScope(aspect.id, !e.target.checked)}
+                            />
+                            Not needed here (leave out of scoring)
+                          </label>
+                        )}
+                      </div>
+                      {aspect.inScope ? (
+                        <div className="mt-3 space-y-3">
+                          {aspectQs.map((q) => (
+                            <SocQuestionCard
+                              key={q.id}
+                              q={q}
+                              onEditStart={() => setEditingId(q.id)}
+                              onEditEnd={() => setEditingId((cur) => (cur === q.id ? null : cur))}
+                            />
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-sm text-muted">Left out of scoring and out of the {domain.name.toLowerCase()} score.</p>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </>
+          );
+        })()}
         <div className="mt-8 flex flex-wrap items-center gap-3">
           {index < model.domains.length - 1 && (
             <Button
               variant="secondary"
               onClick={() => {
+                setEditingId(null);
                 setActive(model.domains[index + 1].id);
+                window.scrollTo({ top: 0 });
                 // Start the next domain at its heading, for keyboard and screen-reader users too.
                 focusHeading(heading);
               }}
@@ -425,29 +562,39 @@ function Targets() {
         These are SOC-CMM&apos;s default targets, a common baseline for a SOC that runs consistently. Set your own where the business
         needs more or less.
       </p>
-      <table className="mt-3 text-sm">
-        <thead className="mono-label text-left text-muted [&_th]:pb-2 [&_th]:pr-4 [&_th]:font-medium">
-          <tr>
-            <th>Domain</th>
-            <th>Maturity (1–{socScaleTop.maturity})</th>
-            <th>Capability (1–{socScaleTop.capability})</th>
-          </tr>
-        </thead>
-        <tbody className="[&_td]:py-1 [&_td]:pr-4">
-          {model.domains.map((d) => (
-            <tr key={d.id}>
-              <td className="text-ink">{d.name}</td>
-              <td>{select(d.id, "maturity", socScaleTop.maturity, `${d.name} maturity target`)}</td>
-              <td>{d.capability ? select(d.id, "capability", socScaleTop.capability, `${d.name} capability target`) : <span className="text-muted">–</span>}</td>
+      <div className="mt-3 overflow-x-auto">
+        <table className="text-sm">
+          <thead className="mono-label text-left text-muted [&_th]:pb-2 [&_th]:pr-4 [&_th]:font-medium">
+            <tr>
+              <th>Domain</th>
+              <th>Maturity (1–{socScaleTop.maturity})</th>
+              <th>Capability (1–{socScaleTop.capability})</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="[&_td]:py-1 [&_td]:pr-4">
+            {model.domains.map((d) => (
+              <tr key={d.id}>
+                <td className="text-ink">{d.name}</td>
+                <td>{select(d.id, "maturity", socScaleTop.maturity, `${d.name} maturity target`)}</td>
+                <td>{d.capability ? select(d.id, "capability", socScaleTop.capability, `${d.name} capability target`) : <span className="text-muted">–</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </details>
   );
 }
 
-function SocQuestionCard({ q }: { q: SocQuestion }) {
+function SocQuestionCard({
+  q,
+  onEditStart,
+  onEditEnd,
+}: {
+  q: SocQuestion;
+  onEditStart: () => void;
+  onEditEnd: () => void;
+}) {
   const soc = useStore((s) => s.assessment.soc);
   const setSocAnswer = useStore((s) => s.setSocAnswer);
   const setSocNote = useStore((s) => s.setSocNote);
@@ -474,7 +621,14 @@ function SocQuestionCard({ q }: { q: SocQuestion }) {
   );
 
   return (
-    <article className="rounded-[var(--radius-card)] border border-rule bg-surface p-5 sm:p-6" data-soc-question={q.id}>
+    <article
+      className="rounded-[var(--radius-card)] border border-rule bg-surface p-5 sm:p-6"
+      data-soc-question={q.id}
+      onFocus={onEditStart}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onEditEnd();
+      }}
+    >
       <div className="flex items-center gap-2.5">
         <span className="mono-label rounded-[4px] bg-sunken px-1.5 py-0.5 text-muted">{q.kind === "maturity" ? "Maturity" : "Capability"} 0–{socScaleTop[q.kind]}</span>
         <span className="font-mono text-[0.6875rem] text-muted">{q.id}</span>

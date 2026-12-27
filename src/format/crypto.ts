@@ -4,7 +4,7 @@ export const KDF = "PBKDF2-SHA-256" as const;
 export const ITERATIONS = 600_000;
 const ENVELOPE_VERSION = 1 as const;
 
-interface EncryptedEnvelope {
+export interface EncryptedEnvelope {
   crownguardEncrypted: typeof ENVELOPE_VERSION;
   kdf: typeof KDF;
   iterations: number;
@@ -36,7 +36,7 @@ const b64 = {
 };
 
 export function isEncryptedEnvelope(value: unknown): value is EncryptedEnvelope {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
   return (
     v.crownguardEncrypted === ENVELOPE_VERSION &&
@@ -46,6 +46,11 @@ export function isEncryptedEnvelope(value: unknown): value is EncryptedEnvelope 
     typeof v.iv === "string" &&
     typeof v.ciphertext === "string"
   );
+}
+
+/** True when a parsed JSON object carries the crownguard encryption marker, even from a newer or unsupported version. */
+export function hasEncryptedMarker(value: unknown): boolean {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, "crownguardEncrypted"));
 }
 
 async function deriveKey(passphrase: string, salt: BufferSource, iterations: number): Promise<CryptoKey> {
@@ -79,13 +84,15 @@ export async function encrypt(plaintext: string, passphrase: string): Promise<En
 /** Decrypt an envelope. Wrong passphrase and tampering both fail cleanly with the same class of error. */
 export async function decrypt(envelope: unknown, passphrase: string): Promise<string> {
   if (!passphrase) throw new CryptoError("Passphrase required.");
-  if (!envelope || typeof envelope !== "object") throw new CryptoError("Not an encrypted crownguard file.");
+  if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) throw new CryptoError("Not an encrypted crownguard file.");
   const v = envelope as Record<string, unknown>;
-  if (typeof v.crownguardEncrypted === "number" && v.crownguardEncrypted !== ENVELOPE_VERSION) {
+  if (typeof v.crownguardEncrypted === "number" && Number.isInteger(v.crownguardEncrypted) && v.crownguardEncrypted !== ENVELOPE_VERSION) {
     throw new CryptoError(`Unsupported encryption format (version ${v.crownguardEncrypted}).`);
   }
+  if (v.crownguardEncrypted === ENVELOPE_VERSION && typeof v.kdf === "string" && v.kdf !== KDF) {
+    throw new CryptoError("Unsupported key derivation.");
+  }
   if (!isEncryptedEnvelope(envelope)) throw new CryptoError("Not an encrypted crownguard file.");
-  if (envelope.kdf !== KDF) throw new CryptoError("Unsupported key derivation.");
   // The envelope is untrusted: an absurd count would hang the tab in PBKDF2 rather than fail.
   if (!Number.isInteger(envelope.iterations) || envelope.iterations < 1 || envelope.iterations > 10 * ITERATIONS)
     throw new CryptoError("Invalid encryption parameters.");
@@ -98,6 +105,9 @@ export async function decrypt(envelope: unknown, passphrase: string): Promise<st
     iv = b64.dec(envelope.iv);
     ciphertext = b64.dec(envelope.ciphertext);
   } catch {
+    throw new CryptoError("Encrypted data is damaged.");
+  }
+  if (salt.byteLength === 0 || iv.byteLength === 0 || ciphertext.byteLength < 16) {
     throw new CryptoError("Encrypted data is damaged.");
   }
 

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { assessmentSchema, SCHEMA_VERSION, type CrownJewel } from "../format/schema";
+import { describe, expect, it, vi } from "vitest";
+import { assessmentSchema, SCHEMA_VERSION, type Assessment, type CrownJewel } from "../format/schema";
 import { hasProgress } from "./store";
 import { clampStep, currentStep, migrateProgress, STEP_LAYOUT, stepIndex, stepsFor } from "./flow";
 import { emptyAssessment } from "../format/empty";
@@ -381,5 +381,269 @@ describe("importing a scan in the store", () => {
     a = useStore.getState().assessment;
     expect(a.answers["MS-ID-001"]).toBe("no");
     expect(a.evidence?.["MS-ID-001"]?.source).toBe("fourth");
+  });
+});
+
+describe("crash recovery and assessment file size limits", () => {
+  it("builds a plaintext recovery payload when unlocked and an encrypted envelope when a passphrase is active", async () => {
+    const { buildRecoveryPayload } = await import("./ErrorBoundary");
+    const { decryptJson, isEncryptedEnvelope } = await import("../format/crypto");
+    const a = { ...emptyAssessment(), org: { ...emptyAssessment().org, name: "Riverbend Health" } };
+
+    const plain = await buildRecoveryPayload(a, "hash123");
+    expect(plain.encrypted).toBe(false);
+    expect(plain.exceedsOpenLimit).toBe(false);
+    expect(plain.filename).toBe("riverbend-health.crownguard.json");
+    expect(JSON.parse(plain.text).org.name).toBe("Riverbend Health");
+
+    const enc = await buildRecoveryPayload(a, "hash123", "correct-horse-battery-staple");
+    expect(enc.encrypted).toBe(true);
+    expect(enc.exceedsOpenLimit).toBe(false);
+    expect(enc.filename).toBe("riverbend-health.crownguard.json");
+    const parsed = JSON.parse(enc.text) as unknown;
+    expect(isEncryptedEnvelope(parsed)).toBe(true);
+    const decrypted = (await decryptJson(parsed, "correct-horse-battery-staple")) as { org: { name: string } };
+    expect(decrypted.org.name).toBe("Riverbend Health");
+
+    // Flags payloads exceeding the reopen byte limit so recovery warns instead of promising direct restore.
+    const { importLimits } = await import("../imports/limits");
+    const originalMax = importLimits.maxAssessmentBytes;
+    Object.assign(importLimits, { maxAssessmentBytes: 32 });
+    try {
+      const oversized = await buildRecoveryPayload(a, "hash123");
+      expect(oversized.exceedsOpenLimit).toBe(true);
+    } finally {
+      Object.assign(importLimits, { maxAssessmentBytes: originalMax });
+    }
+  });
+
+  it("blocks recovery backup downloads for locked or read-only newer-schema assessments", async () => {
+    const { canRecoverBackup } = await import("./ErrorBoundary");
+    const started = { ...emptyAssessment(), org: { ...emptyAssessment().org, name: "Riverbend Health" } };
+    expect(canRecoverBackup({ readOnly: false, assessment: started }, false)).toBe(true);
+    expect(canRecoverBackup({ readOnly: true, assessment: started }, false)).toBe(false);
+    expect(canRecoverBackup({ readOnly: false, assessment: started }, true)).toBe(false);
+    expect(canRecoverBackup({ readOnly: false, assessment: emptyAssessment() }, false)).toBe(false);
+  });
+
+  it("enforces the 32 MB assessment file size bound across bytes and UTF-8 text", async () => {
+    const { assertAssessmentBytes, assertAssessmentText, importLimits } = await import("../imports/limits");
+    expect(() => assertAssessmentBytes(importLimits.maxAssessmentBytes)).not.toThrow();
+    expect(() => assertAssessmentBytes(importLimits.maxAssessmentBytes + 1)).toThrow(/32 MB/);
+    expect(assertAssessmentText("hello 界")).toBe(9);
+  });
+});
+
+describe("ColorField state reconciliation", () => {
+  it("resets invalid hex text and touched state when resetKey bumps even if value is unchanged", async () => {
+    const { reconcileColorField } = await import("./ColorField");
+    const next = reconcileColorField(
+      { text: "ZZZ", seen: "#1f3a5f", seenReset: 0, touched: true },
+      "#1f3a5f",
+      1,
+    );
+    expect(next).toEqual({
+      text: "#1F3A5F",
+      seen: "#1f3a5f",
+      seenReset: 1,
+      touched: false,
+    });
+  });
+
+  it("clears touched on external value changes and keeps valid shorthand text while typing", async () => {
+    const { reconcileColorField } = await import("./ColorField");
+    expect(
+      reconcileColorField({ text: "ZZZ", seen: "#1f3a5f", seenReset: 0, touched: true }, "#4a1942", 0),
+    ).toEqual({
+      text: "#4A1942",
+      seen: "#4a1942",
+      seenReset: 0,
+      touched: false,
+    });
+    expect(
+      reconcileColorField({ text: "#0b5", seen: "#1f3a5f", seenReset: 0, touched: true }, "#00bb55", 0),
+    ).toEqual({
+      text: "#0b5",
+      seen: "#00bb55",
+      seenReset: 0,
+      touched: false,
+    });
+  });
+});
+
+describe("ResumeCard SOC workbook summary", () => {
+  it("reports imported workbook metadata, in-scope aspects and scored progress ratio", async () => {
+    const { summariseSocResume } = await import("./resumeSummary");
+    const { catalogue } = await import("../content/catalogue");
+    const { socMaturity } = await import("../engine/soc");
+    const a: Assessment = {
+      ...emptyAssessment(),
+      mode: "soc",
+      soc: {
+        answers: {},
+        outOfScope: ["network-monitoring"],
+        workbook: {
+          fileName: "riverbend-soc-cmm-2.4.2.xlsx",
+          importedAt: "2026-10-08T10:00:00Z",
+          version: "2.4.2, advanced version",
+          domains: [
+            {
+              id: "business",
+              name: "Business",
+              maturity: 3.42,
+              targetMaturity: 3,
+              capability: null,
+              aspects: [
+                { id: "business-drivers", name: "Business Drivers", maturity: 3.42, capability: null, inScope: true },
+              ],
+            },
+            {
+              id: "technology",
+              name: "Technology",
+              maturity: 2.95,
+              targetMaturity: 3,
+              capability: 2.15,
+              targetCapability: 2,
+              aspects: [
+                { id: "log-monitoring", name: "Log monitoring", maturity: 2.95, capability: 2.15, inScope: true },
+                { id: "network-monitoring", name: "Network Monitoring", maturity: null, capability: null, inScope: false },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    const socResult = socMaturity(catalogue.soc!.model, catalogue.soc!.questions, a.soc!);
+    expect(summariseSocResume(a, socResult)).toEqual({
+      kind: "workbook",
+      fileName: "riverbend-soc-cmm-2.4.2.xlsx",
+      version: "2.4.2, advanced version",
+      inScope: 2,
+      totalAspects: 3,
+      scoredAspects: 2,
+      overall: 3.19,
+      progressRatio: 1,
+    });
+  });
+
+  it("computes partial ratios and omits the progress bar when no in-scope aspects are scored", async () => {
+    const { summariseSocResume } = await import("./resumeSummary");
+    const partial: Assessment = {
+      ...emptyAssessment(),
+      mode: "soc",
+      soc: {
+        answers: {},
+        outOfScope: [],
+        workbook: {
+          fileName: "partial.xlsx",
+          importedAt: "2026-10-08T10:00:00Z",
+          domains: [
+            {
+              id: "business",
+              name: "Business",
+              maturity: 3,
+              targetMaturity: 3,
+              capability: null,
+              aspects: [
+                { id: "business-drivers", name: "Business Drivers", maturity: 3, capability: null, inScope: true },
+                { id: "charter", name: "Charter", maturity: null, capability: null, inScope: true },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    expect(summariseSocResume(partial)).toMatchObject({
+      kind: "workbook",
+      inScope: 2,
+      totalAspects: 2,
+      scoredAspects: 1,
+      progressRatio: 0.5,
+    });
+
+    const unscored: Assessment = {
+      ...partial,
+      soc: {
+        ...partial.soc!,
+        workbook: {
+          ...partial.soc!.workbook!,
+          domains: [
+            {
+              ...partial.soc!.workbook!.domains[0],
+              maturity: null,
+              aspects: [
+                { id: "business-drivers", name: "Business Drivers", maturity: null, capability: null, inScope: true },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    expect(summariseSocResume(unscored)).toMatchObject({
+      kind: "workbook",
+      inScope: 1,
+      scoredAspects: 0,
+      progressRatio: null,
+    });
+  });
+
+  it("reports manual SOC question progress when no workbook is imported", async () => {
+    const { summariseSocResume } = await import("./resumeSummary");
+    const { catalogue } = await import("../content/catalogue");
+    const { socMaturity } = await import("../engine/soc");
+    const a: Assessment = {
+      ...emptyAssessment(),
+      mode: "soc",
+      soc: { answers: { "SOC-BUS-001": 3 }, outOfScope: [] },
+    };
+    const socResult = socMaturity(catalogue.soc!.model, catalogue.soc!.questions, a.soc!);
+    expect(summariseSocResume(a, socResult)).toEqual({
+      kind: "manual",
+      answered: 1,
+      total: socResult.total,
+      progressRatio: 1 / socResult.total,
+    });
+  });
+});
+
+describe("ephemeral mode reactivity and branding cover preview", () => {
+  it("notifies every ephemeral subscriber immediately when the flag toggles", async () => {
+    const items = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => items.get(k) ?? null,
+      setItem: (k: string, v: string) => { items.set(k, v); },
+      removeItem: (k: string) => { items.delete(k); },
+    });
+    const { notifyEphemeral, subscribeEphemeral } = await import("./PrivacyControls");
+    const { isEphemeralMode, setEphemeralMode } = await import("./persistence");
+    const seenA: boolean[] = [];
+    const seenB: boolean[] = [];
+    const unsubA = subscribeEphemeral(() => seenA.push(isEphemeralMode()));
+    const unsubB = subscribeEphemeral(() => seenB.push(isEphemeralMode()));
+    try {
+      setEphemeralMode(true);
+      notifyEphemeral();
+      expect(seenA.at(-1)).toBe(true);
+      expect(seenB.at(-1)).toBe(true);
+      setEphemeralMode(false);
+      notifyEphemeral();
+      expect(seenA.at(-1)).toBe(false);
+      expect(seenB.at(-1)).toBe(false);
+    } finally {
+      unsubA();
+      unsubB();
+      setEphemeralMode(false);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("applies break-words to the protective marking in the BrandingStep cover preview", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { BrandingStep } = await import("./steps/BrandingStep");
+    const html = renderToStaticMarkup(createElement(BrandingStep));
+    expect(html).toContain(
+      `class="break-words text-[10px] font-semibold tracking-wider">${emptyAssessment().branding.marking}</div>`,
+    );
   });
 });

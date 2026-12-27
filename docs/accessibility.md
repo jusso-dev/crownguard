@@ -17,7 +17,7 @@ crownguard targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA. Automated
 
 ## Known limitations
 
-- **The PDF report is not tagged.** Its structure isn't exposed to screen readers and it doesn't reflow. For assistive technology, use the on-screen Review step alongside the CSV/XLSX risk register export on the Report step (full crown-jewel assessments), the CSV/XLSX export on the AI register step (standalone AI registers), or the editable Word (.docx) report on the Report step (standalone SOC maturity runs have no CSV/XLSX export). PDF tagging is tracked separately.
+- **The PDF report is not tagged.** Its structure isn't exposed to screen readers and it doesn't reflow. For assistive technology, use the on-screen Review step (including plain-text and Markdown baseline comparison exports) alongside the CSV/XLSX risk register export on the Report step (full crown-jewel assessments), the CSV/XLSX export on the AI register and Report steps (standalone AI use-case registers, and full assessments that include an AI register), or the editable Word (.docx) report and CSV/XLSX SOC maturity exports on the Report step (standalone SOC maturity assessments, and full assessments that include SOC maturity). PDF tagging is tracked separately.
 - **Cover preview colours.** The branding cover preview draws the report's own colours, so if you choose brand colours with low contrast the preview text can be hard to read. The report itself darkens text to stay readable (see the note on the Branding step).
 - **A screen-reader pass is a human job.** The VoiceOver and NVDA run-throughs below have not been run yet; everything marked "automated" above is verified on every CI run instead.
 - This is a self-assessment tool, not a formal third-party audit.
@@ -78,7 +78,7 @@ Items marked **automated** are verified on every CI run. Items marked **NOT RUN*
 | Language of page (3.1.1) | Automated (axe) | `lang="en-AU"` |
 | On focus / on input (3.2.1 / 3.2.2) | Automated (axe) | |
 | Consistent navigation / identification (3.2.3 / 3.2.4) | Automated (axe) | |
-| Error identification / labels / suggestion (3.3.*) | Automated (axe + Playwright) | ABN, N/A reason and colour hex: `aria-invalid`, `aria-describedby`, plain-language fix text |
+| Error identification / labels / suggestion (3.3.*) | Automated (axe + Playwright) | ABN, N/A reason, colour hex, logo upload, AI register owner email / review-date order, passphrase / unlock and baseline comparison unlock errors: `aria-invalid`, `aria-describedby`, plain-language fix text |
 | Redundant entry (3.3.7) | N/A | |
 | Accessible authentication (3.3.8) | N/A | No auth |
 

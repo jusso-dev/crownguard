@@ -193,9 +193,9 @@ export function decodeXml(s: string): string {
 
 function parseAttrs(tag: string): Record<string, string> {
   const attrs: Record<string, string> = {};
-  const re = /([A-Za-z_][\w:.-]*)\s*=\s*"([^"]*)"/g;
+  const re = /([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(tag)) !== null) attrs[m[1]] = decodeXml(m[2]);
+  while ((m = re.exec(tag)) !== null) attrs[m[1]] = decodeXml(m[2] ?? m[3] ?? "");
   return attrs;
 }
 
@@ -210,9 +210,13 @@ function extractTextRuns(xml: string): string {
 
 function parseSharedStrings(xml: string): string[] {
   const out: string[] = [];
-  const re = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
+  const re = /<(?:[A-Za-z0-9_]+:)?si\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?si>/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(xml)) !== null) out.push(extractTextRuns(m[1]));
+  while ((m = re.exec(xml)) !== null) {
+    // Strip East Asian phonetic ruby runs (<rPh><t>...</t></rPh>) so they aren't appended to the cell text.
+    const body = m[1].replace(/<(?:[A-Za-z0-9_]+:)?rPh\b[^>]*>[\s\S]*?<\/(?:[A-Za-z0-9_]+:)?rPh>/g, "");
+    out.push(extractTextRuns(body));
+  }
   return out;
 }
 
@@ -229,13 +233,13 @@ export interface XlsxSheet {
   cell(ref: string): string | undefined;
 }
 
-const CELL_REF_RE = /^([A-Z]+)(\d+)$/;
+const CELL_REF_RE = /^([A-Za-z]+)(\d+)$/;
 
 function parseWorksheet(name: string, xml: string, sharedStrings: readonly string[]): XlsxSheet {
   const rows: XlsxRow[] = [];
   const byRef = new Map<string, string>();
-  const rowRe = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g;
-  const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+  const rowRe = /<(?:[A-Za-z0-9_]+:)?row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?row>)/g;
+  const cellRe = /<(?:[A-Za-z0-9_]+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?c>)/g;
   let rm: RegExpExecArray | null;
   let implicitRow = 0;
 
@@ -256,13 +260,14 @@ function parseWorksheet(name: string, xml: string, sharedStrings: readonly strin
       if (!ref) continue;
       const refMatch = CELL_REF_RE.exec(ref);
       if (!refMatch) continue;
-      const col = refMatch[1];
+      const col = refMatch[1].toUpperCase();
+      const normRef = `${col}${refMatch[2]}`;
       const type = attrs.t;
       let val: string | undefined;
       if (type === "inlineStr") {
         val = extractTextRuns(inner);
       } else {
-        const vm = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(inner);
+        const vm = /<(?:[A-Za-z0-9_]+:)?v\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?v>/.exec(inner);
         if (vm) {
           const raw = decodeXml(vm[1]);
           if (type === "s") {
@@ -279,7 +284,7 @@ function parseWorksheet(name: string, xml: string, sharedStrings: readonly strin
       }
       if (val !== undefined && val !== "") {
         cells[col] = val;
-        byRef.set(ref, val);
+        byRef.set(normRef, val);
       }
     }
     if (Object.keys(cells).length > 0) rows.push({ row: rowNum, cells });
@@ -297,11 +302,22 @@ export interface XlsxWorkbook {
   readSheet(name: string): Promise<XlsxSheet | undefined>;
 }
 
-/** Normalize a relative target from `xl/_rels/workbook.xml.rels` into its ZIP entry path. */
-function resolveXlPath(target: string): string {
-  const clean = target.replace(/\\/g, "/").replace(/^\/+/, "");
-  if (clean.startsWith("xl/")) return clean;
-  return `xl/${clean}`;
+/** Normalize a relative target from `xl/_rels/workbook.xml.rels` into its ZIP entry path, rejecting root traversal. */
+function resolveXlPath(target: string): string | undefined {
+  const raw = target.replace(/\\/g, "/");
+  const rooted = raw.startsWith("/");
+  const stripped = raw.replace(/^\/+/, "");
+  const parts = rooted || stripped.startsWith("xl/") ? [] : ["xl"];
+  for (const seg of stripped.split("/")) {
+    if (!seg || seg === ".") continue;
+    if (seg === "..") {
+      if (parts.length === 0) return undefined;
+      parts.pop();
+    } else {
+      parts.push(seg);
+    }
+  }
+  return parts.length > 0 ? parts.join("/") : undefined;
 }
 
 /** Open an `.xlsx` workbook from raw bytes without inflating unused sheets or drawings. */
@@ -351,21 +367,22 @@ export async function readXlsxWorkbook(bytes: Uint8Array): Promise<XlsxWorkbook>
   if (!workbookXml || !relsXml) throw new Error("file is not a valid .xlsx workbook (missing xl/workbook.xml)");
 
   const relMap = new Map<string, string>();
-  const relRe = /<Relationship\b([^>]*?)\/?>/g;
+  const relRe = /<(?:[A-Za-z0-9_]+:)?Relationship\b([^>]*?)\/?>/g;
   let rm: RegExpExecArray | null;
   while ((rm = relRe.exec(relsXml)) !== null) {
     const attrs = parseAttrs(rm[1]);
-    if (attrs.Id && attrs.Target) relMap.set(attrs.Id, resolveXlPath(attrs.Target));
+    const resolved = attrs.Target ? resolveXlPath(attrs.Target) : undefined;
+    if (attrs.Id && resolved) relMap.set(attrs.Id, resolved);
   }
 
   const sheetTargets = new Map<string, string>();
   const sheetNames: string[] = [];
-  const sheetRe = /<sheet\b([^>]*?)\/?>/g;
+  const sheetRe = /<(?:[A-Za-z0-9_]+:)?sheet\b([^>]*?)\/?>/g;
   let sm: RegExpExecArray | null;
   while ((sm = sheetRe.exec(workbookXml)) !== null) {
     const attrs = parseAttrs(sm[1]);
     const name = attrs.name;
-    const rid = attrs["r:id"];
+    const rid = attrs["r:id"] ?? Object.entries(attrs).find(([k]) => k.endsWith(":id"))?.[1];
     if (!name || !rid) continue;
     const target = relMap.get(rid);
     if (!target) continue;

@@ -1,4 +1,4 @@
-import { assertImportRows, assertImportText, importLimits } from "./limits";
+import { assertImportRows, assertImportText, importLimits, stripBom } from "./limits";
 import { z } from "zod";
 import { scanStatuses } from "../format/vocab";
 import { buildScanResult } from "./aggregate";
@@ -43,7 +43,8 @@ const licenceTier = (skus: string[]) => skuTiers.find(([re]) => skus.some((s) =>
  * The fields the schema needs: `summary.tenant.primary_domain` and `findings`. `license_skus` is optional (the schema
  * defaults it), so a file without one is still M365-Secure rather than falling through to another importer.
  */
-const looksLike = (text: string) => ['"summary"', '"findings"', '"primary_domain"'].every((k) => text.includes(k));
+const looksLike = (text: string) =>
+  /^\s*\{/.test(stripBom(text)) && ['"summary"', '"findings"', '"primary_domain"'].every((k) => text.includes(k));
 
 export const m365SecureImporter: ScanImporter = {
   id: "m365-secure",
@@ -61,7 +62,7 @@ export const m365SecureImporter: ScanImporter = {
     assertImportText(text);
     let raw: unknown;
     try {
-      raw = JSON.parse(text);
+      raw = JSON.parse(stripBom(text));
     } catch {
       throw new Error("this doesn't look like an M365-Secure results file (_Assessment-Results_<domain>.json)");
     }
@@ -72,7 +73,10 @@ export const m365SecureImporter: ScanImporter = {
     const { summary, findings } = parsed.data;
     return buildScanResult(
       mapping,
-      findings.map((f) => ({ id: f.check_id, status: f.status, setting: f.setting, current: f.current_value, expected: f.expected_value })),
+      findings.flatMap((f) => {
+        const id = f.check_id.trim();
+        return id ? [{ id, status: f.status, setting: f.setting, current: f.current_value, expected: f.expected_value }] : [];
+      }),
       {
         tenant: summary.tenant.display_name || summary.tenant.primary_domain,
         domain: summary.tenant.primary_domain,

@@ -1,4 +1,4 @@
-import { assertImportRows, assertImportText } from "./limits";
+import { assertImportRows, assertImportText, stripBom } from "./limits";
 import type { ScanStatus } from "../format/vocab";
 import { buildScanResult, type CheckRow } from "./aggregate";
 import { parseCsv, readTable, yesNo } from "./csv";
@@ -72,7 +72,7 @@ function toFinding(row: Record<Exclude<Column, "muted">, string>, muted: boolean
 function readCsv(text: string): Finding[] {
   const { found, records } = readTable(parseCsv(text, { label: "Prowler scan" }), columns);
   if (!found.has("check") || !found.has("status")) throw new Error("this isn't a Prowler CSV: it needs at least the CHECK_ID and STATUS columns");
-  return records.map((r) => toFinding(r, yesNo(r.muted) === true));
+  return records.map((r) => toFinding(r, yesNo(r.muted) === true)).filter((f) => f.check !== "");
 }
 
 type OcsfFinding = {
@@ -92,18 +92,18 @@ const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "n
 function readOcsf(text: string): Finding[] {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(stripBom(text));
   } catch {
     throw new Error("this isn't Prowler JSON-OCSF output: it isn't valid JSON");
   }
   const rows = (Array.isArray(parsed) ? parsed : [parsed]) as OcsfFinding[];
   assertImportRows(rows.length, undefined, "Prowler scan");
-  if (!rows.length || rows.some((r) => !r || typeof r !== "object" || !str(r.metadata?.event_code).trim()))
+  if (!rows.length || rows.some((r) => !r || typeof r !== "object" || Array.isArray(r) || !str(r.metadata?.event_code).trim()))
     throw new Error("this isn't Prowler JSON-OCSF output: findings need metadata.event_code");
 
   // Prowler versions have put the muted flag in each of these places, and older ones only said so in the detail text.
   const muted = (r: OcsfFinding) =>
-    [r.muted, r.finding_info?.muted, r.unmapped?.muted].some((v) => yesNo(String(v)) === true) || /^muted\b/i.test(str(r.status_detail));
+    [r.muted, r.finding_info?.muted, r.unmapped?.muted].some((v) => yesNo(str(v)) === true) || /^muted\b/i.test(str(r.status_detail));
   return rows.map((r) => {
     const firstResource = Array.isArray(r.resources) ? r.resources[0] : undefined;
     return toFinding(
@@ -147,7 +147,7 @@ function checkRow(id: string, findings: Finding[]): CheckRow {
   return {
     id,
     status,
-    setting: findings[0].title ?? "",
+    setting: findings.find((f) => f.title)?.title ?? "",
     // The count is what the scan found. The wizard shows `current` and the report shows `count`, so it goes in both.
     current: count,
     expected: status === "review" ? "reviewed by the assessor" : "every resource passes this check",
@@ -156,13 +156,23 @@ function checkRow(id: string, findings: Finding[]): CheckRow {
   };
 }
 
+const firstHeaderLine = (text: string) => {
+  const s = stripBom(text);
+  const start = s.search(/\S/);
+  if (start < 0) return "";
+  const slice = s.slice(start, start + 8192);
+  const end = slice.search(/[\r\n]/);
+  return end < 0 ? slice : slice.slice(0, end);
+};
+
 const looksLikeCsv = (text: string) => {
-  const header = text.replace(/^\uFEFF/, "").slice(0, 1000);
+  const header = firstHeaderLine(text);
   // JSON names these fields too (an M365-Secure or OCSF file), but a CSV never opens with a brace or bracket.
-  if (/^\s*[{[]/.test(header)) return false;
+  if (!header || /^[{[]/.test(header)) return false;
   return /CHECK_?ID/i.test(header) && /STATUS/i.test(header);
 };
-const looksLikeOcsf = (text: string) => text.includes('"event_code"') && text.includes('"status_code"') && /prowler/i.test(text);
+const looksLikeOcsf = (text: string) =>
+  /^\s*[[{]/.test(stripBom(text)) && text.includes('"event_code"') && text.includes('"status_code"') && /prowler/i.test(text);
 
 /**
  * Which cloud a Prowler report covers, from the fields Prowler fills in. Empty when the file doesn't say; the
@@ -208,6 +218,7 @@ export function prowlerImporter(platform: "aws" | "microsoft"): ScanImporter {
         else byCheck.set(f.check, [f]);
         const id = f.account || "unknown";
         const account = byAccount.get(id) ?? { id, name: f.accountName ?? "", findings: 0 };
+        if (!account.name && f.accountName) account.name = f.accountName;
         account.findings++;
         byAccount.set(id, account);
       }

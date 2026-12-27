@@ -17,9 +17,11 @@ import {
   inScope,
   isAgentic,
   isValidEmail,
+  isValidIsoDate,
   KILL_SWITCH_QUESTION,
   missingFields,
   newUseCase,
+  parseIsoDate,
   parseKillSwitchNote,
   shareWithDta,
   suggestsCriterion4,
@@ -343,5 +345,88 @@ describe("register dates", () => {
     expect(isValidEmail("alex.chen@riverbend.example")).toBe(true);
     expect(isValidEmail("not-an-email")).toBe(false);
     expect(isValidEmail("")).toBe(false);
+  });
+
+  it("rejects impossible calendar dates across parseIsoDate, missingFields, addMonths, aiFlags and shareWithDta", () => {
+    expect(parseIsoDate("2026-09-15")).toEqual({ year: 2026, month: 9, day: 15 });
+    expect(parseIsoDate("2026-02-31")).toBeNull();
+    expect(isValidIsoDate("2024-02-29")).toBe(true);
+    expect(isValidIsoDate("2000-02-29")).toBe(true);
+    for (const bad of ["2026-02-31", "2026-02-29", "1900-02-29", "2026-04-31", "2026-13-45", "2026-00-10", "2026-01-00", "0050-01-01", "2026-06-01T00:00:00Z", "", undefined]) {
+      expect(isValidIsoDate(bad), String(bad)).toBe(false);
+    }
+
+    const base = entry({
+      name: "Riverbend Assistant",
+      reference: "AI-2026-01",
+      description: "Summarises internal clinical policies.",
+      lifecycle: "operate",
+      technicalStandard: "not-applied",
+      technology: ["generative-ai"],
+      domains: ["corporate"],
+      usagePatterns: ["workplace-productivity"],
+      ownerName: "Alex Chen",
+      ownerEmail: "alex.chen@riverbend.example",
+      criteria: ["c4"],
+      inherentRisk: "high",
+      residualRisk: "medium",
+    });
+    expect(
+      missingFields({
+        ...base,
+        impactAssessmentDate: "2026-02-31",
+        lastReview: "2026-13-45",
+        nextReview: "2026-04-31",
+      }),
+    ).toEqual(["impactAssessmentDate", "lastReview", "nextReview"]);
+    expect(
+      missingFields({
+        ...base,
+        impactAssessmentDate: "2026-02-28",
+        lastReview: "2026-03-01",
+        nextReview: "2026-04-30",
+      }),
+    ).toEqual([]);
+
+    // addMonths leaves impossible dates and non-integer deltas unchanged instead of rolling over.
+    expect(addMonths("2026-02-31", 6)).toBe("2026-02-31");
+    expect(addMonths("2026-13-45", 6)).toBe("2026-13-45");
+    expect(addMonths("2026-02-29", 12)).toBe("2026-02-29");
+    expect(addMonths("2026-06-01", Number.NaN)).toBe("2026-06-01");
+    expect(addMonths("2024-02-29", 12)).toBe("2025-02-28");
+
+    // aiFlags ignores impossible review dates rather than rolling over or firing misleading comparisons.
+    expect(
+      aiFlags(
+        entry({ inherentRisk: "high", lastReview: "2025-01-01", nextReview: "2026-02-31", access: "none", autonomy: "assists" }),
+        asAt,
+      ),
+    ).toEqual([]);
+    expect(
+      aiFlags(
+        entry({ inherentRisk: "high", lastReview: "2026-13-45", nextReview: "2026-08-01", access: "none", autonomy: "assists" }),
+        asAt,
+      ),
+    ).toEqual(["The review due 2026-08-01 is overdue."]);
+
+    // shareWithDta rejects impossible calendar dates and invalid asAt dates.
+    expect(shareWithDta({ aiRegister: { entries: [], createdAt: "2026-02-31" } } as never, asAt)).toEqual({ overdue: false, soon: false });
+    expect(shareWithDta({ aiRegister: { entries: [], createdAt: "2026-13-45" } } as never, asAt)).toEqual({ overdue: false, soon: false });
+    expect(shareWithDta({ aiRegister: { entries: [], lastSharedWithDta: "2026-02-31", createdAt: "2026-06-01" } } as never, asAt)).toEqual({
+      overdue: false,
+      soon: false,
+    });
+    expect(shareWithDta({ aiRegister: { entries: [], createdAt: "2026-06-01" } } as never, new Date("not-a-date"))).toEqual({
+      overdue: false,
+      soon: false,
+    });
+  });
+
+  it("ignores whitespace-only groupOf values in groupWarning", () => {
+    const part = regEntry({ id: "a", name: "Copilot in Word", product: "Microsoft 365 Copilot", groupOf: "Microsoft 365 Copilot" }) as never;
+    const blankGroup = regEntry({ id: "b", name: "Microsoft 365 Copilot", product: "Microsoft 365 Copilot", groupOf: "   " }) as never;
+    const whole = regEntry({ id: "c", name: "Copilot Studio", product: "Microsoft 365 Copilot" }) as never;
+    expect(groupWarning([blankGroup, whole])).toBeUndefined();
+    expect(groupWarning([part, blankGroup])).toMatch(/registered both on its own .* and as parts of one/);
   });
 });

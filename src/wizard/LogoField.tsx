@@ -5,8 +5,9 @@ import { emptyAssessment } from "../format/empty";
 import { Button } from "./ui";
 
 const MAX_SIDE = 600;
+const MAX_DATA_URL_CHARS = 3_000_000;
 
-/** Re-encode any uploaded image as a bounded PNG (the PDF renderer only takes PNG/JPEG) and sample its colours. */
+/** Re-encode any uploaded image as a bounded PNG (or JPEG fallback if needed) and sample its colours. */
 async function processLogo(file: File): Promise<{ dataUrl: string; palette: ReturnType<typeof extractPalette>; backdropOn: (cover: string) => "none" | "white" }> {
   const url = URL.createObjectURL(file);
   try {
@@ -19,12 +20,16 @@ async function processLogo(file: File): Promise<{ dataUrl: string; palette: Retu
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(w * scale));
     canvas.height = Math.max(1, Math.round(h * scale));
-    const ctx = canvas.getContext("2d")!;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas 2D context unavailable");
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     const palette = extractPalette(pixels);
     const backdropOn = (cover: string) => chooseLogoBackdrop(pixels, canvas.width, canvas.height, cover);
-    return { dataUrl: canvas.toDataURL("image/png"), palette, backdropOn };
+    let dataUrl = canvas.toDataURL("image/png");
+    if (dataUrl.length > MAX_DATA_URL_CHARS) dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+    if (dataUrl.length > MAX_DATA_URL_CHARS) throw new Error("Encoded logo exceeds maximum size");
+    return { dataUrl, palette, backdropOn };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -51,7 +56,7 @@ export function LogoField({ testId }: { testId: string }) {
       setBranding({ logoDataUrl: dataUrl, logoBackdrop: backdropOn(cover), ...(untouched && fromLogo) });
       setSuggested(!untouched && fromLogo && (fromLogo.primary !== primary || fromLogo.accent !== accent) ? fromLogo : undefined);
     } catch {
-      setError("Couldn't read that image. Try a PNG, JPEG or SVG.");
+      setError("Couldn't read that image. Try a PNG, JPEG, WebP or SVG.");
     }
   }
 
@@ -60,7 +65,7 @@ export function LogoField({ testId }: { testId: string }) {
       <label htmlFor={id} className="text-sm font-medium text-ink">
         Logo
       </label>
-      <p className="mt-0.5 text-xs text-muted">PNG, JPEG, WebP or SVG. Appears on the report cover. Processed in your browser only.</p>
+      <p id={`${id}-hint`} className="mt-0.5 text-xs text-muted">PNG, JPEG, WebP or SVG. Appears on the report cover. Processed in your browser only.</p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         {logo && (
           <span className="grid h-12 w-28 place-items-center rounded-[var(--radius-control)] border border-rule bg-surface p-1.5">
@@ -73,6 +78,7 @@ export function LogoField({ testId }: { testId: string }) {
           accept="image/png,image/jpeg,image/webp,image/svg+xml"
           data-testid={testId}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-hint ${id}-error` : `${id}-hint`}
           className="min-w-0 max-w-full text-sm text-ink-2 file:mr-3 file:min-h-9 file:cursor-pointer file:rounded-[var(--radius-control)] file:border file:border-solid file:border-field file:bg-surface file:px-3.5 file:py-1.5 file:text-sm file:font-medium file:text-ink file:transition-colors [@media(hover:hover)]:file:hover:bg-sunken"
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -108,7 +114,7 @@ export function LogoField({ testId }: { testId: string }) {
         </div>
       )}
       {error && (
-        <p role="alert" className="mt-1.5 text-sm text-danger">
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-sm text-danger">
           {error}
         </p>
       )}

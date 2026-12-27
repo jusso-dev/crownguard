@@ -56,12 +56,17 @@ test("passphrase encrypts localStorage; reload unlocks; wrong passphrase fails c
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Enter passphrase" })).toBeVisible();
-  await page.getByLabel("Passphrase").fill("wrong-passphrase");
+  const unlockInput = page.getByLabel("Passphrase");
+  await unlockInput.fill("wrong-passphrase");
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByRole("alert")).toContainText(/Wrong passphrase|damaged/i);
+  await expect(unlockInput).toHaveAttribute("aria-invalid", "true");
+  await expect(unlockInput).toHaveAttribute("aria-describedby", "unlock-pass-error");
+  await expect(unlockInput).toBeFocused();
   await expect(page.getByLabel("Organisation name")).toHaveCount(0);
 
-  await page.getByLabel("Passphrase").fill("test-pass-1234");
+  await unlockInput.fill("test-pass-1234");
+  await expect(unlockInput).not.toHaveAttribute("aria-invalid", "true");
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByText("Welcome back")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Encrypted Org Pty Ltd" })).toBeVisible();
@@ -69,6 +74,23 @@ test("passphrase encrypts localStorage; reload unlocks; wrong passphrase fails c
   // Progress was on Environment after Next; open Organisation to confirm the name restored.
   await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Organisation/ }).click();
   await expect(page.getByLabel("Organisation name")).toHaveValue("Encrypted Org Pty Ltd");
+});
+
+test("passphrase mismatch sets aria-invalid, links the alert and focuses confirm", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Protect with a passphrase" }).click();
+  const pass = page.locator("#start-pass");
+  const confirm = page.locator("#start-confirm");
+  await pass.fill("first-pass-1234");
+  await confirm.fill("other-pass-5678");
+  await page.getByRole("button", { name: "Apply passphrase" }).click();
+  await expect(page.locator("#start-error")).toHaveText("Passphrases do not match.");
+  await expect(confirm).toHaveAttribute("aria-invalid", "true");
+  await expect(confirm).toHaveAttribute("aria-describedby", "start-error");
+  await expect(confirm).toBeFocused();
+  await confirm.fill("first-pass-1234");
+  await expect(page.locator("#start-error")).toHaveCount(0);
+  await expect(confirm).not.toHaveAttribute("aria-invalid", "true");
 });
 
 test("encrypted save and open round trip", async ({ page }) => {
@@ -98,12 +120,17 @@ test("encrypted save and open round trip", async ({ page }) => {
 
   await page.getByTestId("import-input").setInputFiles(path!);
   await expect(page.getByText(/protected with a passphrase/i)).toBeVisible();
-  await page.getByLabel(/Passphrase for this file/).fill("wrong");
+  const fileUnlockInput = page.getByLabel(/Passphrase for this file/);
+  await fileUnlockInput.fill("wrong");
   await page.getByRole("button", { name: "Unlock file" }).click();
   await expect(page.getByRole("alert")).toContainText(/Wrong passphrase|damaged/i);
+  await expect(fileUnlockInput).toHaveAttribute("aria-invalid", "true");
+  await expect(fileUnlockInput).toHaveAttribute("aria-describedby", "file-unlock-error");
+  await expect(fileUnlockInput).toBeFocused();
   await expect(page.getByLabel("Organisation name")).toHaveCount(0);
 
-  await page.getByLabel(/Passphrase for this file/).fill("file-pass-5678");
+  await fileUnlockInput.fill("file-pass-5678");
+  await expect(fileUnlockInput).not.toHaveAttribute("aria-invalid", "true");
   await page.getByRole("button", { name: "Unlock file" }).click();
   await expect(page.getByText(/Opened Secret Crown Co/)).toBeVisible();
   // File was saved on the Environment step; jump back to confirm the org name restored.
@@ -392,4 +419,130 @@ test("protected typing coalesces gated organisation and note edits, then reloads
   await page.getByRole("button", { name: "Continue where you left off" }).click();
   await page.getByText("Why this matters and what good looks like", { exact: true }).first().click();
   await expect(page.getByRole("textbox", { name: noteLabel, exact: true })).toHaveValue("Spaced note 4");
+});
+
+test("passphrase form manages focus on open, Escape, validation error, apply and cancel", async ({ page }) => {
+  await page.goto("./");
+  const protectBtn = page.getByRole("button", { name: "Protect with a passphrase" });
+  await protectBtn.click();
+  const pass = page.locator("#start-pass");
+  const confirm = page.locator("#start-confirm");
+  await expect(pass).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(protectBtn).toBeFocused();
+
+  await protectBtn.click();
+  await expect(pass).toBeFocused();
+  await pass.fill("short");
+  await confirm.fill("short");
+  await page.getByRole("button", { name: "Apply passphrase" }).click();
+  await expect(page.locator("#start-error")).toHaveText("Use at least 8 characters.");
+  await expect(pass).toHaveAttribute("aria-invalid", "true");
+  await expect(pass).toBeFocused();
+
+  await pass.fill("focus-pass-1234");
+  await confirm.fill("focus-pass-1234");
+  await page.getByRole("button", { name: "Apply passphrase" }).click();
+  const changeBtn = page.getByRole("button", { name: "Change passphrase" });
+  await expect(changeBtn).toBeVisible();
+  await expect(changeBtn).toBeFocused();
+
+  await changeBtn.click();
+  await expect(pass).toBeFocused();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(changeBtn).toBeFocused();
+});
+
+test("cancelling an encrypted file unlock via Escape or Cancel restores focus cleanly", async ({ page }) => {
+  await page.goto("./");
+  const openFileBtn = page.getByRole("button", { name: "Open file", exact: true });
+  await page.getByTestId("import-input").setInputFiles("e2e/fixtures/encrypted-file-v1.json");
+  const fileUnlockInput = page.getByLabel(/Passphrase for this file/);
+  await expect(fileUnlockInput).toBeVisible();
+  await expect(fileUnlockInput).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(fileUnlockInput).toHaveCount(0);
+  await expect(page.getByText(/protected with a passphrase/i)).toHaveCount(0);
+  await expect(openFileBtn).toBeFocused();
+
+  const openSavedBtn = page.getByRole("button", { name: "Open saved file", exact: true });
+  const chooser = page.waitForEvent("filechooser");
+  await openSavedBtn.click();
+  await (await chooser).setFiles("e2e/fixtures/encrypted-file-v1.json");
+  await expect(fileUnlockInput).toBeVisible();
+  await expect(fileUnlockInput).toBeFocused();
+
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(fileUnlockInput).toHaveCount(0);
+  await expect(openSavedBtn).toBeFocused();
+});
+
+test("UnlockCard disables Remove from this browser while unlocking", async ({ page }) => {
+  await page.goto("./");
+  await setPassphrase(page, "unlock-busy-1234");
+  await page.getByRole("button", { name: "Full crown-jewel assessment" }).click();
+  const before = await page.evaluate(() => localStorage.getItem("crownguard:v1"));
+  await page.getByLabel("Organisation name").fill("Riverbend Health");
+  await next(page);
+  await expect
+    .poll(async () => {
+      const raw = await page.evaluate(() => localStorage.getItem("crownguard:v1"));
+      if (!raw || raw === before) return 0;
+      try {
+        return JSON.parse(raw).crownguardEncrypted ?? 0;
+      } catch {
+        return 0;
+      }
+    })
+    .toBe(1);
+  await expect(page.getByRole("status").filter({ hasText: /Saved in this browser.*encrypted/ })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Enter passphrase" })).toBeVisible();
+  await expect(page).toHaveTitle("Enter passphrase | crownguard");
+  await page.evaluate(() => {
+    const original = crypto.subtle.decrypt.bind(crypto.subtle);
+    const w = window as unknown as { releaseDecrypt: () => void; decryptStarted: boolean };
+    w.decryptStarted = false;
+    const gate = new Promise<void>((resolve) => { w.releaseDecrypt = resolve; });
+    crypto.subtle.decrypt = async (...args: Parameters<SubtleCrypto["decrypt"]>) => {
+      w.decryptStarted = true;
+      await gate;
+      return original(...args);
+    };
+  });
+
+  await page.getByLabel("Passphrase").fill("unlock-busy-1234");
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { decryptStarted: boolean }).decryptStarted)).toBe(true);
+  await expect(page.getByRole("button", { name: "Unlock", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Remove from this browser" })).toBeDisabled();
+
+  await page.evaluate(() => (window as unknown as { releaseDecrypt: () => void }).releaseDecrypt());
+  await expect(page.getByText("Welcome back")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Riverbend Health" })).toBeVisible();
+});
+
+test("EphemeralToggle stays in sync across screens and updates passphrase guidance immediately", async ({ page }) => {
+  await page.goto("./");
+  const ephemeral = page.getByLabel(/Don't keep this assessment in this browser/);
+  await expect(ephemeral).not.toBeChecked();
+  page.once("dialog", (d) => d.accept());
+  await ephemeral.check();
+  await expect(ephemeral).toBeChecked();
+  await expect(page.getByText(/Protects saved files and recovery data for this session/)).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /Not kept in this browser/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Full crown-jewel assessment" }).click();
+  await page.getByLabel("Organisation name").fill("Riverbend Health");
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Remove from this browser" }).click();
+  await expect(page.getByRole("heading", { name: "What would you like to do?" })).toBeVisible();
+  await expect(ephemeral).toBeChecked();
+
+  await ephemeral.uncheck();
+  await expect(ephemeral).not.toBeChecked();
+  await expect(page.getByRole("status").filter({ hasText: /Saved in this browser/ })).toBeVisible();
 });

@@ -82,7 +82,12 @@ export function JewelsStep() {
 function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) {
   const { assessment, removeJewel } = useStore();
   const [editing, setEditing] = useState<CrownJewel | null>(null);
-  const jewels = assessment.jewels.filter((j) => j.assetType === asset.id);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const jewels = assessment.jewels.filter((j) => j.platform === platform && j.assetType === asset.id);
+  const closeForm = () => {
+    setEditing(null);
+    requestAnimationFrame(() => addRef.current?.focus());
+  };
 
   const blank = (): CrownJewel => ({
     id: crypto.randomUUID(),
@@ -106,7 +111,7 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
           <h4 className="text-base font-semibold leading-snug">{asset.name}</h4>
           <p className="mt-1 max-w-[68ch] text-sm leading-relaxed text-ink-2">{asset.description}</p>
         </div>
-        <Button variant="secondary" onClick={() => setEditing(blank())} aria-label={`Add crown jewel: ${asset.name}`}>
+        <Button ref={addRef} variant="secondary" onClick={() => setEditing(blank())} aria-label={`Add crown jewel: ${asset.name}`}>
           + Add
         </Button>
       </div>
@@ -129,13 +134,23 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
               </span>
               <span className="ml-auto flex gap-1">
                 <Button variant="ghost" aria-label={`Edit ${j.name}`} onClick={() => setEditing(j)}>Edit</Button>
-                <Button variant="ghost" aria-label={`Remove ${j.name}`} onClick={() => { removeJewel(j.id); if (editing?.id === j.id) setEditing(null); }}>Remove</Button>
+                <Button
+                  variant="ghost"
+                  aria-label={`Remove ${j.name}`}
+                  onClick={() => {
+                    removeJewel(j.id);
+                    if (editing?.id === j.id) setEditing(null);
+                    requestAnimationFrame(() => addRef.current?.focus());
+                  }}
+                >
+                  Remove
+                </Button>
               </span>
             </li>
           ))}
         </ul>
       )}
-      {editing && <JewelForm key={editing.id} asset={asset} initial={editing} onDone={() => setEditing(null)} />}
+      {editing && <JewelForm key={editing.id} asset={asset} initial={editing} onDone={closeForm} />}
     </Card>
   );
 }
@@ -150,6 +165,12 @@ function JewelForm({ asset, initial, onDone }: { asset: AssetType; initial: Crow
   return (
     <form
       className="mt-4 space-y-6 rounded-[var(--radius-control)] border border-rule-2 bg-paper p-4 sm:p-5"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented) {
+          e.preventDefault();
+          onDone();
+        }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         upsertJewel({ ...j, name: j.name.trim() || asset.name });

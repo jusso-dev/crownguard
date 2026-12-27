@@ -30,6 +30,11 @@ export const allQuestionIds: ReadonlySet<string> = new Set((shared as SharedCont
 
 export const platformIds: readonly string[] = (shared as SharedContentJson).platformIds;
 
+/** Question ids per platform, available eagerly before individual platform chunks are loaded. */
+export const platformQuestionIds: ReadonlyMap<string, readonly string[]> = new Map(
+  Object.entries((shared as SharedContentJson).platforms).map(([id, entry]) => [id, entry.questionIds]),
+);
+
 const loadedPlatforms = new Set<string>();
 const platformInflight = new Map<string, Promise<void>>();
 let reportLoaded = false;

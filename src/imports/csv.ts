@@ -2,21 +2,61 @@ import { assertImportRows, assertImportText, importLimits } from "./limits";
 
 /** CSV reading shared by the importers that take a spreadsheet export: Prowler and the Google OAuth log. */
 
-/** Which delimiter a CSV uses: count candidates in the header row and take the one it uses most. */
-function detectDelimiter(headerLine: string): string {
-  const counts = [",", ";", "\t", "|"].map((d) => [d, headerLine.split(d).length - 1] as const);
-  const best = counts.sort((a, b) => b[1] - a[1])[0];
-  return best[1] > 0 ? best[0] : ",";
+/** Return the first non-blank line without splitting the whole file into an array of lines. */
+function firstNonBlankLine(src: string): string {
+  let start = 0;
+  while (start < src.length) {
+    let end = start;
+    while (end < src.length && src[end] !== "\r" && src[end] !== "\n") end++;
+    const line = src.slice(start, end);
+    if (line.trim() !== "") return line;
+    start = end + (src[end] === "\r" && src[end + 1] === "\n" ? 2 : 1);
+  }
+  return "";
 }
 
-/** RFC 4180 fields and rows: quoted fields, doubled quotes, either line ending. Blank rows are dropped. */
+/** Which delimiter a CSV uses: count unquoted candidates in the header row and take the one it uses most. */
+function detectDelimiter(headerLine: string): string {
+  const counts = new Map<string, number>([
+    [",", 0],
+    [";", 0],
+    ["\t", 0],
+    ["|", 0],
+  ]);
+  let quoted = false;
+  for (let i = 0; i < headerLine.length; i++) {
+    const c = headerLine[i];
+    if (quoted) {
+      if (c === '"') {
+        if (headerLine[i + 1] === '"') i++;
+        else quoted = false;
+      }
+    } else if (c === '"') {
+      quoted = true;
+    } else {
+      const n = counts.get(c);
+      if (n !== undefined) counts.set(c, n + 1);
+    }
+  }
+  let bestDelim = ",";
+  let bestCount = 0;
+  for (const [d, n] of counts) {
+    if (n > bestCount) {
+      bestDelim = d;
+      bestCount = n;
+    }
+  }
+  return bestDelim;
+}
+
+/** RFC 4180 fields and rows: quoted fields, doubled quotes, CRLF, LF or CR line endings. Blank rows are dropped. */
 export function parseCsv(
   text: string,
   { maxRows = importLimits.maxRows, stopAfter, label = "CSV export" }: { maxRows?: number; stopAfter?: number; label?: string } = {},
 ): string[][] {
   assertImportText(text, label);
   const src = text.startsWith("\uFEFF") ? text.slice(1) : text;
-  const firstLine = src.split(/\r?\n/).find((l) => l.trim() !== "") ?? "";
+  const firstLine = firstNonBlankLine(src);
   const delim = detectDelimiter(firstLine);
   const rows: string[][] = [];
   let row: string[] = [];
@@ -44,10 +84,11 @@ export function parseCsv(
     else if (c === delim) {
       row.push(field);
       field = "";
-    } else if (c === "\n") {
+    } else if (c === "\r" || c === "\n") {
+      if (c === "\r" && src[i + 1] === "\n") i++;
       finishRow();
       if (stopAfter !== undefined && rows.length >= stopAfter) return rows;
-    } else if (c !== "\r") field += c;
+    } else field += c;
   }
   if (field !== "" || row.length) finishRow();
   return rows;

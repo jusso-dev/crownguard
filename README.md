@@ -11,7 +11,7 @@ SharePoint site, the finance shared drive, Gemini or Copilot's reach into your d
 questions drawn from Microsoft, Google and AWS security guidance, and download a report themed with your organisation's
 logo and colours.
 
-> **100% static site: runs locally and offline.** The hosted site is static HTML, JavaScript, CSS and self-hosted fonts served from GitHub Pages. There is **no backend, no API, no database, no login, no cookies and no analytics**. Every scan import, SOC-CMM `.xlsx` workbook import, PDF build, Word (`.docx`) export and CSV/XLSX spreadsheet export runs entirely inside your browser, so nothing you enter leaves your device. [See how to verify it yourself →](#offline--static-site-guarantees)
+> **100% static site: runs locally and offline.** The hosted site is static HTML, JavaScript, CSS and self-hosted fonts served from GitHub Pages. There is **no backend, no API, no database, no login, no cookies and no analytics**. Every scan import, SOC-CMM `.xlsx` workbook import, offline baseline comparison, PDF build, Word (`.docx`) export and CSV/XLSX spreadsheet export runs entirely inside your browser, so nothing you enter leaves your device. [See how to verify it yourself →](#offline--static-site-guarantees)
 
 **Try it: https://jusso-dev.github.io/crownguard/**
 
@@ -39,8 +39,10 @@ logo and colours.
   fixes and licence notes, controls marked N/A with the reason given, a 30/60/90-day roadmap, indicative Essential
   Eight maturity, IDCF Data Security Levels, NIST CSF coverage and references. Your logo, ABN, colours and protective marking, with the
   generation time and the time answers were last changed stamped on every report. You can also export the risk register as
-  CSV or download a multi-sheet XLSX workbook (risk register, 30/60/90-day remediation roadmap, N/A controls and scoring
-  summary) as an editable and accessible alternative to the untagged PDF.
+  CSV or download a multi-sheet XLSX workbook (risk register, 30/60/90-day remediation roadmap, scoring summary, and a
+  "Not applicable" sheet when the assessment has justified N/A controls) as an editable and accessible alternative to the
+  untagged PDF. When SOC maturity or the AI use-case register is included in a full assessment, the Report step also
+  offers the SOC Word (`.docx`), CSV and XLSX downloads and the AI register CSV and XLSX downloads.
 - **Save and come back.** Progress saves automatically in your browser as you go. Return later and you pick up
   on the same step and section. **Save file** (or Ctrl/⌘ S) writes a `.crownguard.json` copy without moving you off
   the question you're on; in Chrome and Edge later saves update the same file. **Open file** carries on from a saved
@@ -48,8 +50,8 @@ logo and colours.
 - **Optional scan import.** Already run a scanner? Import its results on the Controls step to pre-fill answers where its
   checks are decisive (all pass = Yes, all fail = No, mixed = Partial; a pass alongside a check the scan couldn't
   settle, such as one needing review, is Partial). Today that covers [M365-Secure](https://github.com/jusso-dev/M365-Secure)
-  for Microsoft 365 (`_Assessment-Results_<domain>.json`, 59 questions) and [Prowler](https://github.com/prowler-cloud/prowler)
-  for AWS (56 questions) and Azure (33 questions), as CSV or JSON-OCSF straight from `prowler aws -M csv json-ocsf`.
+  for Microsoft 365 (`_Assessment-Results_<domain>.json`, 61 questions) and [Prowler](https://github.com/prowler-cloud/prowler)
+  for AWS (56 questions) and Azure (34 questions), as CSV or JSON-OCSF straight from `prowler aws -M csv json-ocsf`.
   Prowler reports one finding per resource, so a check fails when any resource fails it and a suppressed finding is
   never a pass; the evidence carries the counts ("3 of 41 resources failing") and example resources.
   [ScubaGoggles](https://github.com/cisagov/ScubaGoggles) for Google Workspace (`ScubaResults*.json`, 33 questions) is
@@ -66,22 +68,29 @@ logo and colours.
   never assigns levels for you or claims a level is met.
 - **SOC maturity assessment & SOC-CMM workbook import.** Start straight from the Home Screen (`#/soc`) to either
   import a completed official [SOC-CMM®](https://www.soc-cmm.com/products/soc-cmm) Excel workbook (`.xlsx`, v2.3 or
-  v2.4, Basic or Advanced, preserving exact decimal scores, targets, scope, profile details, NIST CSF 2.0/1.1 alignment
-  and assessor comments) or complete Crownguard's 37-question self-assessment across the 5 domains and 27 aspects.
-  Download a branded **executive PDF** and an editable **Word (`.docx`) report**, both built locally in your browser,
-  or include SOC maturity as an optional section in the full crown-jewel report (kept separate from crown-jewel risk).
+  v2.4, Basic or Advanced, up to 25 MB, preserving exact decimal scores, targets, scope, profile details, NIST CSF
+  2.0/1.1 alignment and assessor comments) or complete crownguard's 37-question self-assessment across the 5 domains and
+  27 aspects. Download a branded **executive PDF**, an editable **Word (`.docx`) report**, and **CSV or multi-sheet
+  XLSX** score exports, all built locally in your browser, or include SOC maturity as an optional section in the full
+  crown-jewel report (kept separate from crown-jewel risk).
 - **Optional AI use-case register.** Record each AI use case or agent (Microsoft 365 Copilot, Copilot Studio agents,
   Gemini, ChatGPT and other public tools, third-party AI connectors and OAuth apps, and your own agents) with the
   minimum register fields in the Digital Transformation Agency's
   [Standard for accountability](https://www.digital.gov.au/ai/ai-in-government-policy/accountability), mostly by clicking options.
-  Each use case gets up to 22 readiness questions on accountability, human oversight, access, data, monitoring,
+  Each use case gets up to 24 readiness questions on accountability, human oversight, access, data, monitoring,
   switch-off, transparency and assurance, drawn from the
   [Policy for the responsible use of AI in government](https://www.digital.gov.au/ai/ai-in-government-policy) v2.1, its impact
   assessment guidance, the [agentic AI addendum](https://www.digital.gov.au/policy/ai/agentic-ai-addendum) and ASD's
   guidance on agentic AI. Link a use case to the crown jewels it can reach to see their risk, the related Controls
-  answers and the exposures it usually adds. Export the register as CSV or XLSX, with the DTA's fields first, and the
-  report gets a register section. Example entries are available, and they're labelled as examples everywhere. The
-  register also runs on its own as a five-step [AI register only](#ai-register-only) flow with its own PDF.
+  answers and the exposures it usually adds. Export the register as CSV or XLSX (from the AI register step or the Report
+  step), with the DTA's fields first, and the report gets a register section. Example entries are available, and they're
+  labelled as examples everywhere. The register also runs on its own as a five-step
+  [AI register only](#ai-register-only) flow with its own PDF.
+- **Offline baseline comparison.** On the Review step (full, SOC maturity or AI register), compare your current
+  assessment against an earlier `.crownguard.json` snapshot (plain or passphrase-protected, decrypted strictly in memory
+  without changing your active assessment, local storage or session passphrase). Track posture movement, crown-jewel
+  risk changes, closed gaps, regressions, indicative Essential Eight shifts and SOC or AI register deltas, and export
+  the summary as plain text (`.txt`) or Markdown (`.md`). The same comparison engine runs headlessly via `pnpm cg diff`.
 
 ## A tour
 
@@ -169,7 +178,9 @@ control posture, answer confidence, an expandable scoring-method guide, an inter
 crown jewels ranked by risk (select any crown jewel to inspect its exact impact and likelihood derivation and jump
 straight to its open controls), posture by domain, indicative Essential Eight maturity and the SOC maturity and AI
 register summaries when included. The optional "Show ASD Essentials" picker adds indicative Essentials ratings for the
-enterprise IT or cloud chapter to the report, beside the Essential Eight.
+enterprise IT or cloud chapter to the report, beside the Essential Eight. Expand **Compare with an earlier assessment**
+to diff against a saved `.crownguard.json` baseline (plain or passphrase-protected, decrypted in memory only) and export
+the comparison summary as `.txt` or `.md`.
 
 <table>
   <tr>
@@ -181,7 +192,8 @@ enterprise IT or cloud chapter to the report, beside the Essential Eight.
 ### 7. Branding and the report
 
 Set who the report is prepared for and by, the protective marking, and the colours (taken from the logo, or typed as
-hex codes, with a contrast check). Then generate the PDF in the browser.
+hex codes, with a contrast check). Then generate the PDF in the browser, or download editable CSV and XLSX exports for
+the risk register (and, when included, the executive SOC Word `.docx` report and SOC or AI register CSV and XLSX files).
 
 <table>
   <tr>
@@ -301,7 +313,8 @@ crownguard is designed for sensitive security assessments where data cannot leav
   `require-trusted-types-for 'script'`. All UI and PDF fonts are bundled and self-hosted, so nothing is fetched from
   external CDNs or font hosts.
 - **All processing happens in your browser.** Risk scoring, scan imports (M365-Secure, Prowler, ScubaGoggles),
-  official SOC-CMM `.xlsx` workbook parsing, PDF rendering, executive Word (`.docx`) generation, CSV/XLSX exports,
+  official SOC-CMM `.xlsx` workbook parsing, offline baseline comparison (including in-memory decryption of
+  passphrase-protected baselines), PDF rendering, executive Word (`.docx`) generation, CSV/XLSX/TXT/Markdown exports,
   and optional passphrase encryption (`PBKDF2-SHA-256` + `AES-GCM` via WebCrypto) all execute locally in memory.
 - **Continuously verified in CI with build provenance.**
   - Automated Playwright tests ([`e2e/privacy.spec.ts`](e2e/privacy.spec.ts)) monitor every network request across full
@@ -324,6 +337,7 @@ Nothing you enter is sent anywhere. Progress is kept in this browser under `crow
 - **Optional passphrase:** encrypts the autosaved copy and any file you save while it is set (WebCrypto PBKDF2-SHA-256 + AES-GCM). The passphrase stays in memory only for this visit; there is no recovery if you forget it.
 - **Don't keep this assessment in this browser:** assessment data stays in memory only (not `sessionStorage`). Reloading loses it. A small mode flag may remain so the choice survives a reload.
 - **Remove from this browser:** clears the storage key and drops the in-memory assessment immediately.
+- **Crash recovery stays local:** if an unexpected rendering error occurs, a local recovery screen lets you download your in-memory progress as a `.crownguard.json` backup (encrypted with your active session passphrase when set; withheld for locked or read-only newer-schema assessments) and confirms before reloading over unsaved no-persistence edits. Nothing is sent over the network.
 
 Browser storage is per origin. On GitHub Pages that origin is shared by every Pages site under the same account.
 A **dedicated origin is recommended but not configured yet** (no custom domain has been chosen); production stays on
@@ -346,7 +360,7 @@ The PDF, scan import, SOC maturity and the AI register stay in the web app. See 
 
 ### Headless use
 
-For consulting workflows, CI, or agents, validate, import scans, score, render PDFs and export the risk register or AI register from
+For consulting workflows, CI, or agents, validate, import scans, OAuth consent exports or SOC-CMM `.xlsx` workbooks, score, compare assessments over time, render PDFs and export the risk register, AI register or SOC reports (Word `.docx`, CSV and XLSX) from
 Node with no browser and no network:
 
 ```sh
@@ -355,6 +369,12 @@ pnpm cg score a.crownguard.json
 pnpm cg render a.crownguard.json report.pdf
 # Once the assessment has at least one crown jewel (added in the web app, TUI or JSON):
 pnpm cg risk-register export a.crownguard.json --format xlsx --out risk-register.xlsx
+# Compare two snapshots over time as JSON, plain text or Markdown:
+pnpm cg diff q1.crownguard.json q2.crownguard.json --format markdown --out diff.md
+# Import an official SOC-CMM workbook and export Word (.docx) or CSV/XLSX reports:
+pnpm cg soc import soc-cmm.xlsx --org "Riverbend Health" --out soc.crownguard.json
+pnpm cg soc export soc.crownguard.json --format docx --out soc-maturity.docx
+pnpm cg soc export soc.crownguard.json --format xlsx --out soc-maturity.xlsx
 ```
 
 See [docs/cli.md](docs/cli.md) for every command, exit codes, and how to replace the old Hermes `cg-bot` helper.
@@ -384,7 +404,8 @@ validate it; see [docs/file-format.md](docs/file-format.md).
 A file saved by an older crownguard opens unchanged and is re-saved in the current format. A file saved by a *newer*
 crownguard is offered read-only rather than quietly rewritten. Fields this version doesn't understand are carried
 through a re-save untouched, and answers to questions that have since been retired are kept under `orphans` instead of
-being dropped.
+being dropped. Assessment files opened or saved in the web and desktop apps are capped at 32 MiB (33,554,432 UTF-8
+bytes).
 
 ## How risk is scored
 
@@ -480,8 +501,9 @@ benchmarks from [CIS](https://www.cisecurity.org/cis-benchmarks) for full audit 
 crownguard targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA. Every step is checked for it automatically:
 axe on every wizard step in Playwright, plus keyboard, focus, target size and reflow tests, and a unit test that keeps
 the palette's contrast above AA. Known limitation: the PDF report is not tagged for screen readers yet. Use the
-on-screen Review step and the CSV/XLSX risk register export with assistive technology. See [docs/accessibility.md](docs/accessibility.md) for the manual
-checklist and results. Report a problem via [SECURITY.md](SECURITY.md) or a
+on-screen Review step (including plain-text and Markdown baseline comparison exports), the CSV/XLSX risk register
+export, the AI register CSV/XLSX exports, or the SOC Word (`.docx`) and CSV/XLSX exports with assistive technology. See
+[docs/accessibility.md](docs/accessibility.md) for the manual checklist and results. Report a problem via [SECURITY.md](SECURITY.md) or a
 [GitHub issue](https://github.com/jusso-dev/crownguard/issues).
 
 ## Limitations

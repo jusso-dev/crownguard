@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { catalogue } from "../content/catalogue";
 import { emptyAssessment } from "../format/empty";
 import { fixtureAssessment } from "./fixture";
+import { ismBaselineReport } from "./ism";
+import { activeQuestions, effectiveAnswers } from "./risk";
 import { notApplicableTable, riskRegisterCsv, riskRegisterTable, riskSummaryRows, roadmapTable } from "./riskExport";
 
 describe("risk register export", () => {
@@ -58,5 +60,74 @@ describe("risk register export", () => {
     expect(csv).toContain(`"'=HYPERLINK(""http://evil.example"")"`);
     expect(csv).toContain(`"'+1+1, ""quoted"""`);
     expect(csv).toContain("'@cmd");
+
+    a.jewels[0] = {
+      ...a.jewels[0],
+      name: ' =HYPERLINK("http://evil.example")',
+      description: "\n=1+1",
+      businessProcesses: "  -2+3",
+    };
+    const hardened = riskRegisterCsv(catalogue, a);
+    expect(hardened).toContain(`"' =HYPERLINK(""http://evil.example"")"`);
+    expect(hardened).toContain(`"'\n=1+1"`);
+    expect(hardened).toContain("'  -2+3");
+  });
+
+  it("falls back to Untitled organisation when org.name is blank and guards invalid timestamps", () => {
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    a.org.name = "   ";
+    a.updatedAt = "not-a-valid-timestamp";
+
+    const summary = riskSummaryRows(catalogue, a, new Date("2026-10-08T00:00:00Z"));
+    expect(summary.find(([k]) => k === "Organisation")?.[1]).toBe("Untitled organisation");
+    expect(summary.find(([k]) => k === "Answers as at")).toBeUndefined();
+    expect(summary.flat().join(" ")).not.toContain("Invalid Date");
+
+    const emptyOrg = { ...a, org: { ...a.org, name: "" } };
+    const badAsAt = riskSummaryRows(catalogue, emptyOrg, new Date("not-a-date"));
+    expect(badAsAt.find(([k]) => k === "Organisation")?.[1]).toBe("Untitled organisation");
+    expect(badAsAt.find(([k]) => k === "Exported")).toBeUndefined();
+    expect(badAsAt.flat().join(" ")).not.toContain("Invalid Date");
+  });
+
+  it("includes ASD Essentials refs and ISM baseline annotations in roadmapTable only when enabled", () => {
+    const base = fixtureAssessment(catalogue, ["microsoft"]);
+    base.answers["MS-ID-001"] = "no";
+
+    const plainRoadmap = roadmapTable(catalogue, base);
+    const refsCol = plainRoadmap.headers.indexOf("Framework references");
+    expect(refsCol).toBe(13);
+    const plainMfa = plainRoadmap.rows.find((r) => r[2] === "MS-ID-001");
+    expect(plainMfa).toBeDefined();
+    expect(plainMfa![refsCol]).not.toContain("Essentials ");
+    expect(plainMfa![refsCol]).not.toContain("baseline:");
+
+    const withEnterpriseIt = { ...base, essentials: { chapter: "enterprise-it" as const } };
+    const entRoadmap = roadmapTable(catalogue, withEnterpriseIt);
+    expect(entRoadmap.headers).toEqual(plainRoadmap.headers);
+    const entMfa = entRoadmap.rows.find((r) => r[2] === "MS-ID-001")!;
+    expect(entMfa[refsCol]).toContain("Essentials IT.PRO-13.4 (IS)");
+    expect(entMfa[refsCol]).not.toContain("(provisional ID)");
+    expect(entMfa[refsCol]).not.toContain("CL.PRO-13.x5");
+
+    const withCloud = { ...base, essentials: { chapter: "cloud" as const } };
+    const cloudRoadmap = roadmapTable(catalogue, withCloud);
+    const cloudMfa = cloudRoadmap.rows.find((r) => r[2] === "MS-ID-001")!;
+    expect(cloudMfa[refsCol]).toContain("Essentials CL.PRO-13.x5 (provisional ID) (IS)");
+    expect(cloudMfa[refsCol]).not.toContain("IT.PRO-13.4");
+
+    const withIsm = { ...base, ismBaseline: "OFFICIAL_SENSITIVE" as const };
+    const ismRoadmap = roadmapTable(catalogue, withIsm);
+    expect(ismRoadmap.headers).toEqual(plainRoadmap.headers);
+    const baseline = ismBaselineReport(catalogue, activeQuestions(catalogue, withIsm), effectiveAnswers(withIsm), "OFFICIAL_SENSITIVE");
+    expect(baseline.findings.length).toBeGreaterThan(0);
+    const first = baseline.findings[0];
+    const annotatedRow = ismRoadmap.rows.find((r) => r[2] === first.question.id)!;
+    expect(annotatedRow[refsCol]).toContain(`ISM OFFICIAL: Sensitive baseline: ${first.controls.join(", ")}`);
+
+    const summary = riskSummaryRows(catalogue, withIsm, new Date("2026-10-08T00:00:00Z"));
+    expect(summary.find(([k]) => k === "ISM baseline")?.[1]).toBe(
+      `OFFICIAL: Sensitive (${baseline.findings.length} of ${baseline.totalFindings} findings touch controls it includes)`,
+    );
   });
 });

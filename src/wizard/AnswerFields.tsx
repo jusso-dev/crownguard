@@ -76,6 +76,11 @@ export function NaReason({
       />
       <p id={`${id}-help`} className={`mt-1 text-xs ${missing ? "text-warn" : "text-muted"}`}>
         {missing ? "Until you give a reason this counts as unanswered and is scored as a gap." : shownIn}
+        {value.length >= NOTE_MAX - 400 && (
+          <span className="ml-2 font-mono tabular-nums">
+            ({value.length.toLocaleString("en-AU")} / {NOTE_MAX.toLocaleString("en-AU")} characters)
+          </span>
+        )}
       </p>
     </div>
   );
@@ -83,16 +88,24 @@ export function NaReason({
 
 /** The optional note a question carries into the report. */
 export function ReportNote({ questionId, value, onChange }: { questionId: string; value: string; onChange: (note: string) => void }) {
+  const nearLimit = value.length >= NOTE_MAX - 400;
   return (
-    <textarea
-      className={inputClass}
-      rows={2}
-      maxLength={NOTE_MAX}
-      aria-label={`Notes for the report on ${questionId}`}
-      placeholder="Notes for the report (optional)"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    />
+    <div>
+      <textarea
+        className={inputClass}
+        rows={2}
+        maxLength={NOTE_MAX}
+        aria-label={`Notes for the report on ${questionId}`}
+        placeholder="Notes for the report (optional)"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {nearLimit && (
+        <p className="mt-1 font-mono text-[0.6875rem] tabular-nums text-muted" role="status">
+          {value.length.toLocaleString("en-AU")} / {NOTE_MAX.toLocaleString("en-AU")} characters
+        </p>
+      )}
+    </div>
   );
 }
 
