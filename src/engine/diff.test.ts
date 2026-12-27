@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { loadCatalogueFromDisk } from "../content/disk";
+import { exampleEntries } from "./aiExamples";
+import { diffAssessments, formatDiffText } from "./diff";
+import { fixtureAssessment } from "./fixture";
+
+const { catalogue } = loadCatalogueFromDisk();
+
+describe("assessment comparison (diffAssessments)", () => {
+  it("tracks posture improvement, closed gaps, regressions, crown-jewel risk changes and Essential Eight shifts", () => {
+    const before = fixtureAssessment(catalogue, ["microsoft"]);
+    const after = structuredClone(before);
+
+    // Close several "no" gaps -> "yes" and introduce one regression "yes" -> "no".
+    const noIds = Object.entries(before.answers)
+      .filter(([, ans]) => ans === "no")
+      .map(([id]) => id);
+    const yesIds = Object.entries(before.answers)
+      .filter(([, ans]) => ans === "yes")
+      .map(([id]) => id);
+    expect(noIds.length).toBeGreaterThanOrEqual(3);
+    expect(yesIds.length).toBeGreaterThanOrEqual(1);
+
+    for (const id of noIds.slice(0, 3)) after.answers[id] = "yes";
+    after.answers[yesIds[0]] = "no";
+
+    // Add one new jewel and remove the last existing jewel.
+    const removedJewel = after.jewels.pop()!;
+    after.jewels.push({
+      ...before.jewels[0],
+      id: "j-new-crm",
+      name: "Customer CRM",
+    });
+
+    // Include SOC maturity and AI register changes.
+    before.soc = { answers: { "SOC-BUS-001": 1 }, outOfScope: [] };
+    after.soc = { answers: { "SOC-BUS-001": 4, "SOC-TEC-001": 3 }, outOfScope: [] };
+    before.aiRegister = { entries: exampleEntries(before).slice(0, 1) };
+    after.aiRegister = { entries: exampleEntries(after) };
+
+    const diff = diffAssessments(catalogue, before, after);
+    expect(diff.controls.closed.map((c) => c.id)).toEqual(expect.arrayContaining(noIds.slice(0, 3)));
+    expect(diff.controls.regressed.map((c) => c.id)).toContain(yesIds[0]);
+    expect(diff.jewels.find((j) => j.name === "Customer CRM")?.status).toBe("added");
+    expect(diff.jewels.find((j) => j.name === removedJewel.name)?.status).toBe("removed");
+    expect(diff.soc).toBeDefined();
+    expect(diff.soc!.delta!).toBeGreaterThan(0);
+    expect(diff.aiRegister).toBeDefined();
+    expect(diff.aiRegister!.entriesAfter).toBeGreaterThan(diff.aiRegister!.entriesBefore);
+
+    const text = formatDiffText(diff);
+    expect(text).toContain("Riverbend Health comparison");
+    expect(text).toContain("Posture:");
+    expect(text).toContain("Controls:");
+    expect(text).toContain("Regressed controls:");
+    expect(text).toContain(yesIds[0]);
+    expect(text).not.toContain("\u2014");
+  });
+
+  it("matches renamed/recreated crown jewels by platform and name when ids differ", () => {
+    const before = fixtureAssessment(catalogue, ["microsoft"]);
+    const after = structuredClone(before);
+    after.jewels[0].id = "brand-new-uuid";
+    // Answer every active control Yes in after so the jewel's score improves.
+    for (const q of catalogue.platforms.get("microsoft")!.questions) {
+      after.answers[q.id] = "yes";
+    }
+    const diff = diffAssessments(catalogue, before, after);
+    const matched = diff.jewels.find((j) => j.name === before.jewels[0].name);
+    expect(matched?.status).toBe("improved");
+    expect(matched?.scoreDelta ?? 0).toBeLessThan(0);
+    expect(diff.posture.delta ?? 0).toBeGreaterThan(0);
+  });
+
+  it("reports zero deltas when comparing identical assessments", () => {
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    const diff = diffAssessments(catalogue, a, structuredClone(a));
+    expect(diff.posture.delta).toBe(0);
+    expect(diff.highOrExtreme.delta).toBe(0);
+    expect(diff.controls.closed).toHaveLength(0);
+    expect(diff.controls.improved).toHaveLength(0);
+    expect(diff.controls.regressed).toHaveLength(0);
+    expect(diff.controls.changed).toHaveLength(0);
+    expect(diff.jewels.every((j) => j.status === "unchanged")).toBe(true);
+  });
+});

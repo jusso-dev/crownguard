@@ -31,6 +31,7 @@ import { modeOf, stepIndex } from "../flow";
 import { BandBadge, bandClasses, Card, ExampleBadge, StepHeader, Tile } from "../ui";
 import { IsmBaselineCard, useIsmSummary } from "../IsmBaseline";
 import { EssentialsCard } from "../EssentialsOption";
+import { CompareCard } from "../CompareCard";
 import { aiFieldLabels, aiRegisterSummary } from "../../engine/aiRegister";
 
 
@@ -304,6 +305,14 @@ export function ReviewStep() {
           )}
         </Card>
       )}
+
+      <CompareCard
+        current={assessment}
+        onJumpToControl={(pid, domain) => {
+          setSection(`${pid}:${domain}`);
+          setStep(stepIndex("full", "controls"));
+        }}
+      />
     </>
   );
 }

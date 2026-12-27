@@ -1,0 +1,421 @@
+import type { Catalogue, Question, Severity } from "../content/schema";
+import type { Assessment } from "../format/schema";
+import { answerText, type Answer } from "../format/vocab";
+import { aiRegisterSummary } from "./aiRegister";
+import { e8Title, essentialEight } from "./maturity";
+import { pct } from "./percent";
+import {
+  activeQuestions,
+  assessAll,
+  bySeverity,
+  effectiveAnswers,
+  isGap,
+  isHighRisk,
+  overallPosture,
+  questionPlatform,
+  riskScore,
+  type Band,
+  type JewelRisk,
+} from "./risk";
+import { socMaturity } from "./soc";
+
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export interface JewelRiskSnapshot {
+  impact: number;
+  likelihood: number;
+  score: number;
+  band: Band;
+  gaps: number;
+}
+
+export interface JewelDiff {
+  id: string;
+  name: string;
+  platform: string;
+  status: "regressed" | "improved" | "added" | "removed" | "unchanged";
+  before?: JewelRiskSnapshot;
+  after?: JewelRiskSnapshot;
+  scoreDelta: number | null;
+}
+
+export interface ControlDiff {
+  id: string;
+  platform: string;
+  domain: string;
+  severity: Severity;
+  question: string;
+  before: Answer | undefined;
+  after: Answer | undefined;
+  change: "closed" | "improved" | "regressed" | "changed";
+}
+
+export interface E8Diff {
+  strategy: string;
+  title: string;
+  before: number | null;
+  after: number | null;
+  delta: number | null;
+}
+
+export interface SocDomainDiff {
+  id: string;
+  name: string;
+  before: number | null;
+  after: number | null;
+  delta: number | null;
+}
+
+export interface SocDiff {
+  overallBefore: number | null;
+  overallAfter: number | null;
+  delta: number | null;
+  domains: SocDomainDiff[];
+}
+
+export interface AiRegisterDiff {
+  entriesBefore: number;
+  entriesAfter: number;
+  openGapsBefore: number;
+  openGapsAfter: number;
+  openGapsDelta: number;
+  added: string[];
+  removed: string[];
+}
+
+export interface AssessmentDiff {
+  before: { org: string; updatedAt: string; platforms: string[] };
+  after: { org: string; updatedAt: string; platforms: string[] };
+  posture: { before: number | null; after: number | null; delta: number | null };
+  confidence: { before: number | null; after: number | null; delta: number | null };
+  highOrExtreme: { before: number; after: number; delta: number };
+  jewels: JewelDiff[];
+  controls: {
+    closed: ControlDiff[];
+    improved: ControlDiff[];
+    regressed: ControlDiff[];
+    changed: ControlDiff[];
+  };
+  e8: E8Diff[];
+  soc?: SocDiff;
+  aiRegister?: AiRegisterDiff;
+}
+
+function snapshotOf(r: JewelRisk): JewelRiskSnapshot {
+  return {
+    impact: r.impact,
+    likelihood: r.likelihood,
+    score: r.score,
+    band: r.band,
+    gaps: r.gaps.length,
+  };
+}
+
+function creditOf(answer: Answer | undefined): number {
+  if (answer === "yes") return 1;
+  if (answer === "partial") return 0.5;
+  return 0;
+}
+
+const jewelOrder: Record<JewelDiff["status"], number> = {
+  regressed: 0,
+  improved: 1,
+  added: 2,
+  removed: 3,
+  unchanged: 4,
+};
+
+/**
+ * Compare an earlier baseline assessment with a later assessment to show posture movement, crown-jewel risk changes,
+ * closed gaps, regressions, Essential Eight shifts, and optional SOC maturity / AI register deltas.
+ */
+export function diffAssessments(catalogue: Catalogue, before: Assessment, after: Assessment): AssessmentDiff {
+  const beforePosture = overallPosture(catalogue, before);
+  const afterPosture = overallPosture(catalogue, after);
+  const beforeRisks = assessAll(catalogue, before);
+  const afterRisks = assessAll(catalogue, after);
+
+  const beforeHigh = beforeRisks.filter((r) => isHighRisk(r.band)).length;
+  const afterHigh = afterRisks.filter((r) => isHighRisk(r.band)).length;
+
+  // Match crown jewels by id first, then fallback to platform + case-insensitive name.
+  const unmatchedBefore = new Map(beforeRisks.map((r) => [r.jewel.id, r]));
+  const jewels: JewelDiff[] = [];
+
+  for (const ar of afterRisks) {
+    let br = unmatchedBefore.get(ar.jewel.id);
+    if (!br) {
+      const targetName = ar.jewel.name.trim().toLowerCase();
+      br = [...unmatchedBefore.values()].find(
+        (candidate) => candidate.jewel.platform === ar.jewel.platform && candidate.jewel.name.trim().toLowerCase() === targetName,
+      );
+    }
+    if (br) {
+      unmatchedBefore.delete(br.jewel.id);
+      const scoreDelta = ar.score - br.score;
+      const status = scoreDelta > 0 ? "regressed" : scoreDelta < 0 ? "improved" : "unchanged";
+      jewels.push({
+        id: ar.jewel.id,
+        name: ar.jewel.name,
+        platform: ar.jewel.platform,
+        status,
+        before: snapshotOf(br),
+        after: snapshotOf(ar),
+        scoreDelta,
+      });
+    } else {
+      jewels.push({
+        id: ar.jewel.id,
+        name: ar.jewel.name,
+        platform: ar.jewel.platform,
+        status: "added",
+        after: snapshotOf(ar),
+        scoreDelta: null,
+      });
+    }
+  }
+  for (const br of unmatchedBefore.values()) {
+    jewels.push({
+      id: br.jewel.id,
+      name: br.jewel.name,
+      platform: br.jewel.platform,
+      status: "removed",
+      before: snapshotOf(br),
+      scoreDelta: null,
+    });
+  }
+  jewels.sort(
+    (a, b) =>
+      jewelOrder[a.status] - jewelOrder[b.status] ||
+      Math.abs(b.scoreDelta ?? 0) - Math.abs(a.scoreDelta ?? 0) ||
+      a.name.localeCompare(b.name),
+  );
+
+  // Control answer changes across active questions in either assessment.
+  const beforeQuestions = activeQuestions(catalogue, before);
+  const afterQuestions = activeQuestions(catalogue, after);
+  const allPlatforms = [...new Set([...before.platforms, ...after.platforms])];
+  const platformOf = questionPlatform(catalogue, allPlatforms);
+  const questionMap = new Map<string, Question>();
+  for (const q of [...afterQuestions, ...beforeQuestions]) {
+    if (!questionMap.has(q.id)) questionMap.set(q.id, q);
+  }
+  const beforeEff = effectiveAnswers(before);
+  const afterEff = effectiveAnswers(after);
+
+  const closed: ControlDiff[] = [];
+  const improved: ControlDiff[] = [];
+  const regressed: ControlDiff[] = [];
+  const changed: ControlDiff[] = [];
+
+  for (const q of [...questionMap.values()].sort(bySeverity)) {
+    const bAns = beforeEff[q.id];
+    const aAns = afterEff[q.id];
+    if (bAns === aAns) continue;
+    const wasGap = isGap(bAns);
+    const nowGap = isGap(aAns);
+    let change: ControlDiff["change"];
+    if (wasGap && !nowGap) {
+      change = "closed";
+    } else if (!wasGap && nowGap) {
+      change = "regressed";
+    } else if (wasGap && nowGap) {
+      const bCred = creditOf(bAns);
+      const aCred = creditOf(aAns);
+      change = aCred > bCred ? "improved" : aCred < bCred ? "regressed" : "changed";
+    } else {
+      change = "changed";
+    }
+    const item: ControlDiff = {
+      id: q.id,
+      platform: platformOf(q) ?? "",
+      domain: q.domain,
+      severity: q.severity,
+      question: q.question,
+      before: bAns,
+      after: aAns,
+      change,
+    };
+    if (change === "closed") closed.push(item);
+    else if (change === "improved") improved.push(item);
+    else if (change === "regressed") regressed.push(item);
+    else changed.push(item);
+  }
+
+  // Essential Eight level comparison.
+  const beforeE8 = new Map(essentialEight(beforeQuestions, beforeEff).map((r) => [r.strategy, r.level]));
+  const afterE8 = new Map(essentialEight(afterQuestions, afterEff).map((r) => [r.strategy, r.level]));
+  const e8Strategies = [...new Set([...afterE8.keys(), ...beforeE8.keys()])];
+  const e8: E8Diff[] = e8Strategies
+    .map((strategy) => {
+      const b = beforeE8.get(strategy) ?? null;
+      const a = afterE8.get(strategy) ?? null;
+      return {
+        strategy,
+        title: e8Title(catalogue, strategy),
+        before: b,
+        after: a,
+        delta: b !== null && a !== null ? a - b : null,
+      };
+    })
+    .filter((row) => row.before !== null || row.after !== null);
+
+  // Optional SOC maturity comparison.
+  let soc: SocDiff | undefined;
+  if (catalogue.soc && (before.soc || after.soc)) {
+    const bSoc = before.soc ? socMaturity(catalogue.soc.model, catalogue.soc.questions, before.soc) : undefined;
+    const aSoc = after.soc ? socMaturity(catalogue.soc.model, catalogue.soc.questions, after.soc) : undefined;
+    const bDomains = new Map((bSoc?.domains ?? []).map((d) => [d.id, d]));
+    const aDomains = new Map((aSoc?.domains ?? []).map((d) => [d.id, d]));
+    const ids = [...new Set([...aDomains.keys(), ...bDomains.keys()])];
+    const overallBefore = bSoc?.overall ?? null;
+    const overallAfter = aSoc?.overall ?? null;
+    soc = {
+      overallBefore,
+      overallAfter,
+      delta: overallBefore !== null && overallAfter !== null ? round2(overallAfter - overallBefore) : null,
+      domains: ids.map((id) => {
+        const bd = bDomains.get(id);
+        const ad = aDomains.get(id);
+        const bVal = bd?.maturity ?? null;
+        const aVal = ad?.maturity ?? null;
+        return {
+          id,
+          name: ad?.name ?? bd?.name ?? id,
+          before: bVal,
+          after: aVal,
+          delta: bVal !== null && aVal !== null ? round2(aVal - bVal) : null,
+        };
+      }),
+    };
+  }
+
+  // Optional AI register comparison.
+  let aiRegister: AiRegisterDiff | undefined;
+  if (before.aiRegister?.entries.length || after.aiRegister?.entries.length) {
+    const bSummary = aiRegisterSummary(catalogue, before, beforeRisks);
+    const aSummary = aiRegisterSummary(catalogue, after, afterRisks);
+    const bEntries = before.aiRegister?.entries ?? [];
+    const aEntries = after.aiRegister?.entries ?? [];
+    const bIds = new Set(bEntries.map((e) => e.id));
+    const bNames = new Set(bEntries.map((e) => e.name.trim().toLowerCase()));
+    const aIds = new Set(aEntries.map((e) => e.id));
+    const aNames = new Set(aEntries.map((e) => e.name.trim().toLowerCase()));
+    const added = aEntries
+      .filter((e) => !bIds.has(e.id) && !bNames.has(e.name.trim().toLowerCase()))
+      .map((e) => e.name || e.id);
+    const removed = bEntries
+      .filter((e) => !aIds.has(e.id) && !aNames.has(e.name.trim().toLowerCase()))
+      .map((e) => e.name || e.id);
+    aiRegister = {
+      entriesBefore: bEntries.length,
+      entriesAfter: aEntries.length,
+      openGapsBefore: bSummary.openGaps,
+      openGapsAfter: aSummary.openGaps,
+      openGapsDelta: aSummary.openGaps - bSummary.openGaps,
+      added,
+      removed,
+    };
+  }
+
+  return {
+    before: { org: before.org.name, updatedAt: before.updatedAt, platforms: [...before.platforms] },
+    after: { org: after.org.name, updatedAt: after.updatedAt, platforms: [...after.platforms] },
+    posture: {
+      before: beforePosture.score,
+      after: afterPosture.score,
+      delta: beforePosture.score !== null && afterPosture.score !== null ? round2(afterPosture.score - beforePosture.score) : null,
+    },
+    confidence: {
+      before: beforePosture.confidence,
+      after: afterPosture.confidence,
+      delta: round2(afterPosture.confidence - beforePosture.confidence),
+    },
+    highOrExtreme: {
+      before: beforeHigh,
+      after: afterHigh,
+      delta: afterHigh - beforeHigh,
+    },
+    jewels,
+    controls: { closed, improved, regressed, changed },
+    e8,
+    ...(soc ? { soc } : {}),
+    ...(aiRegister ? { aiRegister } : {}),
+  };
+}
+
+const signedPct = (delta: number | null) => {
+  if (delta === null) return "n/a";
+  const pts = Math.round(delta * 100);
+  return pts > 0 ? `+${pts}pp` : `${pts}pp`;
+};
+
+const signedNum = (n: number, decimals = 0) => (n > 0 ? `+${n.toFixed(decimals)}` : n.toFixed(decimals));
+
+/** Human-readable plain-text summary for `cg diff --format text`. */
+export function formatDiffText(diff: AssessmentDiff): string {
+  const lines: string[] = [];
+  const label = diff.after.org || diff.before.org || "Assessment";
+  lines.push(`${label} comparison`);
+  lines.push(
+    `  Posture: ${pct(diff.posture.before, "n/a")} -> ${pct(diff.posture.after, "n/a")} (${signedPct(diff.posture.delta)})`,
+  );
+  lines.push(
+    `  Confidence: ${pct(diff.confidence.before, "n/a")} -> ${pct(diff.confidence.after, "n/a")} (${signedPct(diff.confidence.delta)})`,
+  );
+  lines.push(
+    `  High or extreme risks: ${diff.highOrExtreme.before} -> ${diff.highOrExtreme.after} (${signedNum(diff.highOrExtreme.delta)})`,
+  );
+  lines.push(
+    `  Controls: ${diff.controls.closed.length} closed, ${diff.controls.improved.length} improved, ${diff.controls.regressed.length} regressed, ${diff.controls.changed.length} other changes`,
+  );
+
+  const changedJewels = diff.jewels.filter((j) => j.status !== "unchanged");
+  if (changedJewels.length) {
+    lines.push("  Crown jewels:");
+    for (const j of changedJewels) {
+      if (j.status === "added" && j.after) {
+        lines.push(`    + ${j.name}: ${j.after.band} (${riskScore(j.after.score)})`);
+      } else if (j.status === "removed" && j.before) {
+        lines.push(`    - ${j.name}: was ${j.before.band} (${riskScore(j.before.score)})`);
+      } else if (j.before && j.after) {
+        lines.push(
+          `    ${j.name}: ${j.before.band} ${riskScore(j.before.score)} -> ${j.after.band} ${riskScore(j.after.score)} (${signedNum(j.scoreDelta ?? 0)})`,
+        );
+      }
+    }
+  }
+
+  const changedE8 = diff.e8.filter((r) => r.before !== r.after);
+  if (changedE8.length) {
+    lines.push("  Essential Eight:");
+    for (const r of changedE8) {
+      const bText = r.before === null ? "n/a" : `ML${r.before}`;
+      const aText = r.after === null ? "n/a" : `ML${r.after}`;
+      lines.push(`    ${r.title}: ${bText} -> ${aText}`);
+    }
+  }
+
+  if (diff.soc) {
+    const bSoc = diff.soc.overallBefore === null ? "Not assessed" : diff.soc.overallBefore.toFixed(2);
+    const aSoc = diff.soc.overallAfter === null ? "Not assessed" : diff.soc.overallAfter.toFixed(2);
+    lines.push(
+      `  SOC maturity: ${bSoc} -> ${aSoc}${diff.soc.delta !== null ? ` (${signedNum(diff.soc.delta, 2)})` : ""}`,
+    );
+  }
+
+  if (diff.aiRegister) {
+    lines.push(
+      `  AI register: ${diff.aiRegister.entriesBefore} -> ${diff.aiRegister.entriesAfter} use cases, open gaps ${diff.aiRegister.openGapsBefore} -> ${diff.aiRegister.openGapsAfter} (${signedNum(diff.aiRegister.openGapsDelta)})`,
+    );
+  }
+
+  if (diff.controls.regressed.length) {
+    lines.push("  Regressed controls:");
+    for (const c of diff.controls.regressed.slice(0, 10)) {
+      lines.push(`    ${c.id} (${c.severity}): ${answerText(c.before)} -> ${answerText(c.after)} (${c.question})`);
+    }
+  }
+
+  return lines.join("\n");
+}

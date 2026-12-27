@@ -1,0 +1,284 @@
+import { useEffect, useRef, useState } from "react";
+import { allQuestionIds, catalogue, ensurePlatforms } from "../content/catalogue";
+import { diffAssessments, type AssessmentDiff } from "../engine/diff";
+import { pct } from "../engine/percent";
+import { riskScore } from "../engine/risk";
+import { isEncryptedEnvelope } from "../format/crypto";
+import { parseAssessment } from "../format/parse";
+import type { Assessment } from "../format/schema";
+import { answerText, stampText } from "../format/vocab";
+import { assertAssessmentBytes, stripBom } from "../imports/limits";
+import { BandBadge, Button, Card } from "./ui";
+
+const signedPct = (delta: number | null) => {
+  if (delta === null) return "n/a";
+  const pts = Math.round(delta * 100);
+  return pts > 0 ? `+${pts}pp` : `${pts}pp`;
+};
+
+const signedNum = (n: number, decimals = 0) => (n > 0 ? `+${n.toFixed(decimals)}` : n.toFixed(decimals));
+
+/**
+ * Optional on-screen comparison against an earlier `.crownguard.json` file. Read strictly in the browser; never
+ * modifies the active assessment or sends anything over the network.
+ */
+export function CompareCard({
+  current,
+  onJumpToControl,
+}: {
+  current: Assessment;
+  onJumpToControl?: (platform: string, domain: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const generation = useRef(0);
+  useEffect(() => () => { generation.current++; }, []);
+  const [baseline, setBaseline] = useState<{ fileName: string; assessment: Assessment }>();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  async function onFile(file: File) {
+    const request = ++generation.current;
+    setError(undefined);
+    setBusy(true);
+    try {
+      assertAssessmentBytes(file.size);
+      const rawText = await file.text();
+      if (request !== generation.current) return;
+      let raw: unknown;
+      try {
+        raw = JSON.parse(stripBom(rawText));
+      } catch {
+        throw new Error("that file isn't valid JSON");
+      }
+      if (isEncryptedEnvelope(raw)) {
+        throw new Error("that baseline file is protected with a passphrase. Open it and save an unencrypted copy to compare");
+      }
+      const parsed = parseAssessment(raw, { questionIds: allQuestionIds });
+      if (parsed.kind === "error") throw new Error(parsed.message);
+      const loaded = parsed.assessment;
+      if (!loaded) throw new Error("that file was saved by a newer version of crownguard and couldn't be read");
+      await ensurePlatforms(loaded.platforms);
+      if (request !== generation.current) return;
+      setBaseline({ fileName: file.name, assessment: loaded });
+    } catch (e) {
+      if (request !== generation.current) return;
+      setBaseline(undefined);
+      setError(`Couldn't compare with that file: ${e instanceof Error ? e.message : String(e)}.`);
+    } finally {
+      if (request === generation.current) setBusy(false);
+    }
+  }
+
+  const diff: AssessmentDiff | undefined = baseline ? diffAssessments(catalogue, baseline.assessment, current) : undefined;
+  const changedJewels = diff ? diff.jewels.filter((j) => j.status !== "unchanged") : [];
+  const changedE8 = diff ? diff.e8.filter((r) => r.before !== r.after) : [];
+
+  return (
+    <details className="mt-4 rounded-[var(--radius-card)] border border-rule bg-surface px-5 py-4 text-sm" data-testid="compare-baseline">
+      <summary className="cursor-pointer font-medium text-ink">Compare with an earlier assessment</summary>
+      <div className="mt-3 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="max-w-[68ch] text-xs leading-relaxed text-muted">
+            Choose a previous <span className="font-mono">.crownguard.json</span> file to track posture movement, closed
+            gaps, regressions and crown-jewel risk changes. Read locally in your browser only; your current assessment
+            is not modified.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" loading={busy} onClick={() => input.current?.click()}>
+              {baseline ? "Choose another baseline" : "Choose baseline file"}
+            </Button>
+            {baseline && (
+              <Button variant="ghost" onClick={() => { generation.current++; setBaseline(undefined); setError(undefined); }}>
+                Clear comparison
+              </Button>
+            )}
+          </div>
+          <input
+            ref={input}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            data-testid="compare-baseline-input"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void onFile(f);
+              e.target.value = "";
+            }}
+          />
+        </div>
+
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
+
+        {baseline && diff && (
+          <div className="space-y-4 border-t border-rule pt-4" data-testid="compare-results">
+            <p role="status" className="text-xs text-muted">
+              Comparing <strong className="font-medium text-ink">{baseline.fileName}</strong>
+              {baseline.assessment.updatedAt ? ` (${stampText(new Date(baseline.assessment.updatedAt))})` : ""} against
+              this assessment.
+            </p>
+
+            <div className="grid gap-3 sm:grid-cols-4">
+              <DeltaTile
+                label="Control posture"
+                value={`${pct(diff.posture.before, "n/a")} → ${pct(diff.posture.after, "n/a")}`}
+                delta={signedPct(diff.posture.delta)}
+                tone={diff.posture.delta === null || diff.posture.delta === 0 ? "neutral" : diff.posture.delta > 0 ? "good" : "bad"}
+              />
+              <DeltaTile
+                label="High or extreme risks"
+                value={`${diff.highOrExtreme.before} → ${diff.highOrExtreme.after}`}
+                delta={signedNum(diff.highOrExtreme.delta)}
+                tone={diff.highOrExtreme.delta === 0 ? "neutral" : diff.highOrExtreme.delta < 0 ? "good" : "bad"}
+              />
+              <DeltaTile
+                label="Gaps closed"
+                value={String(diff.controls.closed.length)}
+                delta={diff.controls.improved.length > 0 ? `+${diff.controls.improved.length} improved` : "No partial moves"}
+                tone={diff.controls.closed.length > 0 ? "good" : "neutral"}
+              />
+              <DeltaTile
+                label="Regressions"
+                value={String(diff.controls.regressed.length)}
+                delta={diff.controls.regressed.length === 0 ? "None" : "Check controls"}
+                tone={diff.controls.regressed.length > 0 ? "bad" : "good"}
+              />
+            </div>
+
+            {changedJewels.length > 0 && (
+              <Card className="overflow-x-auto bg-paper p-4">
+                <h3 className="mb-2 text-sm font-semibold text-ink">Crown-jewel risk movement</h3>
+                <table className="w-full text-xs">
+                  <thead className="mono-label text-left text-muted [&_th]:pb-2 [&_th]:pr-3 [&_th]:font-medium">
+                    <tr><th>Crown jewel</th><th>Baseline</th><th>Current</th><th>Change</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-rule tabular-nums [&_td]:py-2 [&_td]:pr-3">
+                    {changedJewels.map((j) => (
+                      <tr key={`${j.platform}:${j.id}:${j.status}`}>
+                        <td className="font-medium text-ink">{j.name}</td>
+                        <td>
+                          {j.before ? (
+                            <>
+                              <BandBadge band={j.before.band} /> <span className="ml-1 font-mono text-muted">{riskScore(j.before.score)}</span>
+                            </>
+                          ) : (
+                            <span className="text-muted">Not present</span>
+                          )}
+                        </td>
+                        <td>
+                          {j.after ? (
+                            <>
+                              <BandBadge band={j.after.band} /> <span className="ml-1 font-mono text-muted">{riskScore(j.after.score)}</span>
+                            </>
+                          ) : (
+                            <span className="text-muted">Removed</span>
+                          )}
+                        </td>
+                        <td className={j.status === "regressed" ? "font-medium text-danger" : j.status === "improved" ? "font-medium text-ok" : "text-muted"}>
+                          {j.status === "added"
+                            ? "Added"
+                            : j.status === "removed"
+                              ? "Removed"
+                              : `${signedNum(j.scoreDelta ?? 0)} (${j.status})`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Card>
+            )}
+
+            {changedE8.length > 0 && (
+              <div className="rounded-[var(--radius-control)] border border-rule bg-paper p-3.5 text-xs">
+                <h3 className="font-semibold text-ink">Essential Eight level changes (indicative)</h3>
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {changedE8.map((r) => (
+                    <li key={r.strategy} className="rounded-[var(--radius-control)] border border-rule bg-surface px-2.5 py-1 text-ink-2">
+                      <span className="font-medium text-ink">{r.title}:</span> {r.before === null ? "n/a" : `ML${r.before}`} → {r.after === null ? "n/a" : `ML${r.after}`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {diff.soc && (
+              <div className="rounded-[var(--radius-control)] border border-rule bg-paper p-3.5 text-xs text-ink-2">
+                <span className="font-semibold text-ink">SOC maturity: </span>
+                {diff.soc.overallBefore === null ? "Not assessed" : diff.soc.overallBefore.toFixed(2)} →{" "}
+                {diff.soc.overallAfter === null ? "Not assessed" : diff.soc.overallAfter.toFixed(2)}
+                {diff.soc.delta !== null && (
+                  <span className={`ml-1.5 font-mono ${diff.soc.delta > 0 ? "text-ok" : diff.soc.delta < 0 ? "text-danger" : "text-muted"}`}>
+                    ({signedNum(diff.soc.delta, 2)})
+                  </span>
+                )}
+              </div>
+            )}
+
+            {diff.controls.regressed.length > 0 && (
+              <div className="rounded-[var(--radius-control)] border border-danger/25 bg-danger-soft p-3.5 text-xs">
+                <h3 className="font-semibold text-danger">Regressed controls ({diff.controls.regressed.length})</h3>
+                <ul className="mt-2 space-y-2 text-ink">
+                  {diff.controls.regressed.slice(0, 8).map((c) => (
+                    <li key={c.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span className="font-mono text-[0.6875rem] text-muted">{c.id}</span>
+                      <span>
+                        {c.question} <span className="text-muted">({answerText(c.before)} → {answerText(c.after)})</span>
+                      </span>
+                      {onJumpToControl && c.platform && (
+                        <button
+                          type="button"
+                          className="font-medium text-accent underline decoration-accent/30 underline-offset-2"
+                          onClick={() => onJumpToControl(c.platform, c.domain)}
+                        >
+                          Edit in Controls
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {diff.controls.closed.length > 0 && (
+              <details className="rounded-[var(--radius-control)] border border-rule bg-paper px-3.5 py-2.5 text-xs">
+                <summary className="cursor-pointer font-medium text-ok">Closed gaps ({diff.controls.closed.length})</summary>
+                <ul className="mt-2 space-y-1.5 text-ink-2">
+                  {diff.controls.closed.slice(0, 12).map((c) => (
+                    <li key={c.id}>
+                      <span className="mr-2 font-mono text-[0.6875rem] text-muted">{c.id}</span>
+                      {c.question} <span className="text-muted">({answerText(c.before)} → {answerText(c.after)})</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function DeltaTile({
+  label,
+  value,
+  delta,
+  tone,
+}: {
+  label: string;
+  value: string;
+  delta: string;
+  tone: "good" | "bad" | "neutral";
+}) {
+  const toneClass = tone === "good" ? "text-ok" : tone === "bad" ? "text-danger" : "text-muted";
+  return (
+    <div className="rounded-[var(--radius-control)] border border-rule bg-paper p-3">
+      <p className="mono-label text-muted">{label}</p>
+      <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-ink">{value}</p>
+      <p className={`mt-0.5 font-mono text-[0.6875rem] tabular-nums ${toneClass}`}>{delta}</p>
+    </div>
+  );
+}

@@ -14,6 +14,7 @@ import { parseArgs } from "node:util";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { answerableQuestionIds } from "../content/schema";
 import { aboutRows, registerTable, toCsv } from "../engine/aiExport";
+import { diffAssessments, formatDiffText } from "../engine/diff";
 import { isEncryptedEnvelope } from "../format/crypto";
 import { emptyAssessment } from "../format/empty";
 import { detectSchemaVersion, migrate } from "../format/migrations";
@@ -52,6 +53,7 @@ Commands:
   new --org "Name" --platforms microsoft,aws [--out a.crownguard.json] [--force]
   import <assessment> <scan-file> [--tool ${toolChoices.join("|")}] [--overwrite] [--licence]
   score <assessment> [--format json|text]
+  diff <before.json> <after.json> [--format json|text]
   render <assessment> <out.pdf> [--kind full|ai-register|soc]
   risk-register export <assessment> --format csv|xlsx --out file
   ai-register export <assessment> --format csv|xlsx --out file
@@ -76,6 +78,9 @@ const helpFor: Record<string, string> = {
   score: `cg score <assessment> [--format json|text]
   Posture, risks, domains, Essential Eight, roadmap, plus SOC/IDCF/AI when present.
   JSON is the default.`,
+  diff: `cg diff <before.json> <after.json> [--format json|text]
+  Compare an earlier baseline assessment with a later one: posture delta, crown-jewel risk changes,
+  closed gaps, regressions, Essential Eight shifts, and SOC / AI register deltas. JSON is the default.`,
   render: `cg render <assessment> <out.pdf> [--kind full|ai-register|soc]
   Render a PDF. Branding comes from the assessment file only.`,
   "risk-register": `cg risk-register export <assessment> --format csv|xlsx --out file
@@ -167,6 +172,7 @@ const commands: Record<string, ((argv: string[]) => number | Promise<number>) | 
   new: (argv) => cmdNew(argv),
   import: (argv) => cmdImport(argv),
   score: (argv) => cmdScore(argv),
+  diff: (argv) => cmdDiff(argv),
   render: (argv) => cmdRender(argv),
   migrate: (argv) => cmdMigrate(argv),
   validate: (argv) => cmdValidate(argv),
@@ -399,6 +405,33 @@ function cmdScore(argv: string[]): number {
   const model = buildReport(catalogue, assessment);
   if (format === "text") out(scoreText(model));
   else out(scoreSummary(model));
+  return EXIT.OK;
+}
+
+function cmdDiff(argv: string[]): number {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: {
+      format: { type: "string", default: "json" },
+    },
+    allowPositionals: true,
+  });
+  const [beforePath, afterPath] = positionals;
+  if (!beforePath || !afterPath) {
+    err("usage: cg diff <before.json> <after.json> [--format json|text]");
+    return EXIT.INVALID;
+  }
+  const format = values.format ?? "json";
+  if (format !== "json" && format !== "text") {
+    err(`unknown --format '${format}'`);
+    return EXIT.INVALID;
+  }
+  const { catalogue } = catalogueOrThrow();
+  const ids = new Set(answerableQuestionIds(catalogue));
+  const before = loadAssessment(beforePath, ids);
+  const after = loadAssessment(afterPath, ids);
+  const diff = diffAssessments(catalogue, before, after);
+  out(format === "text" ? formatDiffText(diff) : diff);
   return EXIT.OK;
 }
 

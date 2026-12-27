@@ -246,3 +246,44 @@ test("Review and Report guide the user cleanly when no crown jewels exist on the
   await page.getByTestId("no-in-scope-jewels").getByRole("button", { name: "Go to Crown jewels" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Identify your crown jewels" })).toBeVisible();
 });
+
+test("Review step compares against an earlier saved baseline locally with accessible delta reporting", async ({ page }) => {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await next(page);
+
+  const cards = page.locator("article[data-question]");
+  await cards.nth(0).getByRole("radio", { name: "No", exact: true }).click();
+  await cards.nth(1).getByRole("radio", { name: "Yes", exact: true }).click();
+
+  // Save baseline snapshot.
+  const saveDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save file" }).click();
+  const baselineBytes = await readFile((await (await saveDl).path())!);
+
+  // Close one gap (No -> Yes) and introduce one regression (Yes -> No).
+  await cards.nth(0).getByRole("radio", { name: "Yes", exact: true }).click();
+  await cards.nth(1).getByRole("radio", { name: "No", exact: true }).click();
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+  const compare = page.getByTestId("compare-baseline");
+  await compare.locator("summary").click();
+  await compare.getByTestId("compare-baseline-input").setInputFiles({
+    name: "q1-baseline.crownguard.json",
+    mimeType: "application/json",
+    buffer: baselineBytes,
+  });
+
+  const results = page.getByTestId("compare-results");
+  await expect(results).toBeVisible();
+  await expect(results).toContainText("q1-baseline.crownguard.json");
+  await expect(results).toContainText("Regressed controls (1)");
+  await expect(results).toContainText("Closed gaps (1)");
+
+  const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(axe.violations).toEqual([]);
+
+  await results.getByRole("button", { name: "Edit in Controls" }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "How well are they protected?" })).toBeVisible();
+});

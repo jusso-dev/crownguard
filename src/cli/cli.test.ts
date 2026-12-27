@@ -271,6 +271,41 @@ describe("cg score", () => {
   });
 });
 
+describe("cg diff", () => {
+  it("reports posture, crown-jewel risk, closed gap and regression deltas in JSON and text", async () => {
+    const root = dir();
+    const beforePath = join(root, "q1.crownguard.json");
+    const afterPath = join(root, "q2.crownguard.json");
+    const before = fixtureAssessment(catalogue, ["microsoft"]);
+    const after = structuredClone(before);
+    const closedId = Object.entries(before.answers).find(([, ans]) => ans === "no")![0];
+    const regressedId = Object.entries(before.answers).find(([, ans]) => ans === "yes")![0];
+    after.answers[closedId] = "yes";
+    after.answers[regressedId] = "no";
+    writeAssessment(beforePath, before);
+    writeAssessment(afterPath, after);
+
+    const jsonRes = await capture(["diff", beforePath, afterPath]);
+    expect(jsonRes.code).toBe(EXIT.OK);
+    const got = JSON.parse(jsonRes.stdout);
+    expect(got.controls.closed.map((c: { id: string }) => c.id)).toContain(closedId);
+    expect(got.controls.regressed.map((c: { id: string }) => c.id)).toContain(regressedId);
+
+    const textRes = await capture(["diff", beforePath, afterPath, "--format", "text"]);
+    expect(textRes.code).toBe(EXIT.OK);
+    expect(textRes.stdout).toContain("Riverbend Health comparison");
+    expect(textRes.stdout).toContain("Regressed controls:");
+    expect(textRes.stdout).toContain(regressedId);
+  });
+
+  it("rejects missing arguments or unknown format", async () => {
+    const path = join(dir(), "a.crownguard.json");
+    writeAssessment(path);
+    expect((await capture(["diff", path])).code).toBe(EXIT.INVALID);
+    expect((await capture(["diff", path, path, "--format", "yaml"])).code).toBe(EXIT.INVALID);
+  });
+});
+
 describe("cg render", () => {
   it("PDF text contains org name and a top risk; AI register when present", async () => {
     const root = dir();

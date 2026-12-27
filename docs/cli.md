@@ -62,6 +62,15 @@ principle's rating and actions, plus `gaps` with ASD's transition `gapAnalysisFi
 format adds a line such as `Essentials (enterprise-it, indicative): BS=50% (FE 0, PE 2, NE 0, NA 1), ...`. All of
 it is indicative and none of it is calculated from Essential Eight levels.
 
+### Compare two assessments
+
+Compare an earlier baseline `.crownguard.json` file with a later one to track posture movement, crown-jewel risk changes, closed gaps, regressions, Essential Eight shifts, and SOC or AI register deltas:
+
+```sh
+pnpm cg diff q1.crownguard.json q2.crownguard.json                 # JSON (default)
+pnpm cg diff q1.crownguard.json q2.crownguard.json --format text
+```
+
 ### Render PDF
 
 ```sh
