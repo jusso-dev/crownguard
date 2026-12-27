@@ -768,6 +768,72 @@ describe("cg validate", () => {
     const exported = await capture(["risk-register", "export", encrypted, "--format", "csv", "--out", join(root, "risk.csv")]);
     expect(exported.code).toBe(EXIT.INVALID);
     expect(exported.stderr).toMatch(/encrypted with a passphrase/);
+
+    // Future encryption envelope versions also produce the clear encrypted-file message.
+    const futureEnc = join(root, "future-enc.json");
+    writeFileSync(futureEnc, JSON.stringify({ crownguardEncrypted: 2, kdf: "Argon2id" }));
+    const futureValidated = await capture(["validate", futureEnc]);
+    expect(futureValidated.code).toBe(EXIT.INVALID);
+    expect(futureValidated.stderr).toMatch(/encrypted with a passphrase/);
+    expect((await capture(["score", futureEnc])).stderr).toMatch(/encrypted with a passphrase/);
   }, 15_000);
+
+  it("emits JSON errors for malformed/missing files and warns when validating a newer-schema file", async () => {
+    const root = dir();
+    const missing = await capture(["validate", join(root, "missing.json")]);
+    expect(missing.code).toBe(EXIT.INVALID);
+    expect(JSON.parse(missing.stdout)).toMatchObject({ ok: false, issues: [expect.stringMatching(/cannot read/)] });
+
+    const broken = join(root, "broken.json");
+    writeFileSync(broken, "{not-json");
+    const bad = await capture(["validate", broken]);
+    expect(bad.code).toBe(EXIT.INVALID);
+    expect(JSON.parse(bad.stdout).ok).toBe(false);
+
+    const future = join(root, "future.json");
+    writeFileSync(future, JSON.stringify({ ...fixtureAssessment(catalogue, ["microsoft"]), schemaVersion: 99 }));
+    const ahead = await capture(["validate", future]);
+    expect(ahead.code).toBe(EXIT.OK);
+    expect(JSON.parse(ahead.stdout)).toEqual({ ok: true, schemaVersion: 99 });
+    expect(ahead.stderr).toMatch(/newer than this build/);
+  });
+
+  it("rejects extra positional arguments, blank flag values and invalid output paths with EXIT.INVALID", async () => {
+    const root = dir();
+    const path = join(root, "a.crownguard.json");
+    const out = join(root, "out.csv");
+    const google = join(process.cwd(), "e2e/fixtures/consent-google-oauth.csv");
+    writeAssessment(path);
+
+    for (const argv of [
+      ["score", path, "extra"],
+      ["diff", path, path, "extra"],
+      ["validate", path, "extra"],
+      ["migrate", path, "extra"],
+      ["import", path, path, "extra"],
+      ["soc", "export", path, "--format", "csv", "--out", out, "extra"],
+      ["risk-register", "export", path, "--format", "csv", "--out", out, "extra"],
+      ["ai-register", "export", path, "--format", "csv", "--out", out, "extra"],
+      ["catalogue", "--platform", ""],
+      ["catalogue", "--out", "   "],
+      ["new", "--org", "Acme", "--platforms", "aws", "--out", "   "],
+      ["diff", path, path, "--out", ""],
+      ["migrate", path, "--out", ""],
+      ["ai-register", "import-consent", google, "--out", ""],
+    ]) {
+      expect((await capture(argv)).code, argv.join(" ")).toBe(EXIT.INVALID);
+    }
+
+    const dirOut = await capture(["new", "--org", "Acme", "--platforms", "aws", "--out", root]);
+    expect(dirOut.code).toBe(EXIT.INVALID);
+    expect(dirOut.stderr).toMatch(/directory/);
+    expect(dirOut.stderr).not.toMatch(/pass --force/);
+
+    const dirForced = await capture(["new", "--org", "Acme", "--platforms", "aws", "--out", root, "--force"]);
+    expect(dirForced.code).toBe(EXIT.INVALID);
+
+    const missingParent = await capture(["new", "--org", "Acme", "--platforms", "aws", "--out", join(root, "missing-dir", "out.json")]);
+    expect(missingParent.code).toBe(EXIT.INVALID);
+  });
 });
 

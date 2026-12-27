@@ -1,7 +1,7 @@
 import { createDecipheriv, createHash, pbkdf2Sync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { CryptoError, decrypt, decryptJson, encrypt, isEncryptedEnvelope, ITERATIONS, KDF } from "./crypto";
+import { CryptoError, decrypt, decryptJson, encrypt, hasEncryptedMarker, isEncryptedEnvelope, ITERATIONS, KDF } from "./crypto";
 
 describe("encrypt / decrypt", () => {
   it("round-trips plaintext", async () => {
@@ -63,6 +63,33 @@ describe("encrypt / decrypt", () => {
   it("rejects non-envelopes", async () => {
     await expect(decrypt({ hello: "world" }, "pass")).rejects.toThrow(/Not an encrypted/);
     await expect(decrypt(null, "pass")).rejects.toThrow(/Not an encrypted/);
+    await expect(decrypt([], "pass")).rejects.toThrow(/Not an encrypted/);
+    expect(isEncryptedEnvelope([])).toBe(false);
+    expect(hasEncryptedMarker({ crownguardEncrypted: 2 })).toBe(true);
+    expect(hasEncryptedMarker([])).toBe(false);
+    expect(hasEncryptedMarker({ schemaVersion: 7 })).toBe(false);
+  });
+
+  it("reports unsupported key derivation and fails fast on empty salt/iv or truncated ciphertext before PBKDF2", async () => {
+    const derive = vi.spyOn(crypto.subtle, "deriveKey");
+    try {
+      const base = {
+        crownguardEncrypted: 1,
+        kdf: KDF,
+        iterations: ITERATIONS,
+        salt: btoa("0123456789abcdef"),
+        iv: btoa("0123456789ab"),
+        ciphertext: btoa("0123456789abcdef"),
+      };
+      await expect(decrypt({ ...base, kdf: "Argon2id" }, "pass")).rejects.toThrow(/Unsupported key derivation/);
+      await expect(decrypt({ ...base, crownguardEncrypted: Number.NaN }, "pass")).rejects.toThrow(/Not an encrypted/);
+      await expect(decrypt({ ...base, salt: "" }, "pass")).rejects.toThrow(/Encrypted data is damaged/);
+      await expect(decrypt({ ...base, iv: "" }, "pass")).rejects.toThrow(/Encrypted data is damaged/);
+      await expect(decrypt({ ...base, ciphertext: btoa("too-short") }, "pass")).rejects.toThrow(/Encrypted data is damaged/);
+      expect(derive).not.toHaveBeenCalled();
+    } finally {
+      derive.mockRestore();
+    }
   });
 });
 

@@ -6,6 +6,7 @@ import { assessmentSchema } from "../format/schema";
 import { parseAssessment } from "../format/parse";
 import { buildXlsx, zipStore } from "../lib/xlsx";
 import { readXlsxWorkbook } from "../lib/xlsxRead";
+import { applySocWorkbook } from "./applySoc";
 import { importSocCmmWorkbook } from "./socCmm";
 
 /** Build a row with sparse cells keyed by 0-based column index (A=0, B=1, ...). */
@@ -308,5 +309,56 @@ describe("official SOC-CMM workbook importer", () => {
       expect(parsed.assessment.soc?.workbook).toBeUndefined();
       expect((parsed.assessment.soc as Record<string, unknown>)?.legacyWorkbook).toEqual({ externalId: "123" });
     }
+  });
+
+  it("ignores Object.prototype keys in domains, aspects and sheets, skips punctuation dividers and handles 0 in-scope aspects", async () => {
+    const protoRows = [
+      sparseRow({ 1: "Domain", 3: "Aspect", 7: "Maturity Score", 9: "Maturity Target", 15: "In scope?" }),
+      sparseRow({ 1: "constructor", 3: "1. Ignored", 7: "2.0" }),
+      sparseRow({ 1: "Business", 3: "1. constructor", 7: "2.50", 15: "No" }),
+      sparseRow({ 3: "---", 7: "1.00" }),
+      sparseRow({ 2: "overall", 3: "Business", 7: "0", 9: "3.0" }),
+    ];
+    const bytes = buildXlsx([
+      { name: "Results - OVR", rows: protoRows },
+      { name: "constructor", rows: [sparseRow({ 2: "Completeness (%)", 11: "0.5" })] },
+    ]);
+    const res = await importSocCmmWorkbook(bytes, "proto-safe.xlsx", catalogue.soc);
+    expect(res.workbook.domains).toHaveLength(1);
+    expect(res.workbook.domains[0].aspects).toHaveLength(1);
+    expect(res.workbook.domains[0].aspects[0].id).toBe("constructor");
+    expect(res.inScopeCount).toBe(0);
+    expect(res.allZero).toBe(false);
+
+    // applySocWorkbook fills whitespace-only sector and preparedBy fields from workbook metadata.
+    const fullRes = await importSocCmmWorkbook(makeSocCmmWorkbook(), "riverbend.xlsx", catalogue.soc);
+    const blankMeta = emptyAssessment();
+    blankMeta.org.sector = "   ";
+    blankMeta.branding.preparedBy = "   ";
+    const applied = applySocWorkbook(blankMeta, fullRes);
+    expect(applied.org.sector).toBe("Health");
+    expect(applied.branding.preparedBy).toBe("Alex Chen, SOC Lead");
+  });
+
+  it("rejects workbooks with more than 60 out-of-scope aspects across domains", async () => {
+    const makeDomain = (name: string, count: number, offset: number) => [
+      ...Array.from({ length: count }, (_, i) =>
+        sparseRow(
+          i === 0
+            ? { 1: name, 3: `1. Custom ${offset + i}`, 7: "0", 15: "No" }
+            : { 3: `${i + 1}. Custom ${offset + i}`, 7: "0", 15: "No" },
+        ),
+      ),
+      sparseRow({ 2: "overall", 3: name, 7: "0", 9: "3.0" }),
+    ];
+    const rows = [
+      sparseRow({ 1: "Domain", 3: "Aspect", 7: "Maturity Score", 9: "Maturity Target", 15: "In scope?" }),
+      ...makeDomain("Business", 21, 0),
+      ...makeDomain("People", 20, 21),
+      ...makeDomain("Process", 20, 41),
+    ];
+    await expect(importSocCmmWorkbook(buildXlsx([{ name: "Results - OVR", rows }]), "many-oos.xlsx")).rejects.toThrow(
+      /exceeds supported limits.*outOfScope/,
+    );
   });
 });

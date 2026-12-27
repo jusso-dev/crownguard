@@ -6,8 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { assertImportBytes, ImportLimitError } from "../imports/limits";
-import { readScanFile, readXlsxFile, writeFileAtomically, writeTextAtomically } from "./readScanFile";
-import { readFileSync } from "node:fs";
+import { readAssessmentFile, readScanFile, readXlsxFile, writeFileAtomically, writeTextAtomically } from "./readScanFile";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -15,7 +14,7 @@ import { loadCatalogueFromDisk } from "../content/disk";
 import { answerableQuestionIds } from "../content/schema";
 import { aboutRows, registerTable, toCsv } from "../engine/aiExport";
 import { diffAssessments, formatDiffMarkdown, formatDiffText } from "../engine/diff";
-import { isEncryptedEnvelope } from "../format/crypto";
+import { hasEncryptedMarker, isEncryptedEnvelope } from "../format/crypto";
 import { emptyAssessment } from "../format/empty";
 import { detectSchemaVersion, migrate } from "../format/migrations";
 import { parseAssessment } from "../format/parse";
@@ -108,15 +107,9 @@ cg soc export <assessment> --format docx|csv|xlsx --out file
   List every Zod issue and path. Exit 1 on failure.`,
 };
 
-/** A local file as text, without the UTF-8 byte order mark Windows tools (PowerShell, Excel) often write. */
-function readText(path: string): string {
-  const text = readFileSync(path, "utf8");
-  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-}
-
 function readJson(path: string): unknown {
   try {
-    return JSON.parse(readText(path));
+    return JSON.parse(readAssessmentFile(path));
   } catch (e) {
     throw Object.assign(new Error(`cannot read ${path}: ${(e as Error).message}`), { code: EXIT.INVALID });
   }
@@ -125,10 +118,12 @@ function readJson(path: string): unknown {
 const ENCRYPTED_MSG =
   "assessment is encrypted with a passphrase; open it in the web or desktop app and save an unencrypted copy before using the CLI";
 
+const PATH_ERRNOS = new Set(["ENOENT", "ENOTDIR", "EISDIR", "ENAMETOOLONG"]);
+
 /** `writesBack`: the command saves the file in place, which would rewrite a newer file as this build's schema. */
 function loadAssessment(path: string, questionIds?: ReadonlySet<string>, { writesBack = false } = {}): Assessment {
   const raw = readJson(path);
-  if (isEncryptedEnvelope(raw)) throw Object.assign(new Error(ENCRYPTED_MSG), { code: EXIT.INVALID });
+  if (isEncryptedEnvelope(raw) || hasEncryptedMarker(raw)) throw Object.assign(new Error(ENCRYPTED_MSG), { code: EXIT.INVALID });
   const result = parseAssessment(raw, { questionIds });
   if (result.kind === "error") {
     for (const i of result.issues) err(i);
@@ -245,7 +240,14 @@ export async function run(argv: string[]): Promise<number> {
   } catch (e) {
     const raw = typeof e === "object" && e && "code" in e ? (e as { code: unknown }).code : undefined;
     // node:util parseArgs rejects unknown or malformed options with ERR_PARSE_ARGS_* codes: that's bad input.
-    const code = e instanceof ImportLimitError ? EXIT.INVALID : typeof raw === "number" ? raw : typeof raw === "string" && raw.startsWith("ERR_PARSE_ARGS_") ? EXIT.INVALID : EXIT.UNEXPECTED;
+    const code =
+      e instanceof ImportLimitError
+        ? EXIT.INVALID
+        : typeof raw === "number"
+          ? raw
+          : typeof raw === "string" && (raw.startsWith("ERR_PARSE_ARGS_") || PATH_ERRNOS.has(raw))
+            ? EXIT.INVALID
+            : EXIT.UNEXPECTED;
     err((e as Error).message ?? String(e));
     return code === EXIT.INVALID || code === EXIT.CONTENT ? code : EXIT.UNEXPECTED;
   }
@@ -261,13 +263,17 @@ function cmdCatalogue(argv: string[]): number {
     allowPositionals: false,
   });
   const { catalogue } = catalogueOrThrow();
-  if (values.platform && !catalogue.platforms.has(values.platform)) {
+  if (values.platform !== undefined && !catalogue.platforms.has(values.platform)) {
     err(`unknown platform '${values.platform}' (want aws|microsoft|google)`);
+    return EXIT.INVALID;
+  }
+  if (values.out !== undefined && !values.out.trim()) {
+    err("invalid --out path");
     return EXIT.INVALID;
   }
   const view = catalogueView(catalogue, values.platform);
   const json = JSON.stringify(view, null, 2);
-  if (values.out) {
+  if (values.out !== undefined) {
     writeTextAtomically(values.out, json, true);
     err(`Wrote ${view.reduce((n, p) => n + p.questions.length, 0)} questions to ${values.out}`);
   } else out(view);
@@ -291,6 +297,10 @@ function cmdNew(argv: string[]): number {
   }
   if (!values.platforms?.trim()) {
     err("missing --platforms (comma-separated: aws,microsoft,google)");
+    return EXIT.INVALID;
+  }
+  if (!values.out?.trim()) {
+    err("invalid --out path");
     return EXIT.INVALID;
   }
   const { catalogue, contentHash } = catalogueOrThrow();
@@ -337,7 +347,7 @@ function cmdImport(argv: string[]): number {
     allowPositionals: true,
   });
   const [assessmentPath, scanPath] = positionals;
-  if (!assessmentPath || !scanPath) {
+  if (positionals.length !== 2 || !assessmentPath || !scanPath) {
     err(`usage: cg import <assessment> <scan-file> [--tool ${toolChoices.join("|")}] [--overwrite] [--licence]`);
     return EXIT.INVALID;
   }
@@ -392,7 +402,7 @@ function cmdScore(argv: string[]): number {
     allowPositionals: true,
   });
   const [assessmentPath] = positionals;
-  if (!assessmentPath) {
+  if (positionals.length !== 1 || !assessmentPath) {
     err("usage: cg score <assessment> [--format json|text]");
     return EXIT.INVALID;
   }
@@ -420,13 +430,17 @@ function cmdDiff(argv: string[]): number {
     allowPositionals: true,
   });
   const [beforePath, afterPath] = positionals;
-  if (!beforePath || !afterPath) {
+  if (positionals.length !== 2 || !beforePath || !afterPath) {
     err("usage: cg diff <before.json> <after.json> [--format json|text|markdown] [--out file] [--force]");
     return EXIT.INVALID;
   }
   const format = values.format ?? "json";
   if (format !== "json" && format !== "text" && format !== "markdown") {
     err(`unknown --format '${format}'`);
+    return EXIT.INVALID;
+  }
+  if (values.out !== undefined && !values.out.trim()) {
+    err("invalid --out path");
     return EXIT.INVALID;
   }
   const { catalogue } = catalogueOrThrow();
@@ -461,7 +475,7 @@ async function cmdRender(argv: string[]): Promise<number> {
     allowPositionals: true,
   });
   const [assessmentPath, outPdf] = positionals;
-  if (!assessmentPath || !outPdf) {
+  if (positionals.length !== 2 || !assessmentPath || !outPdf?.trim()) {
     err("usage: cg render <assessment> <out.pdf> [--kind full|ai-register|soc]");
     return EXIT.INVALID;
   }
@@ -502,7 +516,7 @@ function cmdRiskRegisterExport(argv: string[]): number {
     return EXIT.OK;
   }
   const [assessmentPath] = positionals;
-  if (!assessmentPath || !values.format || !values.out) {
+  if (positionals.length !== 1 || !assessmentPath || !values.format || !values.out?.trim()) {
     err("usage: cg risk-register export <assessment> --format csv|xlsx --out file");
     return EXIT.INVALID;
   }
@@ -542,7 +556,7 @@ function cmdAiRegisterExport(argv: string[]): number {
     return EXIT.OK;
   }
   const [assessmentPath] = positionals;
-  if (!assessmentPath || !values.format || !values.out) {
+  if (positionals.length !== 1 || !assessmentPath || !values.format || !values.out?.trim()) {
     err("usage: cg ai-register export <assessment> --format csv|xlsx --out file");
     return EXIT.INVALID;
   }
@@ -600,6 +614,14 @@ function cmdAiRegisterImportConsent(argv: string[]): number {
   const include = values.include ?? "known";
   if (include !== "known" && include !== "high-reach" && include !== "all") {
     err(`unknown --include '${include}' (expected known, high-reach or all)`);
+    return EXIT.INVALID;
+  }
+  if (values.into !== undefined && !values.into.trim()) {
+    err("invalid --into path");
+    return EXIT.INVALID;
+  }
+  if (values.out !== undefined && !values.out.trim()) {
+    err("invalid --out path");
     return EXIT.INVALID;
   }
   const { catalogue, contentHash } = catalogueOrThrow();
@@ -746,8 +768,16 @@ async function cmdSocImport(argv: string[]): Promise<number> {
     return EXIT.OK;
   }
   const [workbookPath] = positionals;
-  if (!workbookPath || (!values.into && !values.out)) {
+  if (positionals.length !== 1 || !workbookPath || (!values.into && !values.out)) {
     err('usage: cg soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]');
+    return EXIT.INVALID;
+  }
+  if (values.into !== undefined && !values.into.trim()) {
+    err("invalid --into path");
+    return EXIT.INVALID;
+  }
+  if (values.out !== undefined && !values.out.trim()) {
+    err("invalid --out path");
     return EXIT.INVALID;
   }
   const { catalogue, contentHash } = catalogueOrThrow();
@@ -828,7 +858,7 @@ function cmdSocExport(argv: string[]): number {
     return EXIT.OK;
   }
   const [assessmentPath] = positionals;
-  if (!assessmentPath || !values.format || !values.out) {
+  if (positionals.length !== 1 || !assessmentPath || !values.format || !values.out?.trim()) {
     err("usage: cg soc export <assessment> --format docx|csv|xlsx --out file");
     return EXIT.INVALID;
   }
@@ -873,8 +903,13 @@ function readCurrent(path: string, { allowNewer }: { allowNewer: boolean }): Ass
     out({ ok: false, issues });
     return undefined;
   };
-  const raw = readJson(path);
-  if (isEncryptedEnvelope(raw)) return fail([`file: ${ENCRYPTED_MSG}`]);
+  let raw: unknown;
+  try {
+    raw = readJson(path);
+  } catch (e) {
+    return fail([`file: ${(e as Error).message}`]);
+  }
+  if (isEncryptedEnvelope(raw) || hasEncryptedMarker(raw)) return fail([`file: ${ENCRYPTED_MSG}`]);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fail(["file: not a crownguard assessment"]);
   const from = detectSchemaVersion(raw);
   if (from === undefined) return fail(["file: no schemaVersion (or version: 1)"]);
@@ -887,14 +922,18 @@ function readCurrent(path: string, { allowNewer }: { allowNewer: boolean }): Ass
 function cmdMigrate(argv: string[]): number {
   const { values, positionals } = parseArgs({ args: argv, options: { out: { type: "string" } }, allowPositionals: true });
   const [assessmentPath] = positionals;
-  if (!assessmentPath) {
+  if (positionals.length !== 1 || !assessmentPath) {
     err("usage: cg migrate <assessment> [--out file]");
+    return EXIT.INVALID;
+  }
+  if (values.out !== undefined && !values.out.trim()) {
+    err("invalid --out path");
     return EXIT.INVALID;
   }
   const assessment = readCurrent(assessmentPath, { allowNewer: false });
   if (!assessment) return EXIT.INVALID;
   const text = toSaveFile(assessment, { contentHash: catalogueOrThrow().contentHash });
-  if (values.out) {
+  if (values.out !== undefined) {
     writeTextAtomically(values.out, text, true);
     err(`Wrote ${values.out}`);
   } else {
@@ -906,12 +945,15 @@ function cmdMigrate(argv: string[]): number {
 function cmdValidate(argv: string[]): number {
   const { positionals } = parseArgs({ args: argv, options: {}, allowPositionals: true });
   const [assessmentPath] = positionals;
-  if (!assessmentPath) {
+  if (positionals.length !== 1 || !assessmentPath) {
     err("usage: cg validate <assessment>");
     return EXIT.INVALID;
   }
   const assessment = readCurrent(assessmentPath, { allowNewer: true });
   if (!assessment) return EXIT.INVALID;
+  if (assessment.schemaVersion > SCHEMA_VERSION) {
+    err(`warn: file is schema ${assessment.schemaVersion} (newer than this build); validated against schema ${SCHEMA_VERSION}`);
+  }
   out({ ok: true, schemaVersion: assessment.schemaVersion });
   return EXIT.OK;
 }

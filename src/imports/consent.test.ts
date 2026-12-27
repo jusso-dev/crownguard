@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readContentFiles } from "../content/disk";
 import { loadCatalogue } from "../content/loader";
-import { consentText, groupApps, importedUseCase, readGoogleConsent, readGraphConsent, type FoundApp } from "./consent";
+import { consentText, groupApps, importedUseCase, readConsentExport, readGoogleConsent, readGraphConsent, type FoundApp } from "./consent";
+import { ImportLimitError } from "./limits";
 
 const { catalogue } = loadCatalogue(readContentFiles());
 const known = catalogue.aiRegister!.knownApps;
@@ -169,6 +170,19 @@ describe("Google OAuth log export", () => {
 
   it("refuses an oversized export rather than parsing it", () => {
     expect(() => readGoogleConsent("x".repeat(8_000_001), known, scopes)).toThrow(/8 MB.*Nothing was applied/);
+    expect(() => readConsentExport(["x".repeat(8_000_001)], known, scopes)).toThrow(ImportLimitError);
+    expect(() => readConsentExport([""], known, scopes)).toThrow(/empty/);
+  });
+
+  it("ignores preamble prose mentioning column names and handles BOM and CR-only line endings", () => {
+    const withProsePreamble =
+      "\uFEFFAudit report for Application name and Event activity; exported for review\r" +
+      '"Application name","Application ID","Scope","Event","User"\r' +
+      "Fathom Meeting Assistant,44444444,calendar.readonly,Grant access,ana.ivanovic@contoso.example\r";
+    const r = readGoogleConsent(withProsePreamble, known, scopes);
+    expect(r.apps).toHaveLength(1);
+    expect(r.apps[0].name).toBe("Fathom Meeting Assistant");
+    expect(r.users).toBe(1);
   });
 });
 
@@ -233,6 +247,11 @@ describe("scope summaries", () => {
     expect(app.scopeSummary).toHaveLength(6);
     expect(app.scopeSummary.at(-1)).toBe("2 more permissions crownguard has no plain-English name for");
     expect(app.data).toEqual(["unknown"]);
+
+    // Case-insensitive duplicates are not double-counted, and a single overflow uses singular grammar.
+    const six = appWith(["Weird.0", "weird.0", "Weird.1", "Weird.2", "Weird.3", "Weird.4", "Weird.5"].join(" "));
+    expect(six.scopeSummary).toHaveLength(6);
+    expect(six.scopeSummary.at(-1)).toBe("1 more permission crownguard has no plain-English name for");
   });
 });
 

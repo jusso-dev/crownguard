@@ -118,25 +118,33 @@ function finish(
     mapped.set(id, key);
     return key;
   };
+  const setOwn = <T>(obj: Record<string, T>, key: string, value: T) => {
+    if (key === "__proto__") Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
+    else obj[key] = value;
+  };
+  const movedIds = new Set<string>();
   for (const id of Object.keys(answers)) {
     if (questionIds.has(id)) continue;
     const key = orphanKeyFor(id);
     const existing = Object.hasOwn(orphans, key) ? orphans[key] : undefined;
-    orphans[key] = { ...existing, answer: answers[id], ...(key !== id ? { originalId: id } : {}) };
+    let next: OrphanAnswer = { ...existing, answer: answers[id], ...(key !== id ? { originalId: id } : {}) };
     delete answers[id];
     if (Object.hasOwn(notes, id)) {
-      orphans[key] = { ...orphans[key], note: notes[id] };
+      next = { ...next, note: notes[id] };
       delete notes[id];
     }
+    setOwn(orphans, key, next);
+    movedIds.add(key);
   }
   for (const id of Object.keys(notes)) {
     if (questionIds.has(id)) continue;
     const key = orphanKeyFor(id);
     const existing = Object.hasOwn(orphans, key) ? orphans[key] : undefined;
-    orphans[key] = { ...existing, note: notes[id], ...(key !== id ? { originalId: id } : {}) };
+    setOwn(orphans, key, { ...existing, note: notes[id], ...(key !== id ? { originalId: id } : {}) });
     delete notes[id];
+    movedIds.add(key);
   }
-  const moved = Object.keys(orphans).filter((id) => !Object.hasOwn(priorOrphans, id));
+  const moved = [...movedIds];
   if (moved.length)
     notices.push({
       kind: "warn",

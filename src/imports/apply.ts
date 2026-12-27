@@ -16,7 +16,7 @@ export function applyScan(
   const evidence = { ...assessment.evidence };
   let applied = 0;
   for (const { question, evidence: ev } of scan.suggestions) {
-    if (answers[question] && !(ev.suggested && opts.overwrite)) continue;
+    if (Object.hasOwn(answers, question) && !(ev.suggested && opts.overwrite)) continue;
     evidence[question] = ev;
     if (ev.suggested) {
       answers[question] = ev.suggested;

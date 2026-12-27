@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadCatalogueFromDisk } from "../content/disk";
+import { emptyAssessment } from "../format/empty";
 import { exampleEntries } from "./aiExamples";
 import { diffAssessments, formatDiffMarkdown, formatDiffText } from "./diff";
 import { fixtureAssessment } from "./fixture";
@@ -148,5 +149,89 @@ describe("assessment comparison (diffAssessments)", () => {
     const dupDiff = diffAssessments(catalogue, dupBefore, dupAfter);
     expect(dupDiff.jewels.filter((j) => j.status === "unchanged")).toHaveLength(1);
     expect(dupDiff.jewels.filter((j) => j.status === "added")).toHaveLength(1);
+
+    // Two identical-ID jewels in both assessments are each retained and matched one-to-one as unchanged.
+    const dupBothBefore = fixtureAssessment(catalogue, ["microsoft"]);
+    dupBothBefore.jewels = [
+      { ...baseJewel, id: "dup-id", name: "Primary Directory" },
+      { ...baseJewel, id: "dup-id", name: "Primary Directory" },
+    ];
+    const dupBothAfter = structuredClone(dupBothBefore);
+    const dupBothDiff = diffAssessments(catalogue, dupBothBefore, dupBothAfter);
+    expect(dupBothDiff.jewels.filter((j) => j.status === "unchanged")).toHaveLength(2);
+    expect(dupBothDiff.jewels.filter((j) => j.status === "added")).toHaveLength(0);
+    expect(dupBothDiff.jewels.filter((j) => j.status === "removed")).toHaveLength(0);
+
+    // Duplicate baseline AI register IDs are also retained separately and matched one-to-one.
+    const aiDupBefore = fixtureAssessment(catalogue, ["microsoft"]);
+    aiDupBefore.aiRegister = {
+      entries: [
+        { ...sample, id: "dup-ai", name: "Assistant A" },
+        { ...sample, id: "dup-ai", name: "Assistant B" },
+      ],
+    };
+    const aiDupAfter = structuredClone(aiDupBefore);
+    const aiDupDiff = diffAssessments(catalogue, aiDupBefore, aiDupAfter);
+    expect(aiDupDiff.aiRegister?.added).toEqual([]);
+    expect(aiDupDiff.aiRegister?.removed).toEqual([]);
+  });
+
+  it("does not match unnamed jewels or AI entries across different IDs", () => {
+    const before = fixtureAssessment(catalogue, ["microsoft"]);
+    const baseJewel = before.jewels[0];
+    const [sample] = exampleEntries(before);
+    before.jewels = [{ ...baseJewel, id: "j-a", name: "   " }];
+    before.aiRegister = { entries: [{ ...sample, id: "ai-a", name: "" }] };
+
+    const after = structuredClone(before);
+    after.jewels = [{ ...baseJewel, id: "j-b", name: "" }];
+    after.aiRegister = { entries: [{ ...sample, id: "ai-b", name: "  " }] };
+
+    const diff = diffAssessments(catalogue, before, after);
+    expect(diff.jewels.map((j) => [j.id, j.status])).toEqual([
+      ["j-b", "added"],
+      ["j-a", "removed"],
+    ]);
+    expect(diff.aiRegister?.added).toEqual(["ai-b"]);
+    expect(diff.aiRegister?.removed).toEqual(["ai-a"]);
+  });
+
+  it("classifies platform scope changes as changed rather than closed or regressed, and handles standalone confidence and formatting", () => {
+    const before = fixtureAssessment(catalogue, ["microsoft"]);
+    const after = structuredClone(before);
+    after.platforms = ["microsoft", "aws"];
+    const awsBundle = catalogue.platforms.get("aws")!;
+    const coreAwsModules = new Set(awsBundle.platform.modules.filter((m) => !m.optional).map((m) => m.id));
+    const awsQuestion = awsBundle.questions.find((q) => coreAwsModules.has(q.module) && q.appliesTo.includes("*"))!;
+    expect(awsQuestion).toBeDefined();
+    after.answers[awsQuestion.id] = "yes";
+
+    const expanded = diffAssessments(catalogue, before, after);
+    expect(expanded.controls.closed.some((c) => c.id === awsQuestion.id)).toBe(false);
+    expect(expanded.controls.changed.some((c) => c.id === awsQuestion.id)).toBe(true);
+
+    const narrowed = diffAssessments(catalogue, after, before);
+    expect(narrowed.controls.regressed.some((c) => c.id === awsQuestion.id)).toBe(false);
+    expect(narrowed.controls.changed.some((c) => c.id === awsQuestion.id)).toBe(true);
+
+    // Standalone SOC assessments have no control posture or confidence.
+    const socBefore = { ...emptyAssessment(), mode: "soc" as const, soc: { answers: { "SOC-BUS-001": 2 as const }, outOfScope: [] } };
+    const socAfter = { ...emptyAssessment(), mode: "soc" as const, soc: { answers: { "SOC-BUS-001": 3 as const }, outOfScope: [] } };
+    const socDiff = diffAssessments(catalogue, socBefore, socAfter);
+    expect(socDiff.posture).toEqual({ before: null, after: null, delta: null });
+    expect(socDiff.confidence).toEqual({ before: null, after: null, delta: null });
+    expect(formatDiffText(socDiff)).toContain("Confidence: n/a -> n/a (n/a)");
+
+    // Markdown table aligns control changes under the Change column; text output notes truncated regressions > 10.
+    const regBefore = fixtureAssessment(catalogue, ["microsoft"]);
+    const regAfter = structuredClone(regBefore);
+    const yesIds = Object.entries(regBefore.answers)
+      .filter(([, ans]) => ans === "yes")
+      .map(([id]) => id);
+    expect(yesIds.length).toBeGreaterThan(11);
+    for (const id of yesIds.slice(0, 12)) regAfter.answers[id] = "no";
+    const regDiff = diffAssessments(catalogue, regBefore, regAfter);
+    expect(formatDiffText(regDiff)).toContain("... and 2 more");
+    expect(formatDiffMarkdown(regDiff)).toContain("| Control changes | - | - | 0 closed, 0 improved, 12 regressed, 0 other |");
   });
 });

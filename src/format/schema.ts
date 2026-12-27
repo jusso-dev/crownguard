@@ -344,7 +344,7 @@ export const knownKeys = new Set(Object.keys(assessmentSchema.shape));
 
 /** `path: message`, one per line, for the notices shown when a file won't open. */
 export const formatIssues = (issues: { path: PropertyKey[]; message: string }[], max = 5) =>
-  issues.slice(0, max).map((i) => `${i.path.length ? i.path.join(".") : "file"}: ${i.message}`);
+  issues.slice(0, max).map((i) => `${i.path.length ? i.path.map(String).join(".") : "file"}: ${i.message}`);
 
 
 /** Drops the index signature a loose object adds, so a typo'd field name is a type error rather than an unknown. */

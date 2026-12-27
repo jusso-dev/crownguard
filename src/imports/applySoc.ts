@@ -16,11 +16,11 @@ export function applySocWorkbook(
     org: {
       ...assessment.org,
       ...(orgName ? { name: orgName.slice(0, 200) } : {}),
-      ...(assessment.org.sector ? {} : imported.suggestedSector ? { sector: imported.suggestedSector.slice(0, 200) } : {}),
+      ...(assessment.org.sector.trim() ? {} : imported.suggestedSector ? { sector: imported.suggestedSector.slice(0, 200) } : {}),
     },
     branding: {
       ...assessment.branding,
-      ...(assessment.branding.preparedBy ? {} : imported.suggestedPreparedBy ? { preparedBy: imported.suggestedPreparedBy.slice(0, 200) } : {}),
+      ...(assessment.branding.preparedBy.trim() ? {} : imported.suggestedPreparedBy ? { preparedBy: imported.suggestedPreparedBy.slice(0, 200) } : {}),
     },
     soc: {
       ...prevSoc,

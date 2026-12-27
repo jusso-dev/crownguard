@@ -117,8 +117,10 @@ export function buildScanResult(mapping: ImportMapping, rows: CheckRow[], facts:
   const mapped = new Set(mapping.mappings.flatMap((m) => m.checks.map(key)));
   const unmapped = [...groups.keys()].filter((k) => !mapped.has(k));
   const tenant = scrub(facts.tenant, L.tenant);
+  const domain = scrub(facts.domain, L.tenant);
   const account = facts.account && scrub(facts.account, L.tenant);
-  const toolVersion = facts.toolVersion && clip(facts.toolVersion, L.toolVersion);
+  const accounts = facts.accounts?.map((a) => ({ ...a, id: scrub(a.id, L.tenant), name: scrub(a.name, L.tenant) }));
+  const toolVersion = facts.toolVersion ? scrub(facts.toolVersion.trim(), L.toolVersion) || undefined : undefined;
   const scannedAt = clip(facts.scannedAt, L.scannedAt);
 
   // Ids longer than the saved file allows are shortened, never dropped or merged: the answer still comes from every row.
@@ -157,7 +159,7 @@ export function buildScanResult(mapping: ImportMapping, rows: CheckRow[], facts:
     })
     .filter((s): s is Suggestion => s !== null);
 
-  const warnings = [...versionWarnings(mapping, groups, facts.toolVersion, key), ...(facts.warnings ?? [])];
+  const warnings = [...versionWarnings(mapping, groups, toolVersion, key), ...(facts.warnings ?? [])].map(redactEmails);
   if (shortened.size) {
     const n = shortened.size;
     const named = [...shortened].slice(0, 3).map((id) => clip(id, 60));
@@ -170,8 +172,8 @@ export function buildScanResult(mapping: ImportMapping, rows: CheckRow[], facts:
     tool: mapping.name,
     toolVersion,
     tenant,
-    domain: facts.domain,
-    accounts: facts.accounts,
+    domain,
+    accounts,
     scannedAt,
     suggestions,
     unmapped: unmapped.length,

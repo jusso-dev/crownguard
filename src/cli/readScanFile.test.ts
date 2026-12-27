@@ -2,8 +2,8 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { ImportLimitError } from "../imports/limits";
-import { readScanFile, readXlsxFile, writeFileAtomically, writeTextAtomically } from "./readScanFile";
+import { ImportLimitError, importLimits } from "../imports/limits";
+import { readAssessmentFile, readScanFile, readXlsxFile, writeFileAtomically, writeTextAtomically } from "./readScanFile";
 
 vi.mock("node:fs", async (original) => ({ ...await original<typeof import("node:fs")>() }));
 vi.mock("../imports/limits", async (original) => {
@@ -152,4 +152,35 @@ it("writeTextAtomically enforces exclusive creation and preserves existing conte
   const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
   writeFileAtomically(binPath, bytes, true);
   expect(Array.from(fs.readFileSync(binPath))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+
+  // Empty paths and directory targets fail cleanly without leaving temp files behind.
+  const nestedDir = join(dir, "nested");
+  fs.mkdirSync(nestedDir);
+  expect(() => writeFileAtomically("   ", "x", true)).toThrow(/empty/);
+  expect(() => writeFileAtomically(nestedDir, "x", false)).toThrow(/directory/);
+  expect(() => writeFileAtomically(nestedDir, "x", true)).toThrow(/directory/);
+  expect(fs.readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+});
+
+it("readAssessmentFile enforces the byte limit, counts BOM bytes, rejects non-regular files and checks decoded UTF-8", () => {
+  const saved = importLimits.maxAssessmentBytes;
+  Object.assign(importLimits, { maxAssessmentBytes: 8 });
+  try {
+    expect(readAssessmentFile(file("12345678"))).toBe("12345678");
+    expect(readAssessmentFile(file("\uFEFF12345"))).toBe("12345");
+
+    const big = file("123456789");
+    const read = vi.spyOn(fs, "readSync");
+    expect(() => readAssessmentFile(big)).toThrow(ImportLimitError);
+    expect(read).not.toHaveBeenCalled();
+
+    expect(() => readAssessmentFile(file("\uFEFF123456"))).toThrow(ImportLimitError);
+    // 3 bytes of 0xff expand to 9 UTF-8 bytes of U+FFFD after decoding.
+    expect(() => readAssessmentFile(file(Buffer.from([0xff, 0xff, 0xff])))).toThrow(ImportLimitError);
+
+    vi.spyOn(fs, "fstatSync").mockReturnValueOnce({ size: 0, isFile: () => false } as fs.Stats);
+    expect(() => readAssessmentFile(file("{}"))).toThrow(/regular file/);
+  } finally {
+    Object.assign(importLimits, { maxAssessmentBytes: saved });
+  }
 });

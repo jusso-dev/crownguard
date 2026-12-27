@@ -41,6 +41,13 @@ describe("applying a scan to an assessment", () => {
     expect(a.imports).toEqual([{ source: "first", tenant: "Contoso", scannedAt: "2026-10-01T03:00:00Z", importedAt: now.toISOString(), applied: 1 }]);
     expect(a.updatedAt).toBe(now.toISOString());
   });
+
+  it("does not mistake inherited Object.prototype keys for existing answers", () => {
+    const res = applyScan(emptyAssessment(), scan("first", [["toString", "yes"]]), opts(false));
+    expect(res.applied).toBe(1);
+    expect(Object.hasOwn(res.assessment.answers, "toString")).toBe(true);
+    expect(res.assessment.answers.toString).toBe("yes");
+  });
 });
 
 describe("the import history", () => {

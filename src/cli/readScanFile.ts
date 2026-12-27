@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, closeSync, constants, fstatSync, openSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { assertImportBytes, importLimits } from "../imports/limits";
+import { assertAssessmentBytes, assertAssessmentText, assertImportBytes, importLimits, stripBom } from "../imports/limits";
 import { assertXlsxBytes, XLSX_LIMITS } from "../lib/xlsxRead";
 
-const XLSX_CHUNK_BYTES = 64 * 1024;
+const CHUNK_BYTES = 64 * 1024;
 
 /** Scan sources only. One descriptor prevents pathname swaps; the sentinel bounds growth after stat. */
 export function readScanFile(path: string): string {
@@ -28,6 +28,33 @@ export function readScanFile(path: string): string {
   }
 }
 
+/** Local .crownguard.json reader. Single fd prevents pathname swaps; bounded chunks enforce the 32 MiB limit. */
+export function readAssessmentFile(path: string): string {
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) throw new Error("assessment input must be a regular file");
+    assertAssessmentBytes(stat.size);
+    const limit = importLimits.maxAssessmentBytes;
+    const chunks: Buffer[] = [];
+    let total = 0;
+    while (total <= limit) {
+      const want = Math.min(CHUNK_BYTES, limit + 1 - total);
+      const buf = Buffer.allocUnsafe(want);
+      const n = readSync(fd, buf, { offset: 0, length: want, position: null });
+      if (n === 0) break;
+      chunks.push(n === want ? buf : buf.subarray(0, n));
+      total += n;
+    }
+    assertAssessmentBytes(total);
+    const text = Buffer.concat(chunks, total).toString("utf8");
+    assertAssessmentText(text);
+    return stripBom(text);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** Local .xlsx workbook reader. Single fd prevents pathname swaps; bounded chunks cap growth after stat. */
 export function readXlsxFile(path: string): Uint8Array {
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
@@ -39,7 +66,7 @@ export function readXlsxFile(path: string): Uint8Array {
     const chunks: Buffer[] = [];
     let total = 0;
     while (total <= limit) {
-      const want = Math.min(XLSX_CHUNK_BYTES, limit + 1 - total);
+      const want = Math.min(CHUNK_BYTES, limit + 1 - total);
       const buf = Buffer.allocUnsafe(want);
       const n = readSync(fd, buf, { offset: 0, length: want, position: null });
       if (n === 0) break;
@@ -61,13 +88,33 @@ export function readXlsxFile(path: string): Uint8Array {
  * widening access.
  */
 export function writeFileAtomically(target: string, content: string | Uint8Array, allowOverwrite: boolean): void {
+  if (!target.trim()) {
+    throw Object.assign(new Error("output path cannot be empty"), { code: "ENOENT" });
+  }
   if (!allowOverwrite) {
-    writeFileSync(target, content, { flag: "wx", mode: 0o600 });
+    try {
+      writeFileSync(target, content, { flag: "wx", mode: 0o600 });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") {
+        try {
+          if (statSync(target).isDirectory()) {
+            throw Object.assign(new Error(`${target} is a directory`), { code: "EISDIR" });
+          }
+        } catch (statErr) {
+          if ((statErr as NodeJS.ErrnoException).code === "EISDIR") throw statErr;
+        }
+      }
+      throw e;
+    }
     return;
   }
   let existingMode: number | undefined;
   try {
-    existingMode = statSync(target).mode & 0o777;
+    const existing = statSync(target);
+    if (existing.isDirectory()) {
+      throw Object.assign(new Error(`${target} is a directory`), { code: "EISDIR" });
+    }
+    existingMode = existing.mode & 0o777;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
   }

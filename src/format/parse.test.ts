@@ -6,6 +6,7 @@ import { detectSchemaVersion, migrate, migrations } from "./migrations";
 import { parseAssessment } from "./parse";
 import { SCHEMA_URL, toSaveFile } from "./saveFile";
 import { emptyAssessment } from "./empty";
+import { dayText, isIsoDate } from "./vocab";
 
 const fixtureText = (name: string) => readFileSync(new URL(`../../e2e/fixtures/${name}`, import.meta.url), "utf8");
 const fixture = (name: string) => JSON.parse(fixtureText(name)) as Record<string, unknown>;
@@ -20,6 +21,13 @@ describe("schema versions", () => {
     expect(detectSchemaVersion({})).toBeUndefined();
     expect(detectSchemaVersion({ version: 2 })).toBeUndefined();
     expect(detectSchemaVersion("nope")).toBeUndefined();
+    // Invalid schemaVersion must not silently fall back to legacy version: 1.
+    expect(detectSchemaVersion({ schemaVersion: 0, version: 1 })).toBeUndefined();
+    expect(detectSchemaVersion({ schemaVersion: -1, version: 1 })).toBeUndefined();
+    expect(detectSchemaVersion({ schemaVersion: 1.5, version: 1 })).toBeUndefined();
+    expect(detectSchemaVersion({ schemaVersion: "2", version: 1 })).toBeUndefined();
+    expect(detectSchemaVersion({ schemaVersion: Number.NaN, version: 1 })).toBeUndefined();
+    expect(detectSchemaVersion({ schemaVersion: Number.POSITIVE_INFINITY, version: 1 })).toBeUndefined();
   });
 
   it("brings a version 1 file up to the current schema and drops the old marker", () => {
@@ -461,5 +469,62 @@ describe("frozen files from schema 3, 4 and 5", () => {
       "MS-OLD-014": { answer: "no", note: "Question retired in the September content update.", fixtureOrphanExtra: "kept" },
       "MS-ID-002": { answer: "partial", note: "Rolled out to admins first." },
     });
+  });
+
+  it("reports a moved answer even when merging into an existing orphan key and validates real calendar dates", () => {
+    const merged = parseAssessment(
+      {
+        ...emptyAssessment(),
+        orphans: { "OLD-Q": { note: "Existing note" } },
+        answers: { "OLD-Q": "no" },
+      },
+      { questionIds },
+    );
+    expect(merged.kind).toBe("ok");
+    if (merged.kind === "ok") {
+      expect(merged.assessment.orphans?.["OLD-Q"]).toEqual({ answer: "no", note: "Existing note" });
+      expect(merged.notices.some((n) => n.text.includes("OLD-Q"))).toBe(true);
+    }
+
+    expect(isIsoDate("2024-02-29")).toBe(true);
+    expect(isIsoDate("2026-02-28")).toBe(true);
+    expect(isIsoDate("2026-02-29")).toBe(false);
+    expect(isIsoDate("2026-02-31")).toBe(false);
+    expect(isIsoDate("2026-13-45")).toBe(false);
+    expect(dayText("2026-09-15")).toBe("15 September 2026");
+    expect(dayText("2026-02-31")).toBe("2026-02-31");
+    expect(dayText("2026-13-45")).toBe("2026-13-45");
+
+    const badDateAssessment = {
+      ...emptyAssessment(),
+      aiRegister: {
+        entries: [
+          {
+            id: "uc-1",
+            kind: "other",
+            name: "Date check",
+            reference: "AI-1",
+            description: "Synthetic test entry.",
+            product: "",
+            technology: ["generative-ai"],
+            domains: ["corporate"],
+            usagePatterns: ["coding"],
+            ownerName: "Alex",
+            ownerEmail: "alex@example.com",
+            criteria: ["c4"],
+            impactAssessmentDate: "2026-02-31",
+            data: [],
+            jewels: [],
+            answers: {},
+            notes: {},
+          },
+        ],
+      },
+    };
+    const badResult = parseAssessment(badDateAssessment);
+    expect(badResult.kind).toBe("error");
+    if (badResult.kind === "error") {
+      expect(badResult.issues[0]).toMatch(/^aiRegister\.entries\.0\.impactAssessmentDate:/);
+    }
   });
 });

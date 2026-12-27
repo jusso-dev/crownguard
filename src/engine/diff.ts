@@ -139,27 +139,60 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
   const afterHigh = afterRisks.filter((r) => isHighRisk(r.band)).length;
 
   // Match crown jewels by exact id first so name fallback cannot steal a jewel that matches a later exact id.
-  const unmatchedBefore = new Map(beforeRisks.map((r) => [r.jewel.id, r]));
-  const exactJewelMatches = new Map<string, JewelRisk>();
-  for (const ar of afterRisks) {
-    const exact = unmatchedBefore.get(ar.jewel.id);
-    if (exact) {
-      exactJewelMatches.set(ar.jewel.id, exact);
-      unmatchedBefore.delete(ar.jewel.id);
-    }
-  }
+  // Keep duplicate baseline IDs in per-ID queues so every baseline occurrence is retained and consumed at most once.
+  const beforeJewelsById = new Map<string, number[]>();
+  beforeRisks.forEach((r, idx) => {
+    const queue = beforeJewelsById.get(r.jewel.id);
+    if (queue) queue.push(idx);
+    else beforeJewelsById.set(r.jewel.id, [idx]);
+  });
+  const consumedBefore = new Set<number>();
+  const matchedBeforeForAfter = new Map<number, number>();
+  // Pass 1a: exact id + platform + non-empty name matches first.
+  afterRisks.forEach((ar, afterIdx) => {
+    const queue = beforeJewelsById.get(ar.jewel.id);
+    if (!queue || queue.length === 0) return;
+    const targetName = ar.jewel.name.trim().toLowerCase();
+    if (!targetName) return;
+    const pickPos = queue.findIndex((beforeIdx) => {
+      const candidate = beforeRisks[beforeIdx];
+      return candidate.jewel.platform === ar.jewel.platform && candidate.jewel.name.trim().toLowerCase() === targetName;
+    });
+    if (pickPos < 0) return;
+    const [beforeIdx] = queue.splice(pickPos, 1);
+    consumedBefore.add(beforeIdx);
+    matchedBeforeForAfter.set(afterIdx, beforeIdx);
+  });
+  // Pass 1b: remaining exact id matches.
+  afterRisks.forEach((ar, afterIdx) => {
+    if (matchedBeforeForAfter.has(afterIdx)) return;
+    const queue = beforeJewelsById.get(ar.jewel.id);
+    if (!queue || queue.length === 0) return;
+    const beforeIdx = queue.shift()!;
+    consumedBefore.add(beforeIdx);
+    matchedBeforeForAfter.set(afterIdx, beforeIdx);
+  });
   const jewels: JewelDiff[] = [];
 
-  for (const ar of afterRisks) {
-    let br = exactJewelMatches.get(ar.jewel.id);
-    if (br) {
-      exactJewelMatches.delete(ar.jewel.id);
+  afterRisks.forEach((ar, afterIdx) => {
+    let br: JewelRisk | undefined;
+    const reservedIdx = matchedBeforeForAfter.get(afterIdx);
+    if (reservedIdx !== undefined) {
+      br = beforeRisks[reservedIdx];
     } else {
       const targetName = ar.jewel.name.trim().toLowerCase();
-      br = [...unmatchedBefore.values()].find(
-        (candidate) => candidate.jewel.platform === ar.jewel.platform && candidate.jewel.name.trim().toLowerCase() === targetName,
-      );
-      if (br) unmatchedBefore.delete(br.jewel.id);
+      if (targetName) {
+        const matchIdx = beforeRisks.findIndex(
+          (candidate, idx) =>
+            !consumedBefore.has(idx) &&
+            candidate.jewel.platform === ar.jewel.platform &&
+            candidate.jewel.name.trim().toLowerCase() === targetName,
+        );
+        if (matchIdx >= 0) {
+          consumedBefore.add(matchIdx);
+          br = beforeRisks[matchIdx];
+        }
+      }
     }
     if (br) {
       const scoreDelta = ar.score - br.score;
@@ -183,8 +216,9 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
         scoreDelta: null,
       });
     }
-  }
-  for (const br of unmatchedBefore.values()) {
+  });
+  beforeRisks.forEach((br, idx) => {
+    if (consumedBefore.has(idx)) return;
     jewels.push({
       id: br.jewel.id,
       name: br.jewel.name,
@@ -193,7 +227,7 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
       before: snapshotOf(br),
       scoreDelta: null,
     });
-  }
+  });
   jewels.sort(
     (a, b) =>
       jewelOrder[a.status] - jewelOrder[b.status] ||
@@ -204,6 +238,8 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
   // Control answer changes across active questions in either assessment.
   const beforeQuestions = activeQuestions(catalogue, before);
   const afterQuestions = activeQuestions(catalogue, after);
+  const beforeActiveIds = new Set(beforeQuestions.map((q) => q.id));
+  const afterActiveIds = new Set(afterQuestions.map((q) => q.id));
   const allPlatforms = [...new Set([...before.platforms, ...after.platforms])];
   const platformOf = questionPlatform(catalogue, allPlatforms);
   const questionMap = new Map<string, Question>();
@@ -222,10 +258,15 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
     const bAns = beforeEff[q.id];
     const aAns = afterEff[q.id];
     if (bAns === aAns) continue;
+    const inBefore = beforeActiveIds.has(q.id);
+    const inAfter = afterActiveIds.has(q.id);
     const wasGap = isGap(bAns);
     const nowGap = isGap(aAns);
     let change: ControlDiff["change"];
-    if (wasGap && !nowGap) {
+    if (!inBefore || !inAfter) {
+      // A control entering or leaving scope is a scope change, not a closed gap or regression.
+      change = "changed";
+    } else if (wasGap && !nowGap) {
       change = "closed";
     } else if (!wasGap && nowGap) {
       change = "regressed";
@@ -307,27 +348,49 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
     const aSummary = aiRegisterSummary(catalogue, after, afterRisks);
     const bEntries = before.aiRegister?.entries ?? [];
     const aEntries = after.aiRegister?.entries ?? [];
-    // Reserve exact-id matches first, then match remaining entries one-to-one by case-insensitive name.
-    const unmatchedBeforeAi = new Map(bEntries.map((e) => [e.id, e]));
-    const unmatchedAfterAi: typeof aEntries = [];
-    for (const ae of aEntries) {
-      if (unmatchedBeforeAi.has(ae.id)) {
-        unmatchedBeforeAi.delete(ae.id);
-      } else {
-        unmatchedAfterAi.push(ae);
-      }
-    }
-    const added: string[] = [];
-    for (const ae of unmatchedAfterAi) {
+    // Reserve exact-id matches first (retaining duplicate baseline IDs separately), then match remaining entries
+    // one-to-one by non-empty case-insensitive name.
+    const beforeAiById = new Map<string, number[]>();
+    bEntries.forEach((e, idx) => {
+      const queue = beforeAiById.get(e.id);
+      if (queue) queue.push(idx);
+      else beforeAiById.set(e.id, [idx]);
+    });
+    const consumedBeforeAi = new Set<number>();
+    const matchedAfterAi = new Set<number>();
+    aEntries.forEach((ae, afterIdx) => {
+      const queue = beforeAiById.get(ae.id);
+      if (!queue || queue.length === 0) return;
       const target = ae.name.trim().toLowerCase();
-      const match = [...unmatchedBeforeAi.values()].find((be) => be.name.trim().toLowerCase() === target);
-      if (match) {
-        unmatchedBeforeAi.delete(match.id);
-      } else {
-        added.push(ae.name || ae.id);
+      if (!target) return;
+      const pickPos = queue.findIndex((beforeIdx) => bEntries[beforeIdx].name.trim().toLowerCase() === target);
+      if (pickPos < 0) return;
+      const [beforeIdx] = queue.splice(pickPos, 1);
+      consumedBeforeAi.add(beforeIdx);
+      matchedAfterAi.add(afterIdx);
+    });
+    aEntries.forEach((ae, afterIdx) => {
+      if (matchedAfterAi.has(afterIdx)) return;
+      const queue = beforeAiById.get(ae.id);
+      if (!queue || queue.length === 0) return;
+      const beforeIdx = queue.shift()!;
+      consumedBeforeAi.add(beforeIdx);
+      matchedAfterAi.add(afterIdx);
+    });
+    const added: string[] = [];
+    aEntries.forEach((ae, afterIdx) => {
+      if (matchedAfterAi.has(afterIdx)) return;
+      const target = ae.name.trim().toLowerCase();
+      if (target) {
+        const matchIdx = bEntries.findIndex((be, idx) => !consumedBeforeAi.has(idx) && be.name.trim().toLowerCase() === target);
+        if (matchIdx >= 0) {
+          consumedBeforeAi.add(matchIdx);
+          return;
+        }
       }
-    }
-    const removed = [...unmatchedBeforeAi.values()].map((be) => be.name || be.id);
+      added.push(ae.name.trim() || ae.id);
+    });
+    const removed = bEntries.filter((_, idx) => !consumedBeforeAi.has(idx)).map((be) => be.name.trim() || be.id);
     aiRegister = {
       entriesBefore: bEntries.length,
       entriesAfter: aEntries.length,
@@ -339,6 +402,9 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
     };
   }
 
+  const beforeConf = beforePosture.score === null ? null : beforePosture.confidence;
+  const afterConf = afterPosture.score === null ? null : afterPosture.confidence;
+
   return {
     before: { org: before.org.name, updatedAt: before.updatedAt, platforms: [...before.platforms] },
     after: { org: after.org.name, updatedAt: after.updatedAt, platforms: [...after.platforms] },
@@ -348,9 +414,9 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
       delta: beforePosture.score !== null && afterPosture.score !== null ? round2(afterPosture.score - beforePosture.score) : null,
     },
     confidence: {
-      before: beforePosture.confidence,
-      after: afterPosture.confidence,
-      delta: round2(afterPosture.confidence - beforePosture.confidence),
+      before: beforeConf,
+      after: afterConf,
+      delta: beforeConf !== null && afterConf !== null ? round2(afterConf - beforeConf) : null,
     },
     highOrExtreme: {
       before: beforeHigh,
@@ -436,6 +502,9 @@ export function formatDiffText(diff: AssessmentDiff): string {
     for (const c of diff.controls.regressed.slice(0, 10)) {
       lines.push(`    ${c.id} (${c.severity}): ${answerText(c.before)} -> ${answerText(c.after)} (${c.question})`);
     }
+    if (diff.controls.regressed.length > 10) {
+      lines.push(`    ... and ${diff.controls.regressed.length - 10} more`);
+    }
   }
 
   return lines.join("\n");
@@ -461,7 +530,7 @@ export function formatDiffMarkdown(diff: AssessmentDiff): string {
     `| High or extreme risks | ${diff.highOrExtreme.before} | ${diff.highOrExtreme.after} | ${signedNum(diff.highOrExtreme.delta)} |`,
   );
   lines.push(
-    `| Controls | ${diff.controls.closed.length} closed, ${diff.controls.improved.length} improved | ${diff.controls.regressed.length} regressed | ${diff.controls.changed.length} other |`,
+    `| Control changes | - | - | ${diff.controls.closed.length} closed, ${diff.controls.improved.length} improved, ${diff.controls.regressed.length} regressed, ${diff.controls.changed.length} other |`,
   );
 
   const changedJewels = diff.jewels.filter((j) => j.status !== "unchanged");

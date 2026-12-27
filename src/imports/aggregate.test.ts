@@ -86,6 +86,25 @@ describe("what the result records", () => {
       .suggestions[0].evidence;
     expect(ev.checks[0].current).toBe("lodash@4.17.21, owner [account]; [account], [account]; [account]");
   });
+
+  it("redacts email addresses in domain, accounts, toolVersion and warnings", () => {
+    const r = buildScanResult(
+      mapping(),
+      [row("A", "pass")],
+      {
+        tenant: "Contoso",
+        domain: "owner@contoso.example",
+        toolVersion: "1.0-alice@contoso.example",
+        scannedAt: "2026-10-01T03:00:00Z",
+        accounts: [{ id: "bob@contoso.example", name: "carol@contoso.example", findings: 1 }],
+        warnings: ["Combined accounts: dave@contoso.example and erin@contoso.example."],
+      },
+    );
+    expect(r.domain).toBe("[account]");
+    expect(r.accounts).toEqual([{ id: "[account]", name: "[account]", findings: 1 }]);
+    expect(r.warnings).toEqual(["Combined accounts: [account] and [account]."]);
+    expect(JSON.stringify(r)).not.toMatch(/owner@|alice@|bob@|carol@|dave@|erin@/);
+  });
 });
 
 describe("version mismatches against the mapping", () => {

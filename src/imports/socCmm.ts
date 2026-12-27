@@ -1,5 +1,5 @@
 /**
- * Importer for official SOC-CMM® Excel workbooks (.xlsx) — both Basic and Advanced editions (v2.3.x and v2.4.x).
+ * Importer for official SOC-CMM® Excel workbooks (.xlsx): both Basic and Advanced editions (v2.3.x and v2.4.x).
  * Reads `Results - OVR`, `General - PRO`, `Introduction - INT`, `Results - CSF2`/`Results - CSF`, and the aspect
  * sheets' completeness & comments sections directly in the browser without uploading anything.
  */
@@ -15,7 +15,7 @@ const trimCap = (s: string | undefined, max: number): string | undefined => {
   return t ? t.slice(0, max) : undefined;
 };
 
-/** Normalize labels for fuzzy comparison across SOC-CMM v2.3 / v2.4 spelling variations. */
+/** Normalise labels for fuzzy comparison across SOC-CMM v2.3 / v2.4 spelling variations. */
 const norm = (s: string) =>
   s
     .toLowerCase()
@@ -25,99 +25,105 @@ const norm = (s: string) =>
     .trim();
 
 /** Map SOC-CMM domain labels to Crownguard canonical domain ids. */
-const DOMAIN_ALIASES: Record<string, { id: string; name: string; capability: boolean }> = {
-  business: { id: "business", name: "Business", capability: false },
-  "business domain": { id: "business", name: "Business", capability: false },
-  people: { id: "people", name: "People", capability: false },
-  "people domain": { id: "people", name: "People", capability: false },
-  process: { id: "process", name: "Process", capability: false },
-  "process domain": { id: "process", name: "Process", capability: false },
-  technology: { id: "technology", name: "Technology", capability: true },
-  "technology domain": { id: "technology", name: "Technology", capability: true },
-  services: { id: "services", name: "Services", capability: true },
-  "services domain": { id: "services", name: "Services", capability: true },
-};
+const DOMAIN_ALIASES = new Map<string, { id: string; name: string; capability: boolean }>(
+  Object.entries({
+    business: { id: "business", name: "Business", capability: false },
+    "business domain": { id: "business", name: "Business", capability: false },
+    people: { id: "people", name: "People", capability: false },
+    "people domain": { id: "people", name: "People", capability: false },
+    process: { id: "process", name: "Process", capability: false },
+    "process domain": { id: "process", name: "Process", capability: false },
+    technology: { id: "technology", name: "Technology", capability: true },
+    "technology domain": { id: "technology", name: "Technology", capability: true },
+    services: { id: "services", name: "Services", capability: true },
+    "services domain": { id: "services", name: "Services", capability: true },
+  }),
+);
 
 /** Map SOC-CMM aspect labels (both v2.4 and v2.3 names) to Crownguard canonical aspect ids. */
-const ASPECT_ALIASES: Record<string, string> = {
-  "business drivers": "business-drivers",
-  customers: "customers-stakeholders",
-  "customers and stakeholders": "customers-stakeholders",
-  charter: "charter",
-  "soc charter": "charter",
-  governance: "governance",
-  "privacy and policy": "privacy-policy",
-  employees: "employees",
-  "roles and hierarchy": "roles-hierarchy",
-  "people management": "people-management",
-  "people and team management": "people-management",
-  "knowledge management": "knowledge-management",
-  "training and education": "training-education",
-  "soc management": "soc-management",
-  "operations and facilities": "operations-facilities",
-  "reporting and communication": "reporting-communication",
-  "use case management": "use-case-management",
-  "detection engineering and validation": "detection-engineering",
-  "automation engineering": "automation-engineering",
-  "log management": "log-management",
-  "log monitoring": "log-monitoring",
-  "siem ueba": "log-monitoring",
-  "siem ueba tooling": "log-monitoring",
-  "network monitoring": "network-monitoring",
-  ndr: "network-monitoring",
-  "ndr tooling": "network-monitoring",
-  "endpoint monitoring": "endpoint-monitoring",
-  edr: "endpoint-monitoring",
-  "edr tooling": "endpoint-monitoring",
-  "secops automation": "secops-automation",
-  soar: "secops-automation",
-  "soar tooling": "secops-automation",
-  "security monitoring": "security-monitoring",
-  "security incident management": "incident-management",
-  "forensic analysis": "forensic-analysis",
-  "security analysis": "forensic-analysis",
-  "security analysis and forensics": "forensic-analysis",
-  "cyber threat intelligence": "threat-intelligence",
-  "threat intelligence": "threat-intelligence",
-  "threat hunting": "threat-hunting",
-  "vulnerability management": "vulnerability-management",
-};
+const ASPECT_ALIASES = new Map<string, string>(
+  Object.entries({
+    "business drivers": "business-drivers",
+    customers: "customers-stakeholders",
+    "customers and stakeholders": "customers-stakeholders",
+    charter: "charter",
+    "soc charter": "charter",
+    governance: "governance",
+    "privacy and policy": "privacy-policy",
+    employees: "employees",
+    "roles and hierarchy": "roles-hierarchy",
+    "people management": "people-management",
+    "people and team management": "people-management",
+    "knowledge management": "knowledge-management",
+    "training and education": "training-education",
+    "soc management": "soc-management",
+    "operations and facilities": "operations-facilities",
+    "reporting and communication": "reporting-communication",
+    "use case management": "use-case-management",
+    "detection engineering and validation": "detection-engineering",
+    "automation engineering": "automation-engineering",
+    "log management": "log-management",
+    "log monitoring": "log-monitoring",
+    "siem ueba": "log-monitoring",
+    "siem ueba tooling": "log-monitoring",
+    "network monitoring": "network-monitoring",
+    ndr: "network-monitoring",
+    "ndr tooling": "network-monitoring",
+    "endpoint monitoring": "endpoint-monitoring",
+    edr: "endpoint-monitoring",
+    "edr tooling": "endpoint-monitoring",
+    "secops automation": "secops-automation",
+    soar: "secops-automation",
+    "soar tooling": "secops-automation",
+    "security monitoring": "security-monitoring",
+    "security incident management": "incident-management",
+    "forensic analysis": "forensic-analysis",
+    "security analysis": "forensic-analysis",
+    "security analysis and forensics": "forensic-analysis",
+    "cyber threat intelligence": "threat-intelligence",
+    "threat intelligence": "threat-intelligence",
+    "threat hunting": "threat-hunting",
+    "vulnerability management": "vulnerability-management",
+  }),
+);
 
 /** Sheet prefix / code -> canonical aspect id for reading completeness & comments from aspect tabs. */
-const ASPECT_SHEET_CODES: Record<string, string> = {
-  "business - bsd": "business-drivers",
-  "business - cst": "customers-stakeholders",
-  "business - cht": "charter",
-  "business - gov": "governance",
-  "business - prv": "privacy-policy",
-  "people - emp": "employees",
-  "people - r&h": "roles-hierarchy",
-  "people - pem": "people-management",
-  "people - knm": "knowledge-management",
-  "people - t&e": "training-education",
-  "process - mgt": "soc-management",
-  "process - o&f": "operations-facilities",
-  "process - rpt": "reporting-communication",
-  "process - ucm": "use-case-management",
-  "process - dte": "detection-engineering",
-  "process - ate": "automation-engineering",
-  "process - log": "log-management",
-  "technology - log": "log-monitoring",
-  "technology - sie": "log-monitoring",
-  "technology - net": "network-monitoring",
-  "technology - ndr": "network-monitoring",
-  "technology - end": "endpoint-monitoring",
-  "technology - edr": "endpoint-monitoring",
-  "technology - aut": "secops-automation",
-  "technology - soa": "secops-automation",
-  "services - scm": "security-monitoring",
-  "services - sim": "incident-management",
-  "services - a&f": "forensic-analysis",
-  "services - thr": "threat-intelligence",
-  "services - hnt": "threat-hunting",
-  "services - vul": "vulnerability-management",
-  "services - log": "log-management",
-};
+const ASPECT_SHEET_CODES = new Map<string, string>(
+  Object.entries({
+    "business - bsd": "business-drivers",
+    "business - cst": "customers-stakeholders",
+    "business - cht": "charter",
+    "business - gov": "governance",
+    "business - prv": "privacy-policy",
+    "people - emp": "employees",
+    "people - r&h": "roles-hierarchy",
+    "people - pem": "people-management",
+    "people - knm": "knowledge-management",
+    "people - t&e": "training-education",
+    "process - mgt": "soc-management",
+    "process - o&f": "operations-facilities",
+    "process - rpt": "reporting-communication",
+    "process - ucm": "use-case-management",
+    "process - dte": "detection-engineering",
+    "process - ate": "automation-engineering",
+    "process - log": "log-management",
+    "technology - log": "log-monitoring",
+    "technology - sie": "log-monitoring",
+    "technology - net": "network-monitoring",
+    "technology - ndr": "network-monitoring",
+    "technology - end": "endpoint-monitoring",
+    "technology - edr": "endpoint-monitoring",
+    "technology - aut": "secops-automation",
+    "technology - soa": "secops-automation",
+    "services - scm": "security-monitoring",
+    "services - sim": "incident-management",
+    "services - a&f": "forensic-analysis",
+    "services - thr": "threat-intelligence",
+    "services - hnt": "threat-hunting",
+    "services - vul": "vulnerability-management",
+    "services - log": "log-management",
+  }),
+);
 
 function parseNumber(raw: string | undefined, max: number): number | null {
   if (!raw) return null;
@@ -192,23 +198,25 @@ function readProfile(pro: XlsxSheet | undefined): SocWorkbookImport["profile"] {
   return Object.keys(profile).length > 0 ? profile : undefined;
 }
 
-function findHeaderColumns(sheet: XlsxSheet, required: readonly string[]): { headerRow: number; cols: Record<string, string> } | undefined {
+function findHeaderColumns(sheet: XlsxSheet, required: readonly string[]): { headerRow: number; cols: Map<string, string> } | undefined {
   for (const r of sheet.rows) {
-    const found: Record<string, string> = {};
+    const found = new Map<string, string>();
     for (const [col, val] of Object.entries(r.cells)) {
       const k = val.trim().toLowerCase();
-      if (k) found[k] = col;
+      if (k) found.set(k, col);
     }
-    if (required.every((req) => Object.keys(found).some((k) => k.includes(req)))) {
+    if (required.every((req) => [...found.keys()].some((k) => k.includes(req)))) {
       return { headerRow: r.row, cols: found };
     }
   }
   return undefined;
 }
 
-const colMatching = (cols: Record<string, string>, needle: string): string | undefined => {
-  const key = Object.keys(cols).find((k) => k.includes(needle));
-  return key ? cols[key] : undefined;
+const colMatching = (cols: ReadonlyMap<string, string>, needle: string): string | undefined => {
+  for (const [k, col] of cols) {
+    if (k.includes(needle)) return col;
+  }
+  return undefined;
 };
 
 function readResultsOverview(ovr: XlsxSheet): SocWorkbookImport["domains"] {
@@ -233,7 +241,7 @@ function readResultsOverview(ovr: XlsxSheet): SocWorkbookImport["domains"] {
     const rawAspect = r.cells[cAspect]?.trim();
 
     if (rawDomain) {
-      const alias = DOMAIN_ALIASES[norm(rawDomain)];
+      const alias = DOMAIN_ALIASES.get(norm(rawDomain));
       if (alias) {
         current = {
           id: alias.id,
@@ -265,7 +273,9 @@ function readResultsOverview(ovr: XlsxSheet): SocWorkbookImport["domains"] {
     if (!rawAspect) continue;
     const cleanName = rawAspect.replace(/^\d+\.\s*/, "").trim();
     if (!cleanName) continue;
-    const aspectId = ASPECT_ALIASES[norm(cleanName)] ?? norm(cleanName).replace(/\s+/g, "-").slice(0, 60);
+    const normalizedAspect = norm(cleanName);
+    if (!normalizedAspect) continue;
+    const aspectId = ASPECT_ALIASES.get(normalizedAspect) ?? normalizedAspect.replace(/\s+/g, "-").slice(0, 60);
     const scopeRaw = r.cells[cScope]?.trim().toLowerCase();
     const inScope = scopeRaw !== "no" && scopeRaw !== "false" && scopeRaw !== "n";
     const maturity = inScope ? parseNumber(r.cells[cMat], 5) : null;
@@ -380,7 +390,7 @@ async function enrichAspectsFromSheets(wb: XlsxWorkbook, domains: SocWorkbookImp
   }
 
   for (const sheetName of wb.sheetNames) {
-    const aspectId = ASPECT_SHEET_CODES[sheetName.trim().toLowerCase()];
+    const aspectId = ASPECT_SHEET_CODES.get(sheetName.trim().toLowerCase());
     if (!aspectId) continue;
     const aspect = aspectById.get(aspectId);
     if (!aspect) continue;
@@ -488,14 +498,18 @@ export async function importSocCmmWorkbook(
 
   const allAspects = domains.flatMap((d) => d.aspects);
   const inScopeAspects = allAspects.filter((a) => a.inScope);
-  const allZero = inScopeAspects.every((a) => (a.maturity ?? 0) === 0 && (a.capability ?? 0) === 0);
+  const uniqueOutOfScope = [...new Set(outOfScope)].sort();
+  if (uniqueOutOfScope.length > 60) {
+    throw new Error("workbook structure exceeds supported limits (soc.outOfScope: more than 60 out-of-scope aspects)");
+  }
+  const allZero = inScopeAspects.length > 0 && inScopeAspects.every((a) => (a.maturity ?? 0) === 0 && (a.capability ?? 0) === 0);
   const commentCount = allAspects.reduce((n, a) => n + (a.comments?.length ?? 0), 0);
 
   return {
     workbook,
     answers,
     notes,
-    outOfScope: [...new Set(outOfScope)].sort(),
+    outOfScope: uniqueOutOfScope,
     provider: inferProvider(profile?.organisationalModel),
     suggestedOrgName: profile?.departments?.split(/[,;\n]/)[0]?.trim() || undefined,
     suggestedSector: profile?.sector,
