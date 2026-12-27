@@ -80,9 +80,9 @@ interface State {
   clearSocWorkbook: () => void;
   setNote: (questionId: string, note: string) => void;
   /** Record who will close an open control and by when. Clearing both removes the entry. */
-  setAction: (questionId: string, patch: Pick<ActionPlan, "owner" | "due">) => void;
-  /** The same change to several controls at once, such as one due date for a whole roadmap phase. */
-  setActions: (questionIds: string[], patch: Pick<ActionPlan, "owner" | "due">) => void;
+  setAction: (questionId: string, patch: PlanPatch) => void;
+  /** Changes to several controls in one update, by question id, such as one due date for a whole roadmap phase. */
+  setActions: (patches: Record<string, PlanPatch>) => void;
   /** Turn the optional AI use-case register on or off. Turning it off keeps nothing. */
   setAiIncluded: (included: boolean) => void;
   /** Register-level fields: when it was created, when it was last shared with the DTA, who confirmed the dates. */
@@ -115,12 +115,16 @@ interface State {
   setReadOnly: (readOnly: boolean) => void;
   readOnly: boolean;
   reset: () => void;
+  /** Goes up each time a different assessment replaces this one, so a screen can drop what it held about the last. */
+  session: number;
 }
 
-/** Plans with `patch` applied to each control. An entry left with nothing in it is removed, and so is an empty set of plans. */
-function withPlans(current: Assessment["actions"], ids: string[], patch: Pick<ActionPlan, "owner" | "due">): Assessment["actions"] {
+type PlanPatch = Pick<ActionPlan, "owner" | "due">;
+
+/** Plans with each control's patch applied. An entry left with nothing in it is removed, and so is an empty set of plans. */
+function withPlans(current: Assessment["actions"], patches: Record<string, PlanPatch>): Assessment["actions"] {
   const actions = { ...current };
-  for (const id of ids) {
+  for (const [id, patch] of Object.entries(patches)) {
     const plan: ActionPlan = { ...actions[id], ...patch };
     if (!plan.owner) delete plan.owner;
     else plan.owner = plan.owner.slice(0, OWNER_MAX);
@@ -139,6 +143,7 @@ export const useStore = create<State>()(
       return {
         assessment: blank(),
         readOnly: false,
+        session: 0,
         setReadOnly: (readOnly) => {
           setStorageReadOnly(readOnly);
           set({ readOnly });
@@ -157,8 +162,8 @@ export const useStore = create<State>()(
         setBranding: (b) => update((a) => ({ branding: { ...a.branding, ...b } })),
         setAnswer: (id, answer) => update((a) => ({ answers: { ...a.answers, [id]: answer } })),
         setNote: (id, note) => update((a) => ({ notes: { ...a.notes, [id]: note.slice(0, NOTE_MAX) } })),
-        setAction: (id, patch) => update((a) => ({ actions: withPlans(a.actions, [id], patch) })),
-        setActions: (ids, patch) => update((a) => ({ actions: withPlans(a.actions, ids, patch) })),
+        setAction: (id, patch) => update((a) => ({ actions: withPlans(a.actions, { [id]: patch }) })),
+        setActions: (patches) => update((a) => ({ actions: withPlans(a.actions, patches) })),
         setSocIncluded: (included) => update((a) => ({ soc: included ? (a.soc ?? { answers: {}, outOfScope: [] }) : undefined })),
         setSocAnswer: (id, answer) => update((a) => ({ soc: { ...soc(a), answers: { ...a.soc?.answers, [id]: answer } } })),
         setSocNote: (id, note) => update((a) => ({ soc: { ...soc(a), notes: { ...a.soc?.notes, [id]: note.slice(0, NOTE_MAX) } } })),
@@ -236,13 +241,13 @@ export const useStore = create<State>()(
           const mode = modeOf(assessment);
           const progress = migrateProgress(assessment.progress ?? { step: 0 }, mode)!;
           // A file can say it was on Report with no organisation or crown jewels: open it no further than it can reach.
-          set({ assessment: { ...assessment, progress: { ...progress, step: currentStep({ ...assessment, progress }) } } });
+          set((s) => ({ session: s.session + 1, assessment: { ...assessment, progress: { ...progress, step: currentStep({ ...assessment, progress }) } } }));
         },
         // A fresh assessment is the user's own, so it is never read-only, even after a newer file or newer progress.
         reset: () => {
           invalidateProtection();
           setStorageReadOnly(false);
-          set({ assessment: blank(), readOnly: false });
+          set((s) => ({ session: s.session + 1, assessment: blank(), readOnly: false }));
         },
       };
     },

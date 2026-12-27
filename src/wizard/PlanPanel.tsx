@@ -6,6 +6,7 @@ import { dayText } from "../format/vocab";
 import { firstSentence } from "../report/text";
 import { usedOwners } from "./ActionPlan";
 import { useStore } from "./store";
+import { useToday } from "./useNow";
 import { Button, inputClass, SeverityBadge } from "./ui";
 
 const OWNERS_LIST = "plan-owners";
@@ -25,35 +26,46 @@ export default function PlanPanel({
   const setAction = useStore((s) => s.setAction);
   const setActions = useStore((s) => s.setActions);
   const [activeId, setActiveId] = useState<string>();
-  /** The last bulk fill, so it can be undone. */
-  const [filled, setFilled] = useState<{ phase: Phase; ids: string[]; due: string }>();
+  /** Each phase's bulk-filled dates, by question id, with what was there before, so Undo restores exactly that. */
+  const [filled, setFilled] = useState<Partial<Record<Phase, Record<string, string | undefined>>>>({});
   const [status, setStatus] = useState("");
   const panel = useRef<HTMLDivElement>(null);
-  const now = new Date();
+  const today = useToday();
 
-  // The row being edited stays put, even if clearing it leaves an unanswered control with no plan.
+  // Unanswered controls are left for the Controls step, unless one already has a plan: that must stay editable, as it
+  // can be the overdue action the card names. The row being edited stays put even if clearing it empties its plan.
   const listed = roadmap.filter((i) => i.answer !== undefined || i.owner || i.due || i.question.id === activeId);
   const unanswered = roadmap.length - listed.length;
   const owners = usedOwners(actions, activeId);
 
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   const headingId = (phase: Phase) => `plan-phase-${phases.indexOf(phase)}`;
-  // The fill and undo buttons replace each other, so focus moves to the phase they belong to.
+  // The fill and undo buttons come and go, so focus moves to the phase they belong to.
   const focusPhase = (phase: Phase) => document.getElementById(headingId(phase))?.focus();
 
-  const fill = (phase: Phase, ids: string[], due: string) => {
+  const fill = (phase: Phase, ids: string[]) => {
+    // Worked out on the click, not the last render, in case the day has just changed.
+    const due = phaseDue(phase, new Date());
+    const before = Object.fromEntries(ids.map((id) => [id, actions?.[id]?.due]));
     focusPhase(phase);
-    setActions(ids, { due });
-    setFilled({ phase, ids, due });
+    setActions(Object.fromEntries(ids.map((id) => [id, { due }])));
+    setFilled((f) => ({ ...f, [phase]: { ...f[phase], ...before } }));
     setStatus(`Set ${plural(ids.length, "due date")} to ${dayText(due)}.`);
   };
-  const undo = ({ phase, ids, due }: { phase: Phase; ids: string[]; due: string }) => {
-    // A date changed since the fill is the user's own, so it stays.
-    const untouched = ids.filter((id) => actions?.[id]?.due === due);
+  const undo = (phase: Phase, before: Record<string, string | undefined>) => {
     focusPhase(phase);
-    setActions(untouched, { due: undefined });
-    setFilled(undefined);
-    setStatus(`Cleared ${plural(untouched.length, "due date")}.`);
+    setActions(Object.fromEntries(Object.entries(before).map(([id, due]) => [id, { due }])));
+    setFilled((f) => ({ ...f, [phase]: undefined }));
+    setStatus(`Undid ${plural(Object.keys(before).length, "filled due date")}.`);
+  };
+  /** A date set by hand is the user's own from then on, so Undo no longer covers it. */
+  const setDue = (id: string, phase: Phase, due: string | undefined) => {
+    setAction(id, { due });
+    setFilled((f) => {
+      const { [id]: _own, ...rest } = f[phase] ?? {};
+      void _own;
+      return { ...f, [phase]: Object.keys(rest).length ? rest : undefined };
+    });
   };
 
   /** Enter moves down the owner column and Shift+Enter back up, as in a spreadsheet. */
@@ -76,14 +88,14 @@ export default function PlanPanel({
       {phases.map((phase) => {
         const items = listed.filter((i) => i.phase === phase);
         if (!items.length) return null;
-        const undated = items.filter((i) => !i.due).map((i) => i.question.id);
-        const target = phaseDue(phase, now);
+        const undated = items.filter((i) => !i.due).length;
+        const fillable = items.filter((i) => !i.due && i.answer !== undefined).map((i) => i.question.id);
         const unowned = items.filter((i) => !i.owner).length;
         const todo = [
           unowned > 0 && `${unowned} ${unowned === 1 ? "needs" : "need"} an owner`,
-          undated.length > 0 && `${undated.length} ${undated.length === 1 ? "needs" : "need"} a due date`,
+          undated > 0 && `${undated} ${undated === 1 ? "needs" : "need"} a due date`,
         ].filter(Boolean);
-        const undoable = filled?.phase === phase ? filled : undefined;
+        const before = filled[phase];
         return (
           <section key={phase} className="mt-5" aria-label={`Actions for ${phase}`}>
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -93,21 +105,23 @@ export default function PlanPanel({
                   {plural(items.length, "action")}: {todo.length ? todo.join(", ") : "all planned"}
                 </span>
               </h3>
-              {undated.length > 0 && (
-                <Button
-                  variant="secondary"
-                  className="text-left whitespace-normal!"
-                  onClick={() => fill(phase, undated, target)}
-                >
-                  Set {plural(undated.length, "missing due date")} to {dayText(target)}
-                </Button>
-              )}
-              {undated.length === 0 && undoable && (
-                <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2">
-                  Set {plural(undoable.ids.length, "due date")} to {dayText(undoable.due)}.
-                  <Button variant="secondary" onClick={() => undo(undoable)}>Undo</Button>
-                </span>
-              )}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                {fillable.length > 0 && (
+                  <Button
+                    variant="secondary"
+                    className="text-left whitespace-normal!"
+                    onClick={() => fill(phase, fillable)}
+                  >
+                    Set {plural(fillable.length, "missing due date")} to {dayText(phaseDue(phase, today))}
+                  </Button>
+                )}
+                {before && (
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2">
+                    {plural(Object.keys(before).length, "due date")} filled in
+                    <Button variant="secondary" aria-label={`Undo filled due dates for ${phase}`} onClick={() => undo(phase, before)}>Undo</Button>
+                  </span>
+                )}
+              </div>
             </div>
             <div aria-hidden className={`mono-label mt-3 hidden border-b border-rule pb-2 text-muted ${columns}`}>
               <span>Action</span>
@@ -119,7 +133,7 @@ export default function PlanPanel({
                 const id = item.question.id;
                 const pid = platformOf(item.question);
                 const plan = actions && Object.hasOwn(actions, id) ? actions[id] : undefined;
-                const overdue = isOverdue(item.due, now);
+                const overdue = isOverdue(item.due, today);
                 return (
                   <li key={id} className={`py-3 ${columns}`} onFocus={() => setActiveId(id)}>
                     <div className="min-w-0">
@@ -127,6 +141,7 @@ export default function PlanPanel({
                       <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                         <SeverityBadge severity={item.question.severity} />
                         <span className="font-mono text-[0.6875rem]">{id}</span>
+                        {item.answer === undefined && <span>Unanswered</span>}
                         {pid && (
                           <button
                             type="button"
@@ -163,7 +178,7 @@ export default function PlanPanel({
                           type="date"
                           aria-describedby={overdue ? `${id}-overdue` : undefined}
                           value={plan?.due ?? ""}
-                          onChange={(e) => setAction(id, { due: e.target.value || undefined })}
+                          onChange={(e) => setDue(id, phase, e.target.value || undefined)}
                         />
                       </label>
                       {overdue && <p id={`${id}-overdue`} className="mt-1 text-xs font-medium text-danger">Overdue</p>}

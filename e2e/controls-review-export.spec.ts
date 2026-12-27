@@ -333,17 +333,16 @@ test("the whole roadmap can be planned from Review, and a phase's missing due da
   }
   await expect(panel.getByRole("region").first()).toContainText(/needs? an owner/);
 
-  // Undo clears the dates the button set, and nothing else.
-  const filledCount = await panel.getByLabel(/^Due date for/).evaluateAll((els) => els.filter((e) => (e as HTMLInputElement).value !== "2020-01-15").length);
-  expect(filledCount).toBe(3);
-  const undoPhase = panel.getByRole("region").filter({ has: page.getByRole("button", { name: "Undo" }) });
-  await undoPhase.getByRole("button", { name: "Undo" }).click();
-  await expect(panel.getByRole("status")).toContainText(/^Cleared \d+ due dates?\.$/);
-  await expect(panel.getByLabel(`Due date for ${ids[0]}`)).toHaveValue("2020-01-15");
-  await panel.getByRole("button", { name: /^Set \d+ missing due date/ }).click();
-  await expect(panel.getByRole("status")).toContainText(/^Set \d+ due dates? to \d+ \w+ 20\d\d\.$/);
   await expect(panel.getByLabel(`Due date for ${ids[0]}`)).toHaveValue("2020-01-15");
   for (const id of ids.slice(1)) await expect(panel.getByLabel(`Due date for ${id}`)).toHaveValue(/^20\d\d-\d\d-\d\d$/);
+
+  // Undo restores every filled phase, and never touches the date set by hand.
+  while (await panel.getByRole("button", { name: /^Undo filled due dates/ }).count()) {
+    await panel.getByRole("button", { name: /^Undo filled due dates/ }).first().click();
+    await expect(panel.getByRole("status")).toContainText(/^Undid \d+ filled due dates?\.$/);
+  }
+  await expect(panel.getByLabel(`Due date for ${ids[0]}`)).toHaveValue("2020-01-15");
+  for (const id of ids.slice(1)) await expect(panel.getByLabel(`Due date for ${id}`)).toHaveValue("");
 
   // Enter moves down the owner column, and Shift+Enter back up.
   const ownerFields = panel.getByLabel(/^Owner for/);
@@ -358,6 +357,89 @@ test("the whole roadmap can be planned from Review, and a phase's missing due da
   // The same plan is on the control's own card.
   await panel.getByRole("button", { name: `Edit in Controls: ${ids[0]}` }).click();
   await expect(page.locator(`article[data-question="${ids[0]}"]`).getByTestId("action-plan")).toContainText("Owner: Alex Chen · due 15 January 2020 (overdue)");
+});
+
+/** Review with six controls answered No and the planning panel open. Returns the panel and the control ids in it. */
+async function openPlanner(page: Page) {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await next(page);
+  const cards = page.locator("article[data-question]");
+  for (let i = 0; i < 6; i++) await cards.nth(i).getByRole("radio", { name: "No", exact: true }).click();
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+  const panel = page.getByTestId("plan-roadmap");
+  await panel.locator("summary").click();
+  await expect(panel.getByRole("listitem")).toHaveCount(6);
+  return panel;
+}
+
+test("undoing filled dates keeps later changes made by hand and survives filling again", async ({ page }) => {
+  const panel = await openPlanner(page);
+  const phase = panel.getByRole("region").first();
+  const dates = phase.getByLabel(/^Due date for/);
+  const count = await dates.count();
+  expect(count).toBeGreaterThanOrEqual(3);
+  const fill = phase.getByRole("button", { name: /^Set \d+ missing due date/ });
+  const undo = phase.getByRole("button", { name: /^Undo filled due dates/ });
+  await fill.click();
+  const filled = await dates.nth(0).inputValue();
+
+  // Changed by hand and then set back to the very same date: it is the user's own now.
+  await dates.nth(0).fill("2027-06-30");
+  await dates.nth(0).fill(filled);
+  // Cleared by hand: Undo stays available for the rest, and filling the gap again adds to it.
+  await dates.nth(1).fill("");
+  await expect(undo).toBeVisible();
+  await expect(fill).toHaveText(/^Set 1 missing due date to/);
+  await fill.click();
+  await undo.click();
+  await expect(dates.nth(0)).toHaveValue(filled);
+  for (let i = 1; i < count; i++) await expect(dates.nth(i)).toHaveValue("");
+  await expect(undo).toHaveCount(0);
+});
+
+test("a filled date can't be undone in another assessment, and unanswered controls keep their plan but aren't filled", async ({ page }) => {
+  page.on("dialog", (d) => void d.accept());
+  const panel = await openPlanner(page);
+  const fills = panel.getByRole("button", { name: /^Set \d+ missing due date/ });
+  while (await fills.count()) await fills.first().click();
+  await expect(panel.getByRole("button", { name: /^Undo filled due dates/ }).first()).toBeVisible();
+
+  // Another assessment that happens to hold the same dates, plus an owner on a control nobody has answered.
+  const saveDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save file" }).click();
+  const other = JSON.parse(await readFile(await (await saveDl).path(), "utf8")) as { org: { name: string }; answers: Record<string, string>; actions: Record<string, { owner?: string; due?: string }> };
+  const [unanswered] = Object.keys(other.answers);
+  delete other.answers[unanswered];
+  other.actions[unanswered] = { owner: "Priya Nair" };
+  other.org.name = "Wattle Creek Council";
+  await page.locator('input[type="file"][accept*="json"]').first().setInputFiles({ name: "other.crownguard.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(other)) });
+  await expect(page).toHaveTitle(/Wattle Creek Council/);
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+  if (!(await panel.getByRole("listitem").count())) await panel.locator("summary").click();
+
+  await expect(panel.getByRole("button", { name: /^Undo filled due dates/ })).toHaveCount(0);
+  const kept = Object.entries(other.actions).filter(([, a]) => a.due);
+  expect(kept.length).toBe(5);
+  for (const [id, a] of kept) await expect(panel.getByLabel(`Due date for ${id}`)).toHaveValue(a.due!);
+
+  // Its plan stays editable and is marked, but no bulk fill is offered for it.
+  const row = panel.getByRole("listitem").filter({ hasText: unanswered });
+  await expect(row).toContainText("Unanswered");
+  await expect(panel.getByLabel(`Owner for ${unanswered}`)).toHaveValue("Priya Nair");
+  await expect(fills).toHaveCount(0);
+});
+
+test("due dates offered by the planner move on when the day changes", async ({ page }) => {
+  await page.clock.install({ time: new Date(2027, 0, 15, 23, 58) });
+  const panel = await openPlanner(page);
+  const fill = panel.getByRole("button", { name: /^Set \d+ missing due date/ }).first();
+  await expect(fill).toContainText("14 February 2027");
+  await page.clock.fastForward("05:00");
+  await expect(fill).toContainText("15 February 2027");
+  await fill.click();
+  await expect(panel.getByRole("status")).toContainText("to 15 February 2027.");
 });
 
 test("What to fix first widens its projection by roadmap phase", async ({ page }) => {
