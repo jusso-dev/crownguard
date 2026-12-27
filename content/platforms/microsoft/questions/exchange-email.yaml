@@ -147,8 +147,8 @@
     phishing; people who submit credentials are assigned training automatically; and completion is
     tracked in the reports.
   remediation: >-
-    In the Microsoft Defender portal, open Email & collaboration > Attack simulation training. Create a
-    simulation automation that targets all users on a schedule, assign training to users who fail, and
+    Create a simulation automation in the Microsoft Defender portal (Email & collaboration > Attack
+    simulation training) that targets all users on a schedule, assign training to users who fail, and
     add a training campaign so new starters and anyone who missed a simulation still get the modules.
     Review the payloads and modules each quarter so they match the phishing your organisation is
     actually seeing, and check completion in the training reports.
