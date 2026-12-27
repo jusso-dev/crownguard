@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 const description = (page: Page) => page.getByLabel("What is it and why does it matter?");
 const steps = (page: Page) => page.getByRole("navigation", { name: "Steps" });
@@ -69,4 +70,24 @@ test("nothing is asked when there is nothing to lose, or after Cancel", async ({
   await steps(page).getByRole("button", { name: /Environment/ }).click();
   await expect(page).toHaveTitle(/Environment/);
   expect(asked.messages).toEqual([]);
+});
+
+test("opening a file asks, then closes the form with the assessment it belonged to", async ({ page }) => {
+  const asked = prompts(page);
+  await description(page).fill("Holds patient records");
+  const file = JSON.parse(readFileSync("e2e/fixtures/schema5.crownguard.json", "utf8")) as { org: { name: string } };
+  file.org.name = "Wattle Creek Council";
+  // Left on Crown jewels too, so the step on screen doesn't change.
+  const buffer = Buffer.from(JSON.stringify({ ...file, progress: { step: 2, layout: 9 } }));
+  const open = () =>
+    page.getByTestId("import-input").setInputFiles({ name: "wattle.crownguard.json", mimeType: "application/json", buffer });
+
+  await open();
+  await expect.poll(() => asked.messages.length).toBe(1);
+  await expect(description(page)).toHaveValue("Holds patient records");
+
+  asked.accept = true;
+  await open();
+  await expect(page).toHaveTitle(/Crown jewels \| Wattle Creek Council/);
+  await expect(description(page)).toHaveCount(0);
 });

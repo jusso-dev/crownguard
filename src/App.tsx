@@ -667,6 +667,7 @@ export function App() {
     setDeferredSystemFile(file);
   };
   const readOnly = useStore((s) => s.readOnly);
+  const session = useStore((s) => s.session);
   const View = views[stepsOf(mode)[step]];
   useEnsurePlatforms(assessment.platforms);
 
@@ -1395,7 +1396,8 @@ export function App() {
             <p className="mono-label mb-2 text-muted">
               Step {pad(step + 1)} / {pad(steps.length)}
             </p>
-            <View />
+            {/* A different assessment starts the step afresh: a form left open must not be saved into it. */}
+            <View key={session} />
             <div className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-5">
               <Button variant="ghost" disabled={step === 0} onClick={() => go(step - 1)}>
                 ← Back
