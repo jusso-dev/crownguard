@@ -12,7 +12,7 @@ import { AiRegisterSection } from "./sections/AiRegister";
 import { EssentialsSection } from "./sections/Essentials";
 import { IdcfSection } from "./sections/Idcf";
 import { SocSection } from "./sections/Soc";
-import { aiSummaryText, checkExamples, checkSetting, evidenceHeader, focusText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
+import { aboutRegister, aiSummaryText, checkExamples, checkSetting, evidenceHeader, focusText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
 import { exceedsLength, firstSentence, truncateText } from "./text";
 
 /**
@@ -663,32 +663,14 @@ function ScanEvidenceAppendix({ model }: { model: ReportModel }) {
 
 function AboutRegister({ model }: { model: AiRegisterReportModel }) {
   const { s } = useTheme();
-  const { header: h } = model;
   return (
     <Section id="about-register" title="About this register">
-      <Text style={s.p}>
-        This is the register of AI use cases kept by {h.org}, recorded with the minimum fields in the Digital
-        Transformation Agency&apos;s Standard for accountability. It was prepared with crownguard, a guided
-        self-assessment, from entries the organisation recorded itself. It is not an audit or a certification.
-      </Text>
-      <Text style={s.h2}>Who the policy applies to</Text>
-      <Text style={s.p}>{model.aiRegister.model.appliesTo}</Text>
-      <Text style={s.h2}>A point-in-time register</Text>
-      <Text style={s.p}>
-        {h.answersAsAt
-          ? `It reflects the entries and answers recorded as at ${stampText(h.answersAsAt)} and was generated on ${stampText(h.generatedAt)}.`
-          : `It was generated on ${stampText(h.generatedAt)}.`}{" "}
-        Use cases, owners, dates and policy guidance all change, so update the register after any significant change
-        and review it at least once a year.
-      </Text>
-      <Text style={s.h2}>Readiness is an indicative self-check</Text>
-      <Text style={s.p}>
-        Each use case&apos;s readiness is crownguard&apos;s severity-weighted summary of the requirements in the
-        policy for the responsible use of AI in government, its standards and guidance, and the agentic AI addendum.
-        It is an indicative self-check, not a policy compliance finding and not an assessment by the DTA. The risk
-        ratings are copied from the organisation&apos;s own AI impact assessment; crownguard records them and
-        doesn&apos;t work them out.
-      </Text>
+      {aboutRegister(model).map(({ title, text }) => (
+        <View key={text}>
+          {title && <Text style={s.h2}>{title}</Text>}
+          <Text style={s.p}>{text}</Text>
+        </View>
+      ))}
       <Text style={s.h2}>Sources</Text>
       <SourceList sources={model.sources} />
     </Section>

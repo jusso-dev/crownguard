@@ -89,10 +89,11 @@ pnpm cg render riverbend.crownguard.json ai-register.pdf --kind ai-register
 pnpm cg render soc-assessment.crownguard.json soc-maturity.pdf --kind soc
 ```
 
-The PDF isn't tagged for screen readers. Give an `.html` file name to write the full report as an accessible web page instead, the same one the Report step downloads. It is available for full assessments only:
+The PDF isn't tagged for screen readers. Give an `.html` file name to write an accessible web page instead, the same one the Report step downloads. For SOC maturity, use the Word (`.docx`) export instead:
 
 ```sh
 pnpm cg render riverbend.crownguard.json report.html
+pnpm cg render riverbend.crownguard.json ai-register.html --kind ai-register
 ```
 
 ### Risk register export

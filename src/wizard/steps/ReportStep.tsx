@@ -126,9 +126,10 @@ export function ReportStep() {
     setPageError(undefined);
     try {
       await Promise.all([ensurePlatforms(assessment.platforms), ensureReportContent()]);
-      const { buildReportHtml } = await import("../../report/html");
+      const { buildAiRegisterHtml, buildReportHtml } = await import("../../report/html");
       const now = new Date();
-      const result = await platform.saveAs(fileNames.accessibleReport(assessment.org.name, now), buildReportHtml(catalogue, assessment, now), "text/html;charset=utf-8");
+      const [name, page] = mode === "ai-register" ? [mode, buildAiRegisterHtml(catalogue, assessment, now)] as const : ["full", buildReportHtml(catalogue, assessment, now)] as const;
+      const result = await platform.saveAs(fileNames.accessibleReport(assessment.org.name, name, now), page, "text/html;charset=utf-8");
       setPageStatus(result === "cancelled" || result === "failed" ? "idle" : result);
     } catch (e) {
       console.error(e);
@@ -198,8 +199,8 @@ export function ReportStep() {
       {mode === "ai-register" ? (
         <StepHeader title="Download your register">
           The PDF is built in your browser. It holds your register in the DTA&apos;s Standard for accountability&apos;s
-          minimum fields, readiness for each use case, the key dates and the sources. You can also download the register
-          as CSV or XLSX below (or on the AI register step) for spreadsheets and assistive technology.
+          minimum fields, readiness for each use case, the key dates and the sources. The same register is
+          available as an accessible web page, or as CSV or XLSX (also on the AI register step) for spreadsheets.
         </StepHeader>
       ) : mode === "soc" ? (
         <StepHeader title="Download your executive SOC report">
@@ -358,12 +359,16 @@ export function ReportStep() {
           >
             {status === "working" ? "Building PDF…" : "Generate PDF report"}
           </Button>
-          {!standalone && (
+          {mode !== "soc" && (
             <>
-              <Button variant="secondary" className="w-full whitespace-normal!" loading={pageStatus === "working"} disabled={!model} onClick={() => void downloadPage()}>
+              <Button variant="secondary" className="w-full whitespace-normal!" loading={pageStatus === "working"} disabled={mode === "full" ? !model : !assessment.aiRegister?.entries.length} onClick={() => void downloadPage()}>
                 {pageStatus === "working" ? "Building web page…" : "Download accessible report (web page)"}
               </Button>
-              <p className="text-xs text-muted">The full report as one web page, for screen readers, larger text and small screens. It opens in any browser, offline.</p>
+              <p className="text-xs text-muted">{mode === "full" ? "The full report" : "The register, with each open gap and its fix,"} as one web page, for screen readers, larger text and small screens. It opens in any browser, offline.</p>
+            </>
+          )}
+          {!standalone && (
+            <>
               <div className="grid gap-2 sm:grid-cols-2">
                 <Button
                   variant="secondary"

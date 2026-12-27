@@ -26,7 +26,7 @@ import { groupApps, importedUseCase, readConsentExport } from "../imports/consen
 import { importSocCmmWorkbook } from "../imports/socCmm";
 import { readScan, resolveImporter, toolChoices } from "../imports";
 import { buildReport } from "../report/model";
-import { buildReportHtml } from "../report/html";
+import { buildAiRegisterHtml, buildReportHtml } from "../report/html";
 import { renderPdfToFile } from "../report/nodePdf";
 import { documentFor } from "../report/render";
 import { buildRiskRegisterXlsx, riskRegisterCsv } from "../report/riskWorkbook";
@@ -83,7 +83,7 @@ const helpFor: Record<string, string> = {
   closed gaps, regressions, Essential Eight shifts, and SOC / AI register deltas. JSON is the default.
   Pass --out to write the output to a file (needs --force to overwrite an existing file).`,
   render: `cg render <assessment> <out.pdf|out.html> [--kind full|ai-register|soc]
-  Render a PDF, or with an .html file name the full report as an accessible web page (--kind full only).
+  Render a PDF, or with an .html file name an accessible web page (not for --kind soc).
   Branding comes from the assessment file only.`,
   "risk-register": `cg risk-register export <assessment> --format csv|xlsx --out file
   Export the crown-jewel risk register (CSV) or full risk register and roadmap workbook (XLSX).`,
@@ -490,8 +490,8 @@ async function cmdRender(argv: string[]): Promise<number> {
     return EXIT.INVALID;
   }
   const webPage = /\.html?$/i.test(outPath.trim());
-  if (webPage && kind !== "full") {
-    err(`--kind ${kind} can't be written as a web page: use a .pdf file name, or cg ${kind} export`);
+  if (webPage && kind === "soc") {
+    err("--kind soc can't be written as a web page: use a .pdf file name, or cg soc export for Word");
     return EXIT.INVALID;
   }
   const { catalogue } = catalogueOrThrow();
@@ -505,7 +505,7 @@ async function cmdRender(argv: string[]): Promise<number> {
     err("assessment has no SOC maturity answers");
     return EXIT.INVALID;
   }
-  if (webPage) writeFileAtomically(dest, buildReportHtml(catalogue, assessment), true);
+  if (webPage) writeFileAtomically(dest, (kind === "full" ? buildReportHtml : buildAiRegisterHtml)(catalogue, assessment), true);
   else await renderPdfToFile(documentFor(catalogue, kind === "full" ? "report" : kind, assessment), dest);
   err(`Wrote ${dest}`);
   out({ out: dest, kind });
