@@ -68,7 +68,7 @@ export function methodParagraphs(model: ReportModel, format: "pdf" | "html" = "p
         ]
       : []),
     ...(format === "pdf"
-      ? ["This PDF is not tagged for screen readers. For assistive technology, use the accessible web page version of this report, from the same step of crownguard, or the CSV and XLSX risk register."]
+      ? ["This PDF is not tagged for screen readers. For assistive technology, download the accessible web page version from crownguard's Report step."]
       : []),
     `crownguard is independent open-source software and is not affiliated with or endorsed by Microsoft, Google, Amazon Web Services, CIS, ASD, NIST, the Department of Home Affairs, CSIRO${model.aiRegister ? ", the Digital Transformation Agency" : ""}${model.soc ? " or SOC-CMM" : ""}. Product names are trademarks of their owners.`,
     ...(model.sourcesLastChecked ? [`Sources last checked: ${model.sourcesLastChecked}.`] : []),

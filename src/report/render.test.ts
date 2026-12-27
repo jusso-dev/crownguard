@@ -281,7 +281,8 @@ describe("PDF report", () => {
       expect(outline).not.toContain(absent);
       expect(text).not.toContain(absent);
     }
-    expect(text).toContain("This PDF is not tagged for accessibility");
+    expect(text).toContain("This PDF is not tagged for screen readers.");
+    expect(text).toContain("accessible web page version");
   }, 120_000);
 
   it("prints owners and due dates in the roadmap, findings and priority actions, and flags overdue ones", async () => {
