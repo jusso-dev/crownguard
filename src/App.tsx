@@ -960,8 +960,8 @@ export function App() {
     setNotice(undefined);
   }
 
-  function startNew() {
-    if (!hasProgress(assessment) || window.confirm(`Start a new assessment? The current one will be removed from ${THIS}. Choose Cancel, then Save file, if you want to keep it.`)) closeAssessment("start");
+  async function startNew() {
+    if (!hasProgress(assessment) || await platform.confirm(`Start a new assessment? The current one will be removed from ${THIS}. Choose Cancel, then Save file, if you want to keep it.`)) closeAssessment("start");
   }
 
   /** Start a standalone SOC maturity assessment directly from an official SOC-CMM Excel workbook (.xlsx). */
@@ -1101,17 +1101,17 @@ export function App() {
   }
 
   /** The deep link on a resumed assessment: start the standalone flow only after the user confirms it. */
-  function startLinkedStandalone() {
+  async function startLinkedStandalone() {
     if (!linkedStandalone) return;
     const label = linkedStandalone === "soc" ? "SOC maturity assessment" : "AI use-case register";
-    if (window.confirm(`Start a fresh ${label}? The assessment saved in ${THIS} will be removed. Choose Cancel, then Save file, if you want to keep it.`)) {
+    if (await platform.confirm(`Start a fresh ${label}? The assessment saved in ${THIS} will be removed. Choose Cancel, then Save file, if you want to keep it.`)) {
       closeAssessment("wizard");
       startAssessment(linkedStandalone);
     }
   }
 
-  function onClear() {
-    if (window.confirm(`Remove this assessment from ${THIS}? Use Save file first if you want to keep it.`)) closeAssessment("start");
+  async function onClear() {
+    if (await platform.confirm(`Remove this assessment from ${THIS}? Use Save file first if you want to keep it.`)) closeAssessment("start");
   }
 
   /** The platform's file picker: a native dialog on desktop, the page's hidden file input on the web. */

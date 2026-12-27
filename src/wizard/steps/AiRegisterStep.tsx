@@ -205,8 +205,8 @@ export function AiRegisterStep() {
         <div className="mt-6">
           <Button
             variant="ghost"
-            onClick={() => {
-              if (confirm("Remove the AI use-case register, and every entry in it, from this assessment?")) setAiIncluded(false);
+            onClick={async () => {
+              if (await platform.confirm("Remove the AI use-case register, and every entry in it, from this assessment?")) setAiIncluded(false);
             }}
           >
             Remove the AI register
@@ -756,8 +756,8 @@ function Entry({
         )}
         <Button
           variant="ghost"
-          onClick={() => {
-            if (confirm(`Remove “${e.name || "this use case"}” from the register?`)) {
+          onClick={async () => {
+            if (await platform.confirm(`Remove “${e.name || "this use case"}” from the register?`)) {
               const remaining = (useStore.getState().assessment.aiRegister?.entries.length ?? 1) - 1;
               removeAiUseCase(e.id);
               onRemoved(remaining);

@@ -259,6 +259,7 @@ export async function createTauriPlatform(): Promise<Platform> {
     },
     createFileSaver: createNativeFileSaver,
     saveAs,
+    confirm: (message) => ask(message, { title: "crownguard", kind: "warning", okLabel: "OK", cancelLabel: "Cancel" }),
     autosaveError: () => autosave.lastError,
     listRecent,
     onOpenRequest,

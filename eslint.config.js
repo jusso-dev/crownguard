@@ -17,4 +17,16 @@ export default tseslint.config(
     plugins: { "react-hooks": reactHooks },
     rules: reactHooks.configs.recommended.rules,
   },
+  {
+    // On desktop Tauri's dialog plugin makes these async, so `if (confirm(...))` would always go ahead.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/platform/web.ts", "src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-globals": ["error", ...["confirm", "alert", "prompt"].map((name) => ({ name, message: "Use platform.confirm, which waits for the answer on desktop too." }))],
+      "no-restricted-properties": [
+        "error",
+        ...["confirm", "alert", "prompt"].map((property) => ({ object: "window", property, message: "Use platform.confirm, which waits for the answer on desktop too." })),
+      ],
+    },
+  },
 );

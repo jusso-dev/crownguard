@@ -75,6 +75,11 @@ export interface Platform {
    */
   openFile(options?: { defaultPath?: string }): Promise<OpenedFile | null> | undefined;
   createFileSaver(): FileSaver;
+  /**
+   * Ask before something that can't be undone. Always use this, never `window.confirm`: on desktop, Tauri's dialog
+   * plugin replaces that with an async version, and the promise it returns counts as a yes in an `if`.
+   */
+  confirm(message: string): Promise<boolean>;
   /** Save a generated file (PDF, XLSX, CSV, a backup): a download on the web, a native save dialog on desktop. */
   saveAs(filename: string, data: BlobPart, type: string): Promise<SaveAsResult>;
   /** Why the last autosave write failed, if it did (desktop only: browser storage failures fall back to memory). */
