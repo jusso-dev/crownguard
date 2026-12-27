@@ -49,6 +49,9 @@ const regulations = ["privacy-act", "soci", "cps-234", "pci", "gdpr", "hipaa", "
 const exposures = ["external-sharing", "guest-access", "internet-facing", "standing-admin", "third-party-apps", "unmanaged-devices", "ai-grounding"] as const;
 const classifications = ["public", "internal", "confidential", "highly-confidential"] as const;
 const ratings = [1, 2, 3, 4, 5] as const;
+/** Plans, including the blank owners, impossible dates and half-typed years both apps treat as not recorded. */
+const owners = [undefined, "Alex Chen", "  Identity team ", "   "] as const;
+const dues = [undefined, "2027-01-15", "2028-02-29", "2027-02-29", "0026-12-01", "1999-12-31", "2000-01-01"] as const;
 
 function randomAssessment(seed: number): Assessment {
   const r = rng(seed);
@@ -88,6 +91,10 @@ function randomAssessment(seed: number): Assessment {
       a.answers[q.id] = ans;
       if (ans === "na" && r.next() < 0.6) a.notes[q.id] = "Not used here";
       else if (ans === "na" && r.next() < 0.3) a.notes[q.id] = "   ";
+      if (r.next() < 0.2) {
+        const [owner, due] = [r.pick(owners), r.pick(dues)];
+        (a.actions ??= {})[q.id] = { ...(owner === undefined ? {} : { owner }), ...(due === undefined ? {} : { due }) };
+      }
     }
   }
   if (a.platforms.length > 1 && r.next() < 0.2) a.platforms.pop();

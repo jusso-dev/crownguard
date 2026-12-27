@@ -32,7 +32,8 @@ If the file doesn't exist yet, you start a new assessment and **Ctrl+S** creates
 4. **Controls**: every question in scope, with why it matters, what yes looks like, how to fix it, licence gaps, the
    crown jewels it protects and any scan evidence. N/A asks for a reason; without one it counts as unanswered.
 5. **Review**: control posture and answer confidence, the 5×5 heatmap, crown-jewel risks with their top gaps, domain
-   posture, indicative Essential Eight maturity and the 30/60/90-day roadmap.
+   posture, indicative Essential Eight maturity and the 30/60/90-day roadmap, with each action's owner and due date
+   when the file has them.
 
 Press **?** for keys. The ones you'll use most: **Tab** / **1**–**5** to move between steps, **↑ ↓** to move,
 **Enter** to edit, **Space** to tick, **← →** to change a choice, **y p n u a** to answer, **Ctrl+S** to save and
@@ -45,6 +46,7 @@ web app:
 
 - **The PDF report**, logo and colours. Open the file in the web app (**Open file**) or run
   `pnpm cg render <file> report.pdf`.
+- **Owners and due dates.** Shown on the roadmap, with overdue actions marked. Set them in the web or desktop app.
 - **Scan import.** Use the web app or `pnpm cg import`. Evidence already in the file is shown on each question.
 - **The ISM baseline** and **ASD Essentials** chapter chosen for the report.
 - **SOC maturity** and the **AI use-case register** (including the DTA usage patterns), plus SOC-maturity-only and

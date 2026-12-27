@@ -1,12 +1,13 @@
 //! The `.crownguard.json` file, read and written in the same format as the web app (schema 7), so a file can move
 //! between the browser and the terminal. Fields the TUI doesn't edit (SOC answers, the AI register and its usage
-//! patterns, scan evidence, the ISM baseline, the ASD Essentials chapter, the logo, wizard progress and anything
+//! patterns, scan evidence, owners and due dates, the ISM baseline, the ASD Essentials chapter, the logo, wizard progress and anything
 //! newer) are carried through a save untouched.
 
 use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
+use chrono::{Datelike, NaiveDate};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -239,6 +240,44 @@ impl Assessment {
     pub fn evidence(&self, question: &str) -> Option<&Value> {
         self.rest.get("evidence")?.get(question)
     }
+
+    /// The owner and due date recorded against a control, as `plannedFor()` in the web app reads them: a blank owner
+    /// counts as none, and so does an impossible date or one from before 2000 (a half-typed year).
+    pub fn plan(&self, question: &str) -> Plan {
+        let Some(plan) = self.rest.get("actions").and_then(|a| a.get(question)) else {
+            return Plan::default();
+        };
+        let text = |key: &str| plan.get(key).and_then(Value::as_str);
+        Plan {
+            owner: text("owner")
+                .map(str::trim)
+                .filter(|o| !o.is_empty())
+                .map(str::to_string),
+            due: text("due").and_then(iso_date).filter(|d| d.year() >= 2000),
+        }
+    }
+}
+
+/// Who will close an open control, and by when. Set in the web app; planning only, so it never changes a score.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Plan {
+    pub owner: Option<String>,
+    pub due: Option<NaiveDate>,
+}
+
+/// A real `YYYY-MM-DD` calendar date. Chrono alone would also take `2027-1-5`, which the web app doesn't.
+fn iso_date(text: &str) -> Option<NaiveDate> {
+    let shaped = text.len() == 10
+        && text.bytes().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    shaped
+        .then(|| NaiveDate::parse_from_str(text, "%Y-%m-%d").ok())
+        .flatten()
 }
 
 /// What opening a file found, besides the assessment itself.
@@ -663,6 +702,34 @@ mod tests {
         assert!(!soc_c.contains_key("legacyWorkbook"));
         let saved_c: Value = serde_json::from_str(&to_save_file(&c).unwrap()).unwrap();
         assert!(validator.iter_errors(&saved_c).next().is_none());
+    }
+
+    #[test]
+    fn plan_reads_owners_and_due_dates_as_the_web_app_does_and_a_save_keeps_them() {
+        let actions = json!({
+            "MS-ID-001": { "owner": "  Alex Chen ", "due": "2027-01-15", "status": "started" },
+            "MS-ID-002": { "owner": "   ", "due": "2027-02-29" },
+            "MS-ID-003": { "due": "0026-12-01" },
+            "MS-ID-004": { "owner": 7, "due": "2027-1-5" },
+        });
+        let mut a = Assessment::empty();
+        assert_eq!(a.plan("MS-ID-001"), Plan::default());
+        a.rest.insert("actions".into(), actions.clone());
+        assert_eq!(
+            a.plan("MS-ID-001"),
+            Plan {
+                owner: Some("Alex Chen".into()),
+                due: NaiveDate::from_ymd_opt(2027, 1, 15),
+            }
+        );
+        for id in ["MS-ID-002", "MS-ID-003", "MS-ID-004", "MS-ID-005"] {
+            assert_eq!(a.plan(id), Plan::default(), "{id}");
+        }
+        let saved: Value = serde_json::from_str(&to_save_file(&a).unwrap()).unwrap();
+        assert_eq!(saved["actions"], actions);
+
+        a.rest.insert("actions".into(), json!(["not", "an", "object"]));
+        assert_eq!(a.plan("MS-ID-001"), Plan::default());
     }
 
     #[test]
