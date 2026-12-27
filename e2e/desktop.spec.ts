@@ -16,6 +16,8 @@ interface Desktop {
   cancelSave?: boolean;
   cancelAsk?: boolean;
   failSave?: boolean;
+  updateAvailableInBuild?: boolean;
+  failUpdateToggle?: boolean;
   /** The autosave table, key → value, as the Rust side would hold it. */
   db: Map<string, string>;
   /** Files written through the fs plugin, by path. */
@@ -57,14 +59,16 @@ async function desktop(page: Page, baseURL: string, state?: Desktop): Promise<De
         d.db.delete(a.key as string);
         return null;
       case "recent_record":
+        return null;
       case "settings_set_update_check":
+        if (d.failUpdateToggle) throw new Error("settings database locked");
         return null;
       case "recent_list":
         return [];
       case "launch_file_take":
         return null;
       case "settings_get":
-        return { updateCheck: false, updateAvailableInBuild: false };
+        return { updateCheck: false, updateAvailableInBuild: Boolean(d.updateAvailableInBuild) };
       case "plugin:event|listen":
         return 1;
       case "plugin:event|unlisten":
@@ -510,3 +514,65 @@ for (const fails of [false, true]) {
     expect(d.unknown).toEqual([]);
   });
 }
+
+test("standalone SOC exports Word (.docx), CSV and XLSX through native save dialogs offline", async ({ page, baseURL }) => {
+  const d = await desktop(page, baseURL!);
+  await page.goto("./#/soc");
+  await page.getByLabel("Organisation name").fill("Riverbend Health");
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Report/ }).click();
+
+  await page.getByRole("button", { name: "Download executive DOCX report" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Executive DOCX report saved." })).toBeVisible();
+  const docxSaveCall = [...d.calls].reverse().find((c) => c.cmd === "plugin:dialog|save");
+  expect((docxSaveCall?.args as { options: { filters: unknown } }).options.filters).toEqual([
+    { name: "Word document", extensions: ["docx"] },
+  ]);
+  const [docxPath, docxBytes] = [...d.files].at(-1)!;
+  expect(docxPath).toMatch(/riverbend-health-soc-maturity-executive-report\.docx$/);
+  expect(Buffer.from(docxBytes.subarray(0, 4)).toString("hex")).toBe("504b0304");
+  expect(text(docxBytes)).toContain("word/document.xml");
+
+  await page.getByRole("button", { name: "Download SOC scores (CSV)" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "SOC maturity CSV saved." })).toBeVisible();
+  const csvSaveCall = [...d.calls].reverse().find((c) => c.cmd === "plugin:dialog|save");
+  expect((csvSaveCall?.args as { options: { filters: unknown } }).options.filters).toEqual([
+    { name: "CSV file", extensions: ["csv"] },
+  ]);
+  const [csvPath, csvBytes] = [...d.files].at(-1)!;
+  expect(csvPath).toMatch(/riverbend-health-soc-maturity-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(Array.from(csvBytes.subarray(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+  expect(text(csvBytes).startsWith("Domain,Aspect,Scope,")).toBe(true);
+
+  await page.getByRole("button", { name: "Download SOC workbook (XLSX)" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "SOC maturity XLSX saved." })).toBeVisible();
+  const xlsxSaveCall = [...d.calls].reverse().find((c) => c.cmd === "plugin:dialog|save");
+  expect((xlsxSaveCall?.args as { options: { filters: unknown } }).options.filters).toEqual([
+    { name: "Excel workbook", extensions: ["xlsx"] },
+  ]);
+  const [xlsxPath, xlsxBytes] = [...d.files].at(-1)!;
+  expect(xlsxPath).toMatch(/riverbend-health-soc-maturity-\d{4}-\d{2}-\d{2}\.xlsx$/);
+  expect(Buffer.from(xlsxBytes.subarray(0, 4)).toString("hex")).toBe("504b0304");
+  expect(text(xlsxBytes)).toContain("Aspect profile");
+
+  expect(d.external).toEqual([]);
+  expect(d.unknown).toEqual([]);
+  expect(await cspViolations(page)).toEqual([]);
+});
+
+test("DesktopPanel surfaces failed update-check IPC without flipping state or crashing", async ({ page, baseURL }) => {
+  const d = await desktop(page, baseURL!);
+  d.updateAvailableInBuild = true;
+  d.failUpdateToggle = true;
+  await page.goto("./");
+
+  const toggle = page.getByRole("checkbox", { name: /Allow checking for updates/ });
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+
+  await expect(page.getByRole("status").filter({ hasText: /settings database locked/ })).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+  expect(d.external).toEqual([]);
+  expect(d.unknown).toEqual([]);
+  expect(await cspViolations(page)).toEqual([]);
+});
