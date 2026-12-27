@@ -37,6 +37,31 @@ test.beforeEach(async ({ page }) => {
   }, FREEZE_AT);
 });
 
+/** Page numbers in a report's text, by a phrase on the page. */
+function pageFinder(pages: string[]) {
+  // The contents page names every section, so it would match first for all of them.
+  const found = (match: (text: string) => boolean, what: string) => {
+    const page = pages.findIndex((p) => !p.includes("Jump to a section") && match(p)) + 1;
+    if (page < 1) throw new Error(`no page in the report for "${what}"`);
+    return page;
+  };
+  return {
+    /** The page a phrase first appears on. */
+    withText: (text: string) => found((p) => p.includes(text), text),
+    /** The page a section starts on. The running header and footer are read first, then the heading. */
+    ofSection: (heading: string) => found((p) => p.replace(/^.*?Page \d+ of \d+ /, "").startsWith(heading), heading),
+  };
+}
+
+/** Render the wanted pages of a PDF as images. Two the same would mean a page was picked wrongly. */
+function renderPages(pdfPath: string, wanted: [string, number][]) {
+  const numbers = wanted.map(([, page]) => page);
+  expect(new Set(numbers).size, `pages picked: ${JSON.stringify(wanted)}`).toBe(numbers.length);
+  for (const [name, p] of wanted) {
+    execFileSync("pdftoppm", ["-png", "-r", "110", "-f", String(p), "-l", String(p), "-singlefile", pdfPath, join(OUT, name)]);
+  }
+}
+
 test("README screenshots", async ({ page }) => {
   mkdirSync(OUT, { recursive: true });
   await page.goto("./");
@@ -81,9 +106,19 @@ test("README screenshots", async ({ page }) => {
     for (let i = 0; i < (await cards.count()); i++) await cards.nth(i).getByRole("radio", { name: pattern[n++ % pattern.length], exact: true }).click();
   }
   await chips.first().click();
-  await page.locator("article[data-question] details").first().click();
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // Search first, as it would push the question itself out of the picture.
+  const find = page.getByTestId("find-question");
+  await find.getByRole("searchbox").fill("phishing");
+  await expect(find.getByRole("listitem").first()).toBeVisible();
+  await find.screenshot({ path: join(OUT, "37-find-question.png"), animations: "disabled" });
+  await find.getByRole("searchbox").fill("");
+  // The first question, with its explanation, fix and references open.
+  const question = page.locator("article[data-question]").first();
+  await question.getByText("Why this matters and what good looks like").click();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await question.evaluate((el) => el.scrollIntoView({ block: "start" }));
   await shot(page, "04-controls");
+  await page.evaluate(() => window.scrollTo(0, 0));
   await next(page);
 
   // 5. SOC maturity (optional)
@@ -118,6 +153,22 @@ test("README screenshots", async ({ page }) => {
   // 7. Review, and its SOC and AI register cards
   await expect(page.getByRole("heading", { name: "Risk heatmap" })).toBeVisible();
   await shot(page, "09-review");
+  // Plan the first few actions, so the card, the PDF roadmap and its findings show owners and due dates.
+  const plan = page.getByTestId("plan-roadmap");
+  await plan.locator("summary").click();
+  await plan.getByRole("button", { name: /^Set \d+ missing due date/ }).first().click();
+  const owners = ["Alex Chen", "Priya Nair", "Identity team", "Alex Chen", "Priya Nair", "Service desk"];
+  for (const [i, owner] of owners.entries()) await plan.getByLabel(/^Owner for/).nth(i).fill(owner);
+  // The panel is longer than the window, so photograph its first rows rather than the whole card.
+  await stick("static");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await plan.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24));
+  const fixFirst = (await page.getByTestId("fix-first").boundingBox())!;
+  const top = (await plan.boundingBox())!.y;
+  await page.screenshot({ path: join(OUT, "36-plan.png"), animations: "disabled", clip: { x: fixFirst.x, y: top, width: fixFirst.width, height: 860 - top } });
+  await plan.locator("summary").click();
+  await page.getByTestId("fix-first").screenshot({ path: join(OUT, "35-fix-first.png"), animations: "disabled" });
+  await stick("");
   await page.getByTestId("soc-card").screenshot({ path: join(OUT, "10-review-soc.png"), animations: "disabled" });
   await page.getByTestId("ai-card").screenshot({ path: join(OUT, "11-review-ai.png"), animations: "disabled" });
   await next(page);
@@ -134,28 +185,25 @@ test("README screenshots", async ({ page }) => {
   const pdfPath = join(OUT, "report.pdf");
   await (await download).saveAs(pdfPath);
   const pages = await pdfText(new Uint8Array(readFileSync(pdfPath)));
-  const pageOf = (heading: string) => pages.findIndex((p) => p.includes(heading)) + 1;
-  const aiPage = pageOf("The organisation's AI use cases and agents");
+  const report = pageFinder(pages);
+  const aiPage = report.withText("The organisation's AI use cases and agents");
   const wanted: [string, number][] = [
     ["14-pdf-cover", 1],
-    ["15-pdf-about", pageOf("Standards and guidance assessed against")],
-    ["16-pdf-summary", pageOf("Executive summary")],
-    ["17-pdf-risk-register", pageOf("Risk register")],
-    ["18-pdf-roadmap", pageOf("Remediation roadmap")],
-    ["19-pdf-frameworks", pageOf("Framework alignment")],
+    ["15-pdf-about", report.withText("Standards and guidance assessed against")],
+    ["16-pdf-summary", report.ofSection("Executive summary")],
+    ["17-pdf-risk-register", report.ofSection("Risk register")],
+    ["18-pdf-roadmap", report.ofSection("Remediation roadmap")],
+    ["19-pdf-frameworks", report.ofSection("Framework alignment")],
     // The page with the per-jewel Rule 2 checks, after the DSL tables.
-    ["20-pdf-idcf", pageOf("Under IDCF Rule 2")],
-    ["21-pdf-soc", pageOf("SOC maturity (indicative)")],
-    ["22-pdf-soc-priorities", pageOf("Priorities to reach target")],
+    ["20-pdf-idcf", report.withText("Under IDCF Rule 2")],
+    ["21-pdf-soc", report.ofSection("SOC maturity (indicative)")],
+    ["22-pdf-soc-priorities", report.withText("Priorities to reach target")],
     ["23-pdf-ai-register", aiPage],
     // The example agent's readiness card, on the page after the register table.
     ["24-pdf-ai-use-case", aiPage + pages.slice(aiPage).findIndex((p) => p.includes("Fix:")) + 1],
-    ["25-pdf-ai-dates", pageOf("Where the sources are unclear")],
+    ["25-pdf-ai-dates", report.withText("Where the sources are unclear")],
   ];
-  for (const [name, p] of wanted) {
-    if (p < 1) continue;
-    execFileSync("pdftoppm", ["-png", "-r", "110", "-f", String(p), "-l", String(p), "-singlefile", pdfPath, join(OUT, name)]);
-  }
+  renderPages(pdfPath, wanted);
   rmSync(pdfPath);
 
   // 10. Phone
@@ -195,16 +243,13 @@ test("standalone AI register screenshots", async ({ page }) => {
   const pdfPath = join(OUT, "ai-register.pdf");
   await (await download).saveAs(pdfPath);
   const pages = await pdfText(new Uint8Array(readFileSync(pdfPath)));
-  const pageOf = (heading: string) => pages.findIndex((p) => p.includes(heading)) + 1;
+  const report = pageFinder(pages);
   const wanted: [string, number][] = [
     ["31-pdf-ai-register-cover", 1],
-    ["32-pdf-ai-register-about", pageOf("About this register")],
-    ["33-pdf-ai-register-table", pageOf("The organisation's AI use cases and agents")],
-    ["34-pdf-ai-register-dates", pageOf("Where the sources are unclear")],
+    ["32-pdf-ai-register-about", report.ofSection("About this register")],
+    ["33-pdf-ai-register-table", report.withText("The organisation's AI use cases and agents")],
+    ["34-pdf-ai-register-dates", report.withText("Where the sources are unclear")],
   ];
-  for (const [name, p] of wanted) {
-    if (p < 1) continue;
-    execFileSync("pdftoppm", ["-png", "-r", "110", "-f", String(p), "-l", String(p), "-singlefile", pdfPath, join(OUT, name)]);
-  }
+  renderPages(pdfPath, wanted);
   rmSync(pdfPath);
 });

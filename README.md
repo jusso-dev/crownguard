@@ -16,7 +16,7 @@ logo and colours.
 **Try it: https://jusso-dev.github.io/crownguard/**
 
 <p align="center">
-  <img src="docs/screenshots/09-review.png" alt="The Review step: control posture 65%, answer confidence 91%, four high risks, a 5×5 risk heatmap and the crown jewels ranked by risk" width="100%">
+  <img src="docs/screenshots/09-review.png" alt="The Review step: control posture, answer confidence and the number of high risks, a 5×5 risk heatmap and the crown jewels ranked by risk" width="100%">
 </p>
 
 ## What you get
@@ -132,7 +132,9 @@ Google or AWS pages it comes from plus its CIS, Essential Eight, NIST CSF 2.0 an
 gap; N/A needs a reason. Answers can be pre-filled from a scan you have already run: M365-Secure for Microsoft 365,
 Prowler for AWS and Azure, or ScubaGoggles for Google Workspace.
 
-<p align="center"><img src="docs/screenshots/04-controls.png" alt="Controls step showing a Conditional Access question with its explanation, recommendation, licence note and references" width="100%"></p>
+<p align="center"><img src="docs/screenshots/04-controls.png" alt="Controls step showing the multi-factor authentication question with why it matters, what yes looks like, how to fix it and its references" width="100%"></p>
+
+<p align="center"><img src="docs/screenshots/37-find-question.png" alt="Finding a question by typing phishing: matching questions from several sections, each with its control ID, section and current answer" width="80%"></p>
 
 ### 4. SOC maturity (optional)
 
@@ -190,6 +192,10 @@ with an earlier assessment** to diff against a saved `.crownguard.json` baseline
 decrypted in memory only) and export the comparison summary as `.txt` or `.md`.
 
 <table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/35-fix-first.png" alt="What to fix first on the Review step: the top five actions with severity, effort, owner and due date, and the projected risk of each crown jewel once they are done"></td>
+    <td width="50%"><img src="docs/screenshots/36-plan.png" alt="Assigning owners and due dates to every open action, grouped by roadmap phase, with a button to download the dates for a calendar"></td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/10-review-soc.png" alt="SOC maturity card on the Review step: maturity of each domain against its target"></td>
     <td width="50%"><img src="docs/screenshots/11-review-ai.png" alt="AI register card on the Review step: readiness and open gaps for each use case, with example entries labelled"></td>
