@@ -67,14 +67,14 @@ describe("assessment comparison (diffAssessments)", () => {
     expect(md).not.toContain("\u2014");
   });
 
-  it("escapes Markdown table delimiters and newlines in formatDiffMarkdown", () => {
+  it("escapes Markdown table delimiters, backslashes and newlines in formatDiffMarkdown", () => {
     const before = fixtureAssessment(catalogue, ["microsoft"]);
     const after = structuredClone(before);
     after.org.name = "Riverbend | Health\nDivision";
-    after.jewels.push({ ...before.jewels[0], id: "j-pipe", name: "Mail | Calendar\nGateway" });
+    after.jewels.push({ ...before.jewels[0], id: "j-pipe", name: "Mail \\| Calendar\nGateway" });
     const md = formatDiffMarkdown(diffAssessments(catalogue, before, after));
     expect(md).toContain("# Riverbend \\| Health Division assessment comparison");
-    expect(md).toContain("| Mail \\| Calendar Gateway | Not present |");
+    expect(md).toContain("| Mail \\\\\\| Calendar Gateway | Not present |");
   });
 
   it("matches renamed/recreated crown jewels by platform and name when ids differ", () => {
@@ -136,5 +136,17 @@ describe("assessment comparison (diffAssessments)", () => {
     const reverse = diffAssessments(catalogue, after, before);
     expect(reverse.aiRegister?.added).toEqual([]);
     expect(reverse.aiRegister?.removed).toEqual(["Copilot"]);
+
+    // Duplicate jewel IDs in the later assessment consume the reserved baseline match strictly once.
+    const dupBefore = fixtureAssessment(catalogue, ["microsoft"]);
+    dupBefore.jewels = [{ ...baseJewel, id: "dup-id", name: "Primary Directory" }];
+    const dupAfter = structuredClone(dupBefore);
+    dupAfter.jewels = [
+      { ...baseJewel, id: "dup-id", name: "Primary Directory" },
+      { ...baseJewel, id: "dup-id", name: "Primary Directory Copy" },
+    ];
+    const dupDiff = diffAssessments(catalogue, dupBefore, dupAfter);
+    expect(dupDiff.jewels.filter((j) => j.status === "unchanged")).toHaveLength(1);
+    expect(dupDiff.jewels.filter((j) => j.status === "added")).toHaveLength(1);
   });
 });

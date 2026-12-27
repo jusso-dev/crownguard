@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { contentHash } from "../content/catalogue";
 import type { Assessment } from "../format/schema";
 import { toEncryptedSaveFile, toSaveFile } from "../format/saveFile";
+import { assertAssessmentText } from "../imports/limits";
 import { platform } from "../platform";
 import { fileNames } from "./files";
 import { modeOf } from "./flow";
@@ -15,24 +16,31 @@ export function canRecoverBackup(state: { readOnly: boolean; assessment: Assessm
   return !locked && !state.readOnly && hasProgress(state.assessment);
 }
 
-/** Build a recovery save payload, preserving encryption whenever a session passphrase is active. */
+/** Build a recovery save payload, preserving encryption whenever a session passphrase is active and checking the reopen size limit. */
 export async function buildRecoveryPayload(
   assessment: Assessment,
   hash: string,
   passphrase?: string | null,
-): Promise<{ filename: string; text: string; encrypted: boolean }> {
+): Promise<{ filename: string; text: string; encrypted: boolean; exceedsOpenLimit: boolean }> {
   const filename = fileNames.assessment(assessment.org.name, modeOf(assessment));
   const plain = toSaveFile(assessment, { contentHash: hash });
-  if (passphrase) {
-    return { filename, text: await toEncryptedSaveFile(plain, passphrase), encrypted: true };
+  const encrypted = Boolean(passphrase);
+  const text = passphrase ? await toEncryptedSaveFile(plain, passphrase) : plain;
+  let exceedsOpenLimit = false;
+  try {
+    assertAssessmentText(text);
+  } catch {
+    exceedsOpenLimit = true;
   }
-  return { filename, text: plain, encrypted: false };
+  return { filename, text, encrypted, exceedsOpenLimit };
 }
 
 interface State {
   error: Error | null;
   saving: boolean;
   savedMsg?: string;
+  savedWarning?: string;
+  backupRestorable: boolean;
   saveError?: string;
   confirmReload: boolean;
 }
@@ -43,14 +51,24 @@ interface State {
  * before discarding unsaved ephemeral progress).
  */
 export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
-  state: State = { error: null, saving: false, confirmReload: false };
+  state: State = { error: null, saving: false, backupRestorable: false, confirmReload: false };
   private unloadHandler?: (e: BeforeUnloadEvent) => void;
+  private generation = 0;
 
   static getDerivedStateFromError(error: Error): Partial<State> {
-    return { error, confirmReload: false };
+    return {
+      error,
+      saving: false,
+      savedMsg: undefined,
+      savedWarning: undefined,
+      backupRestorable: false,
+      saveError: undefined,
+      confirmReload: false,
+    };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    this.generation++;
     console.error("crownguard: unexpected UI error", error, info.componentStack);
     this.syncUnloadGuard();
   }
@@ -60,11 +78,12 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   }
 
   componentWillUnmount() {
+    this.generation++;
     this.removeUnloadGuard();
   }
 
   private hasUnsavedEphemeralProgress(): boolean {
-    if (!this.state.error || this.state.savedMsg) return false;
+    if (!this.state.error || this.state.backupRestorable) return false;
     try {
       const store = useStore.getState();
       return isEphemeralMode() && !hasLockedEnvelope() && !store.readOnly && hasProgress(store.assessment);
@@ -103,22 +122,40 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
       });
       return;
     }
-    this.setState({ saving: true, savedMsg: undefined, saveError: undefined });
+    const gen = this.generation;
+    this.setState({ saving: true, savedMsg: undefined, savedWarning: undefined, saveError: undefined });
     try {
-      const { filename, text, encrypted } = await buildRecoveryPayload(store.assessment, contentHash, getSessionPassphrase());
+      const { filename, text, encrypted, exceedsOpenLimit } = await buildRecoveryPayload(
+        store.assessment,
+        contentHash,
+        getSessionPassphrase(),
+      );
+      if (gen !== this.generation) return;
       const result = await platform.saveAs(filename, text, "application/octet-stream");
+      if (gen !== this.generation) return;
       if (result === "cancelled" || result === "failed") {
         this.setState({ saving: false });
         return;
       }
+      if (exceedsOpenLimit) {
+        this.setState({
+          saving: false,
+          backupRestorable: false,
+          savedWarning:
+            "Saved raw recovery data, but this file exceeds the 32 MB reopen limit and cannot be opened directly in crownguard without trimming oversized notes or logos.",
+        });
+        return;
+      }
       this.setState({
         saving: false,
+        backupRestorable: true,
         confirmReload: false,
         savedMsg: encrypted
           ? "Saved an encrypted backup copy using your current session passphrase."
           : "Saved a backup copy of your current assessment.",
       });
     } catch (e) {
+      if (gen !== this.generation) return;
       this.setState({
         saving: false,
         saveError: `Couldn't save a backup copy: ${e instanceof Error ? e.message : String(e)}`,
@@ -162,7 +199,18 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
               )}
               <Button
                 variant={canBackup ? "secondary" : "primary"}
-                onClick={() => this.setState({ error: null, saving: false, savedMsg: undefined, saveError: undefined, confirmReload: false })}
+                onClick={() => {
+                  this.generation++;
+                  this.setState({
+                    error: null,
+                    saving: false,
+                    savedMsg: undefined,
+                    savedWarning: undefined,
+                    backupRestorable: false,
+                    saveError: undefined,
+                    confirmReload: false,
+                  });
+                }}
               >
                 Try again
               </Button>
@@ -189,6 +237,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
             {this.state.savedMsg && (
               <p className="text-sm text-ok" role="status">
                 {this.state.savedMsg}
+              </p>
+            )}
+            {this.state.savedWarning && (
+              <p className="text-sm text-warn" role="alert">
+                {this.state.savedWarning}
               </p>
             )}
             {this.state.saveError && (

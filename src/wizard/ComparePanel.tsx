@@ -74,6 +74,8 @@ export default function ComparePanel({
     setError(undefined);
     setUnlockError(undefined);
     setUnlocking(false);
+    setPendingEncrypted(undefined);
+    setPassphrase("");
     setExportStatus(undefined);
     setBusy(true);
     try {
@@ -104,7 +106,7 @@ export default function ComparePanel({
   }
 
   async function unlockBaseline() {
-    if (!pendingEncrypted || unlocking) return;
+    if (!pendingEncrypted || unlocking || busy) return;
     const trimmed = passphrase;
     if (!trimmed) {
       setUnlockError("Enter the passphrase for this baseline file.");

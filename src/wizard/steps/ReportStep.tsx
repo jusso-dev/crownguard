@@ -4,6 +4,7 @@ import { SOURCES_LAST_CHECKED } from "../../content/sourcesChecked";
 import { useEnsurePlatforms, useEnsureReportContent } from "../../content/useCatalogue";
 import { buildReport } from "../../report/model";
 import { formatAbn, isValidAbn } from "../../engine/abn";
+import { aboutRows, registerTable, toCsv } from "../../engine/aiExport";
 import { socMaturity } from "../../engine/soc";
 import { socProviders } from "../../format/vocab";
 import { platform } from "../../platform";
@@ -123,7 +124,6 @@ export function ReportStep() {
     setAiExportStatus("working");
     setAiExportError(undefined);
     try {
-      const { aboutRows, registerTable, toCsv } = await import("../../engine/aiExport");
       const now = new Date();
       const t = registerTable(catalogue, assessment, { asAt: now });
       const data =

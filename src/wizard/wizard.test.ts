@@ -392,16 +392,29 @@ describe("crash recovery and assessment file size limits", () => {
 
     const plain = await buildRecoveryPayload(a, "hash123");
     expect(plain.encrypted).toBe(false);
+    expect(plain.exceedsOpenLimit).toBe(false);
     expect(plain.filename).toBe("riverbend-health.crownguard.json");
     expect(JSON.parse(plain.text).org.name).toBe("Riverbend Health");
 
     const enc = await buildRecoveryPayload(a, "hash123", "correct-horse-battery-staple");
     expect(enc.encrypted).toBe(true);
+    expect(enc.exceedsOpenLimit).toBe(false);
     expect(enc.filename).toBe("riverbend-health.crownguard.json");
     const parsed = JSON.parse(enc.text) as unknown;
     expect(isEncryptedEnvelope(parsed)).toBe(true);
     const decrypted = (await decryptJson(parsed, "correct-horse-battery-staple")) as { org: { name: string } };
     expect(decrypted.org.name).toBe("Riverbend Health");
+
+    // Flags payloads exceeding the reopen byte limit so recovery warns instead of promising direct restore.
+    const { importLimits } = await import("../imports/limits");
+    const originalMax = importLimits.maxAssessmentBytes;
+    Object.assign(importLimits, { maxAssessmentBytes: 32 });
+    try {
+      const oversized = await buildRecoveryPayload(a, "hash123");
+      expect(oversized.exceedsOpenLimit).toBe(true);
+    } finally {
+      Object.assign(importLimits, { maxAssessmentBytes: originalMax });
+    }
   });
 
   it("blocks recovery backup downloads for locked or read-only newer-schema assessments", async () => {

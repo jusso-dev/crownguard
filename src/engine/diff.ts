@@ -152,7 +152,9 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
 
   for (const ar of afterRisks) {
     let br = exactJewelMatches.get(ar.jewel.id);
-    if (!br) {
+    if (br) {
+      exactJewelMatches.delete(ar.jewel.id);
+    } else {
       const targetName = ar.jewel.name.trim().toLowerCase();
       br = [...unmatchedBefore.values()].find(
         (candidate) => candidate.jewel.platform === ar.jewel.platform && candidate.jewel.name.trim().toLowerCase() === targetName,
@@ -439,7 +441,7 @@ export function formatDiffText(diff: AssessmentDiff): string {
   return lines.join("\n");
 }
 
-const mdCell = (value: string) => value.replace(/\r?\n+/g, " ").replace(/\|/g, "\\|").trim();
+const mdCell = (value: string) => value.replace(/\r?\n+/g, " ").replace(/\\/g, "\\\\").replace(/\|/g, "\\|").trim();
 
 /** Markdown summary for `cg diff --format markdown` and browser comparison downloads. */
 export function formatDiffMarkdown(diff: AssessmentDiff): string {
