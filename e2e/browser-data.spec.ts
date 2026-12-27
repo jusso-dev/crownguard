@@ -56,12 +56,17 @@ test("passphrase encrypts localStorage; reload unlocks; wrong passphrase fails c
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Enter passphrase" })).toBeVisible();
-  await page.getByLabel("Passphrase").fill("wrong-passphrase");
+  const unlockInput = page.getByLabel("Passphrase");
+  await unlockInput.fill("wrong-passphrase");
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByRole("alert")).toContainText(/Wrong passphrase|damaged/i);
+  await expect(unlockInput).toHaveAttribute("aria-invalid", "true");
+  await expect(unlockInput).toHaveAttribute("aria-describedby", "unlock-pass-error");
+  await expect(unlockInput).toBeFocused();
   await expect(page.getByLabel("Organisation name")).toHaveCount(0);
 
-  await page.getByLabel("Passphrase").fill("test-pass-1234");
+  await unlockInput.fill("test-pass-1234");
+  await expect(unlockInput).not.toHaveAttribute("aria-invalid", "true");
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByText("Welcome back")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Encrypted Org Pty Ltd" })).toBeVisible();
@@ -69,6 +74,23 @@ test("passphrase encrypts localStorage; reload unlocks; wrong passphrase fails c
   // Progress was on Environment after Next; open Organisation to confirm the name restored.
   await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Organisation/ }).click();
   await expect(page.getByLabel("Organisation name")).toHaveValue("Encrypted Org Pty Ltd");
+});
+
+test("passphrase mismatch sets aria-invalid, links the alert and focuses confirm", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Protect with a passphrase" }).click();
+  const pass = page.locator("#start-pass");
+  const confirm = page.locator("#start-confirm");
+  await pass.fill("first-pass-1234");
+  await confirm.fill("other-pass-5678");
+  await page.getByRole("button", { name: "Apply passphrase" }).click();
+  await expect(page.locator("#start-error")).toHaveText("Passphrases do not match.");
+  await expect(confirm).toHaveAttribute("aria-invalid", "true");
+  await expect(confirm).toHaveAttribute("aria-describedby", "start-error");
+  await expect(confirm).toBeFocused();
+  await confirm.fill("first-pass-1234");
+  await expect(page.locator("#start-error")).toHaveCount(0);
+  await expect(confirm).not.toHaveAttribute("aria-invalid", "true");
 });
 
 test("encrypted save and open round trip", async ({ page }) => {

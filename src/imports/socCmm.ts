@@ -349,9 +349,12 @@ function readAspectSheetExtras(sheet: XlsxSheet): { completeness?: number; comme
     const colC = r.cells.C?.trim().toLowerCase();
     if (colC?.startsWith("completeness")) {
       const raw = r.cells.L ?? r.cells.M ?? r.cells.D;
-      const n = raw ? Number(raw.replace(",", ".")) : NaN;
+      const trimmed = raw?.trim();
+      const hasPct = trimmed?.endsWith("%") ?? false;
+      const cleaned = trimmed?.replace(/%$/, "").trim().replace(",", ".");
+      const n = cleaned ? Number(cleaned) : NaN;
       if (Number.isFinite(n)) {
-        completeness = two(clamp(n > 1 ? n / 100 : n, 0, 1));
+        completeness = two(clamp(hasPct || n > 1 ? n / 100 : n, 0, 1));
       }
       continue;
     }

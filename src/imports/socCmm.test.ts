@@ -241,6 +241,61 @@ describe("official SOC-CMM workbook importer", () => {
     await expect(importSocCmmWorkbook(buildXlsx([{ name: "Results - OVR", rows: tooManyRows }]), "huge.xlsx")).rejects.toThrow(/exceeds supported limits/);
   });
 
+  it("handles single-quoted XML attributes, namespace prefixes, relative rel targets, phonetic runs and lowercase refs", async () => {
+    const enc = new TextEncoder();
+    const xml = "<?xml version='1.0' encoding='UTF-8'?>";
+    const bytes = zipStore([
+      {
+        name: "xl/workbook.xml",
+        data: enc.encode(
+          `${xml}<x:workbook xmlns:x='http://schemas.openxmlformats.org/spreadsheetml/2006/main' xmlns:rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><x:sheets><x:sheet name='S1' sheetId='1' rel:id='rId1'/><x:sheet name='Escaped' sheetId='2' rel:id='rId2'/></x:sheets></x:workbook>`,
+        ),
+      },
+      {
+        name: "xl/_rels/workbook.xml.rels",
+        data: enc.encode(
+          `${xml}<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'><Relationship Id='rId1' Target='./worksheets/../worksheets/sheet1.xml'/><Relationship Id='rId2' Target='../../etc/passwd'/></Relationships>`,
+        ),
+      },
+      {
+        name: "xl/sharedStrings.xml",
+        data: enc.encode(
+          `${xml}<x:sst xmlns:x='http://schemas.openxmlformats.org/spreadsheetml/2006/main'><x:si><x:t>Hello</x:t><x:rPh sb='0' eb='5'><x:t>RUBY</x:t></x:rPh></x:si></x:sst>`,
+        ),
+      },
+      {
+        name: "xl/worksheets/sheet1.xml",
+        data: enc.encode(
+          `${xml}<x:worksheet xmlns:x='http://schemas.openxmlformats.org/spreadsheetml/2006/main'><x:sheetData><x:row r='2'><x:c r='b2' t='s'><x:v>0</x:v></x:c></x:row></x:sheetData></x:worksheet>`,
+        ),
+      },
+    ]);
+    const wb = await readXlsxWorkbook(bytes);
+    expect(wb.sheetNames).toEqual(["S1"]);
+    const sheet = await wb.readSheet("S1");
+    expect(sheet?.rows).toEqual([{ row: 2, cells: { B: "Hello" } }]);
+    expect(sheet?.cell("B2")).toBe("Hello");
+  });
+
+  it("parses percentage-formatted completeness strings including 1%", async () => {
+    const ovrRows = [
+      sparseRow({ 1: "Domain", 3: "Aspect", 7: "Maturity Score", 9: "Maturity Target" }),
+      sparseRow({ 1: "Business", 3: "1. Business Drivers", 7: "2.50" }),
+      sparseRow({ 3: "2. Charter", 7: "1.00" }),
+      sparseRow({ 2: "overall", 3: "Business", 7: "1.75", 9: "3.0" }),
+    ];
+    const bsdRows = [sparseRow({ 2: "Completeness (%)", 11: "85%" })];
+    const chtRows = [sparseRow({ 2: "Completeness (%)", 11: "1%" })];
+    const bytes = buildXlsx([
+      { name: "Results - OVR", rows: ovrRows },
+      { name: "Business - BSD", rows: bsdRows },
+      { name: "Business - CHT", rows: chtRows },
+    ]);
+    const res = await importSocCmmWorkbook(bytes, "pct.xlsx", catalogue.soc);
+    expect(res.workbook.domains[0].aspects.find((a) => a.id === "business-drivers")?.completeness).toBe(0.85);
+    expect(res.workbook.domains[0].aspects.find((a) => a.id === "charter")?.completeness).toBe(0.01);
+  });
+
   it("preserves a conflicting v6 soc.workbook extension under soc.legacyWorkbook on migration", () => {
     const v6 = {
       ...emptyAssessment(),

@@ -25,14 +25,15 @@ export async function unlockProgress(passphrase: string): Promise<UnlockResult> 
   }
   if (!isEncryptedEnvelope(parsed)) return { ok: false, error: `Progress ${HERE} is not encrypted.` };
 
-  let stored: { state?: { assessment?: Assessment }; version?: number };
+  let stored: unknown;
   try {
-    stored = (await decryptJson(parsed, passphrase)) as typeof stored;
+    stored = await decryptJson(parsed, passphrase);
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
 
-  const assessment = stored.state?.assessment;
+  const state = stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as { state?: unknown }).state : undefined;
+  const assessment = state && typeof state === "object" && !Array.isArray(state) ? (state as { assessment?: Assessment }).assessment : undefined;
   if (!assessment) return { ok: false, error: "Encrypted progress had no assessment." };
 
   const result = parseAssessment(assessment, { questionIds: allQuestionIds });

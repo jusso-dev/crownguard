@@ -26,14 +26,24 @@ export function PassphraseFields({
   const [open, setOpen] = useState(false);
   const [pass, setPass] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ field: "pass" | "confirm"; message: string } | null>(null);
+  const passRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
 
   async function apply(e: FormEvent) {
     e.preventDefault();
     if (protectionSnapshot() === "pending") return;
     setError(null);
-    if (pass.length < 8) { setError("Use at least 8 characters."); return; }
-    if (pass !== confirm) { setError("Passphrases do not match."); return; }
+    if (pass.length < 8) {
+      setError({ field: "pass", message: "Use at least 8 characters." });
+      passRef.current?.focus();
+      return;
+    }
+    if (pass !== confirm) {
+      setError({ field: "confirm", message: "Passphrases do not match." });
+      confirmRef.current?.focus();
+      return;
+    }
     const operation = applyProtection(pass);
     const revision = protectionOperation();
     const ok = await operation;
@@ -96,38 +106,51 @@ export function PassphraseFields({
     );
   }
 
+  const errorId = `${idPrefix}-error`;
   return (
     <form className="space-y-3" onSubmit={(e) => void apply(e)}>
       {feedback}
       <Field label="Passphrase" hint="At least 8 characters. Kept in memory only for this visit.">
         <input
+          ref={passRef}
           id={`${idPrefix}-pass`}
           type="password"
           autoComplete="new-password"
           disabled={pending}
           className={inputClass}
           value={pass}
-          onChange={(e) => setPass(e.target.value)}
+          onChange={(e) => {
+            setPass(e.target.value);
+            if (error) setError(null);
+          }}
+          aria-invalid={error?.field === "pass" || undefined}
+          aria-describedby={error?.field === "pass" ? errorId : undefined}
           required
           minLength={8}
         />
       </Field>
       <Field label="Confirm passphrase">
         <input
+          ref={confirmRef}
           id={`${idPrefix}-confirm`}
           type="password"
           autoComplete="new-password"
           disabled={pending}
           className={inputClass}
           value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
+          onChange={(e) => {
+            setConfirm(e.target.value);
+            if (error) setError(null);
+          }}
+          aria-invalid={error?.field === "confirm" || undefined}
+          aria-describedby={error?.field === "confirm" ? errorId : undefined}
           required
           minLength={8}
         />
       </Field>
       {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
+        <p id={errorId} role="alert" className="text-sm text-danger">
+          {error.message}
         </p>
       )}
       <p className="text-xs leading-relaxed text-muted">
@@ -212,6 +235,7 @@ export function UnlockCard({
   const [pass, setPass] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const passRef = useRef<HTMLInputElement>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -223,6 +247,7 @@ export function UnlockCard({
       if (!result.ok) {
         setError(result.error);
         setPass("");
+        requestAnimationFrame(() => passRef.current?.focus());
         return;
       }
       onUnlocked();
@@ -243,19 +268,25 @@ export function UnlockCard({
         <div className="mt-5">
           <Field label="Passphrase">
             <input
+              ref={passRef}
               id="unlock-pass"
               type="password"
               autoComplete="current-password"
               className={inputClass}
               value={pass}
-              onChange={(e) => setPass(e.target.value)}
+              onChange={(e) => {
+                setPass(e.target.value);
+                if (error) setError(null);
+              }}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "unlock-pass-error" : undefined}
               autoFocus
               required
             />
           </Field>
         </div>
         {error && (
-          <p role="alert" className="mt-3 text-sm text-danger">
+          <p id="unlock-pass-error" role="alert" className="mt-3 text-sm text-danger">
             {error}
           </p>
         )}
