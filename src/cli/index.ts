@@ -150,8 +150,11 @@ function loadAssessment(path: string, questionIds?: ReadonlySet<string>, { write
   return result.assessment;
 }
 
+let loadedCatalogue: ReturnType<typeof loadCatalogueFromDisk> | undefined;
+
+/** The question catalogue. Parsing and checking every content file is slow, so a process does it once. */
 function catalogueOrThrow() {
-  const loaded = loadCatalogueFromDisk();
+  const loaded = (loadedCatalogue ??= loadCatalogueFromDisk());
   if (loaded.errors.length) {
     for (const e of loaded.errors) err(e);
     throw Object.assign(new Error(`content has ${loaded.errors.length} error(s)`), { code: EXIT.CONTENT });
