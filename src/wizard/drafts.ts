@@ -22,9 +22,14 @@ export function useDraft(id: string, name: string, changed: boolean) {
 
 const describe = (names: string[]) => (names.length === 1 ? `“${names[0]}”` : `${names.length} crown jewels`);
 
+/** What a file saved now would leave out, if anything. */
+export const draftsLeftOut = () => (hasDrafts() ? describe([...drafts.values()]) : undefined);
+
 /** For a prompt that suggests Save file: what the file would leave out. */
-export const draftNote = () =>
-  hasDrafts() ? ` Save file leaves out your changes to ${describe([...drafts.values()])} until you press Save crown jewel.` : "";
+export const draftNote = () => {
+  const leftOut = draftsLeftOut();
+  return leftOut ? ` Save file leaves out your changes to ${leftOut} until you press Save crown jewel.` : "";
+};
 
 /** Ask before closing one form, or every form when no id is given. True when nothing would be lost, or the user agrees. */
 export async function mayDiscardDraft(id?: string): Promise<boolean> {

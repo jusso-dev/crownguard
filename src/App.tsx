@@ -9,7 +9,7 @@ import { detectSchemaVersion } from "./format/migrations";
 import { SCHEMA_VERSION, type Assessment } from "./format/schema";
 import { afterStepChange } from "./wizard/a11y";
 import { confirmAction } from "./wizard/confirmAction";
-import { draftNote, hasDrafts, mayDiscardDraft } from "./wizard/drafts";
+import { draftNote, draftsLeftOut, hasDrafts, mayDiscardDraft } from "./wizard/drafts";
 import { useNow } from "./wizard/useNow";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
@@ -117,6 +117,8 @@ interface Notice {
   text: string;
   details?: string[];
   actions?: { label: string; onClick: () => void }[];
+  /** About a form the last saved file left out, so the next complete save clears it. */
+  leftOut?: true;
 }
 
 const noticeStyle: Record<Notice["kind"], string> = {
@@ -721,6 +723,7 @@ export function App() {
       });
       return;
     }
+    const leftOut = draftsLeftOut();
     let contents = toSaveFile(a, { contentHash });
     const pass = getSessionPassphrase();
     if (pass) contents = await toEncryptedSaveFile(contents, pass);
@@ -738,6 +741,18 @@ export function App() {
     }
     lastSavedAssessment.current = a;
     setFileSave({ file: result.file, at: new Date().toISOString(), downloaded: result.kind === "downloaded" });
+    setNotice((current) =>
+      leftOut
+        ? {
+            kind: "warn",
+            text: `Saved without your changes to ${leftOut}. To include them, press Save crown jewel, then Save file again.`,
+            leftOut: true,
+          }
+        : // The form for an encrypted file's passphrase shows with the message, so leave it up while one is waiting.
+          current?.leftOut && !pendingFile.current
+          ? undefined
+          : current,
+    );
   }, [saver]);
 
   // Only an assessment with progress or the open wizard has something to save: on the Unlock or start screen the store
