@@ -334,6 +334,61 @@ describe("PDF report", () => {
     expect(text).toContain("CHK-LONG expected: evExp0 evExp1");
     expect(text).toMatch(/\bevExp158 evExp159\b/);
   }, 120_000);
+
+  it("describes an imported SOC-CMM workbook accurately in a full assessment PDF", async () => {
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    a.soc = {
+      answers: {},
+      outOfScope: [],
+      workbook: {
+        fileName: "riverbend-soc-cmm.xlsx",
+        importedAt: "2026-10-08T00:00:00.000Z",
+        version: "2.4.2",
+        domains: [
+          {
+            id: "business",
+            name: "Business",
+            maturity: 3.25,
+            targetMaturity: 3,
+            capability: null,
+            aspects: [{ id: "business-drivers", name: "Business Drivers", maturity: 3.25, capability: null, inScope: true }],
+          },
+          {
+            id: "people",
+            name: "People",
+            maturity: 2.5,
+            targetMaturity: 3,
+            capability: null,
+            aspects: [{ id: "employees", name: "Employees", maturity: 2.5, capability: null, inScope: true }],
+          },
+        ],
+      },
+    };
+    const { text, outline } = await render(a);
+    expect(outline).toContain("SOC-CMM maturity and capability profile");
+    expect(outline).not.toContain("SOC maturity (indicative)");
+    expect(text).toContain("SOC maturity assessment: imported from riverbend-soc-cmm.xlsx (SOC-CMM® v2.4.2), 2 domains");
+    expect(text).toContain("An imported SOC-CMM® workbook (riverbend-soc-cmm.xlsx) rated security operations at 2.88 of 5 against a target of 3.00; 1 of 2 domains is below target.");
+    expect(text).toContain("The SOC maturity section was imported directly from an official SOC-CMM® v2.4.2 workbook");
+    expect(text.replace(/- /g, "")).toContain("(riverbend-soc-cmm.xlsx)");
+    expect(text).not.toContain("SOC results are self-ratings from far fewer questions");
+    expect(text).not.toContain("SOC maturity (indicative)");
+  }, 120_000);
+
+  it("renders clean empty states when all controls are in place and no crown jewels are recorded", async () => {
+    const a = emptyAssessment();
+    a.org = { name: "Riverbend Health", sector: "Health", size: "200–999 staff", jurisdiction: "Australia", regulations: [] };
+    a.platforms = ["microsoft"];
+    a.licence = { microsoft: "e5" };
+    a.jewels = [];
+    for (const q of catalogue.platforms.get("microsoft")!.questions) a.answers[q.id] = "yes";
+
+    const text = await pdfText(a);
+    expect(text).toContain("No crown jewels are recorded on Microsoft 365 & Entra ID yet.");
+    expect(text).toContain("No crown jewels are recorded on the selected platforms.");
+    expect(text).toContain("No open findings: every control in scope is fully in place or confirmed not applicable.");
+    expect(text).toContain("No remediation actions are open.");
+  }, 120_000);
 });
 
 describe("AI register dates and bases", () => {

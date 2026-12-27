@@ -51,10 +51,15 @@ export function methodParagraphs(model: ReportModel): string[] {
         ]
       : []),
     ...(model.soc
-      ? [
-          `The SOC maturity section is an indicative self-assessment structured on the SOC-CMM® v${model.soc.version} model (${model.soc.model.domains.length} domains, ${model.soc.aspects} aspects). Each aspect has one maturity question rated 0–5 against crownguard's own level descriptions, and each technology and service aspect also has a capability question rated 0–3. Unknown and unanswered questions score 0. An aspect's maturity is the mean of its maturity ratings and, for technology and services, its capability the mean of its capability ratings; the two are never combined. A domain scores the unweighted mean of its in-scope aspects, and the indicative overall is the mean of the assessed domains (SOC-CMM itself reports no single score). Level names use the whole-number part of the score, so 2.7 is level 2 and 3.0 is level 3. Targets default to SOC-CMM's: maturity ${model.soc.model.targets.maturity} and capability ${model.soc.model.targets.capability}.`,
-          "SOC results are self-ratings from far fewer questions than SOC-CMM's own tool. They are not SOC-CMM maturity or capability scores, are not comparable with SOC-CMM benchmarks or certification, and don't affect the crown-jewel risk ratings.",
-        ]
+      ? model.soc.workbook
+        ? [
+            `The SOC maturity section was imported directly from an official SOC-CMM®${model.soc.workbook.version ? ` v${model.soc.workbook.version}` : ""} workbook (${model.soc.workbook.fileName}), covering ${model.soc.result.domains.length} ${model.soc.result.domains.length === 1 ? "domain" : "domains"} and ${model.soc.aspects} ${model.soc.aspects === 1 ? "aspect" : "aspects"}. Domain maturity (0–5) and technology/services capability (0–3) scores reflect the calculations recorded in the source workbook; aspects marked out of scope are excluded from domain averages, and overall maturity is the unweighted mean of the assessed domains.`,
+            "The imported SOC-CMM® results are reported separately and don't affect the crown-jewel risk ratings. They reflect the source workbook and are not an independent third-party audit or certification.",
+          ]
+        : [
+            `The SOC maturity section is an indicative self-assessment structured on the SOC-CMM® v${model.soc.version} model (${model.soc.model.domains.length} domains, ${model.soc.aspects} aspects). Each aspect has one maturity question rated 0–5 against crownguard's own level descriptions, and each technology and service aspect also has a capability question rated 0–3. Unknown and unanswered questions score 0. An aspect's maturity is the mean of its maturity ratings and, for technology and services, its capability the mean of its capability ratings; the two are never combined. A domain scores the unweighted mean of its in-scope aspects, and the indicative overall is the mean of the assessed domains (SOC-CMM itself reports no single score). Level names use the whole-number part of the score, so 2.7 is level 2 and 3.0 is level 3. Targets default to SOC-CMM's: maturity ${model.soc.model.targets.maturity} and capability ${model.soc.model.targets.capability}.`,
+            "SOC results are self-ratings from far fewer questions than SOC-CMM's own tool. They are not SOC-CMM maturity or capability scores, are not comparable with SOC-CMM benchmarks or certification, and don't affect the crown-jewel risk ratings.",
+          ]
       : []),
     ...(model.aiRegister
       ? [
