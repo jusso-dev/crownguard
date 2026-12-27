@@ -323,37 +323,40 @@ function SocCard() {
   const setStep = useStore((s) => s.setStep);
   const module = catalogue.soc;
   if (!soc || !module) return null;
+  const wb = soc.workbook;
+  const digits = wb ? 2 : 1;
   const r = socMaturity(module.model, module.questions, soc);
   const outOfScope = r.domains.reduce((n, d) => n + d.aspects.filter((a) => !a.inScope).length, 0);
   return (
     <Card className="mt-4" data-testid="soc-card">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold">SOC maturity (indicative)</h2>
+        <h2 className="text-base font-semibold">{wb ? "SOC maturity assessment" : "SOC maturity (indicative)"}</h2>
         <button type="button" className="text-sm font-medium text-accent underline underline-offset-2" onClick={() => setStep(stepIndex("full", "soc"))}>
-          Edit SOC answers
+          {wb ? "View SOC workbook" : "Edit SOC answers"}
         </button>
       </div>
       <p className="mt-1 text-xs text-muted">
-        {r.answered} of {r.total} answered{r.unknown ? `, ${r.unknown} unknown (scored 0)` : ""}
-        {outOfScope ? `, ${outOfScope} aspect${outOfScope === 1 ? "" : "s"} left out of scoring` : ""}. Reported separately; it doesn&apos;t change the risk ratings.
+        {wb
+          ? `Imported from ${wb.fileName}${wb.version ? ` (SOC-CMM v${wb.version})` : ""}${outOfScope ? `, ${outOfScope} aspect${outOfScope === 1 ? "" : "s"} left out of scoring` : ""}. Reported separately; it doesn't change the risk ratings.`
+          : `${r.answered} of ${r.total} answered${r.unknown ? `, ${r.unknown} unknown (scored 0)` : ""}${outOfScope ? `, ${outOfScope} aspect${outOfScope === 1 ? "" : "s"} left out of scoring` : ""}. Reported separately; it doesn't change the risk ratings.`}
       </p>
       <ul className="mt-4 grid gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-5">
         {r.domains.map((d) => (
           <li key={d.id} className="text-sm">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               <span className="text-ink">{d.name}</span>
-              <span className="whitespace-nowrap font-mono text-xs tabular-nums text-muted">{d.maturity === null ? "not assessed" : `${d.maturity.toFixed(1)} of 5`}</span>
+              <span className="whitespace-nowrap font-mono text-xs tabular-nums text-muted">{d.maturity === null ? "not assessed" : `${d.maturity.toFixed(digits)} of 5`}</span>
             </div>
             <div
               className="relative mt-1.5 h-1 rounded-full bg-rule"
               role="img"
-              aria-label={d.maturity === null ? `${d.name}: not assessed` : `${d.name}: maturity ${d.maturity.toFixed(1)} of 5, target ${d.target.maturity.toFixed(1)}`}
+              aria-label={d.maturity === null ? `${d.name}: not assessed` : `${d.name}: maturity ${d.maturity.toFixed(digits)} of 5, target ${d.target.maturity.toFixed(digits)}`}
             >
               <div className="h-full rounded-full bg-ink-2" style={{ width: `${((d.maturity ?? 0) / 5) * 100}%` }} />
               <div className="absolute -top-0.5 h-2 w-px bg-accent" style={{ left: `${(d.target.maturity / 5) * 100}%` }} />
             </div>
             <div className="mt-1 text-xs text-muted">
-              {d.maturity !== null && `${levelFor(module.model.scales.maturity, d.maturity).name} · `}target {d.target.maturity.toFixed(1)}
+              {d.maturity !== null && `${levelFor(module.model.scales.maturity, d.maturity).name} · `}target {d.target.maturity.toFixed(digits)}
             </div>
           </li>
         ))}

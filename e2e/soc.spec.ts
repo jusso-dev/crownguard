@@ -182,3 +182,34 @@ test("importing an official SOC-CMM workbook keeps custom sector, exact scores a
   expect(reportAxe.violations).toEqual([]);
   expect(external).toEqual([]);
 });
+
+test("an imported SOC-CMM workbook inside a full crown-jewel assessment shows exact workbook metadata on Review and Report", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Full crown-jewel assessment" }).click();
+  await page.getByLabel("Organisation name").fill("Riverbend Health");
+  await next(page);
+  await page.getByRole("checkbox", { name: /Microsoft 365/ }).check();
+  await next(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await next(page);
+  await next(page);
+
+  await page.getByTestId("soc-xlsx-input").setInputFiles({
+    name: "riverbend-full-soc.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: makeSocCmmXlsx(),
+  });
+  await expect(page.getByTestId("soc-workbook-summary")).toContainText("riverbend-full-soc.xlsx");
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+  const socCard = page.getByTestId("soc-card");
+  await expect(socCard).toContainText("SOC maturity assessment");
+  await expect(socCard).toContainText("Imported from riverbend-full-soc.xlsx (SOC-CMM v2.4.2, advanced version)");
+  await expect(socCard).toContainText("3.42 of 5");
+  await expect(socCard).toContainText("2.95 of 5");
+  await expect(socCard).not.toContainText("0 of 37 answered");
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Report/ }).click();
+  await expect(page.getByText("3.19 / 5 (imported workbook)")).toBeVisible();
+});
