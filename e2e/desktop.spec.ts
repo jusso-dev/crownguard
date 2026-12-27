@@ -15,6 +15,8 @@ interface Desktop {
   beforeAutosave?: (cmd: string, key: string, value?: string) => Promise<void>;
   cancelSave?: boolean;
   cancelAsk?: boolean;
+  /** Holds the next native prompt open until it settles. */
+  holdAsk?: Promise<void>;
   failSave?: boolean;
   updateAvailableInBuild?: boolean;
   failUpdateToggle?: boolean;
@@ -81,6 +83,7 @@ async function desktop(page: Page, baseURL: string, state?: Desktop): Promise<De
       case "plugin:dialog|message": {
         // Return the selected native button label, including cancellation when requested.
         d.asked.push(String(a.message));
+        await d.holdAsk;
         const buttons = a.buttons as { OkCancelCustom?: string[]; OkCustom?: string } | string | undefined;
         if (typeof buttons === "object") return buttons.OkCancelCustom?.[d.cancelAsk ? 1 : 0] ?? buttons.OkCustom;
         if (buttons === "OkCancel" && d.cancelAsk) return "Cancel";
@@ -251,6 +254,33 @@ test("cancelling a confirmation stops the action, and only confirming goes ahead
   await removeAll.click();
   await expect(page.getByRole("button", { name: "Full crown-jewel assessment" })).toBeVisible();
   await expect.poll(() => [...d.db.values()].join("")).not.toContain("Riverbend Health");
+});
+
+test("a yes given for one assessment never removes another opened while the prompt waited", async ({ page, baseURL }) => {
+  const d = await desktop(page, baseURL!);
+  const path = "/home/tester/Documents/other.crownguard.json";
+  const other = JSON.parse(await readFile("e2e/fixtures/schema5.crownguard.json", "utf8")) as { org: { name: string } };
+  other.org.name = "Wattle Creek Council";
+  d.files.set(path, new TextEncoder().encode(JSON.stringify(other)));
+  await page.goto("./");
+  await page.getByRole("button", { name: "Full crown-jewel assessment" }).click();
+  await expect(page.locator("#step-heading")).toBeFocused();
+  await page.getByLabel("Organisation name").fill("Riverbend Health");
+
+  let release = () => {};
+  d.holdAsk = new Promise((resolve) => (release = resolve));
+  await page.getByRole("button", { name: /^Remove from this/ }).click();
+  await expect.poll(() => d.asked.length).toBe(1);
+
+  d.openPaths.push(path);
+  await page.getByRole("button", { name: "Open file" }).click();
+  await expect(page).toHaveTitle(/Wattle Creek Council/);
+  release();
+  await expect.poll(() => [...d.db.values()].join("")).toContain("Wattle Creek Council");
+  // Give a wrongly accepted answer time to clear it.
+  await page.waitForTimeout(500);
+  await expect(page).toHaveTitle(/Wattle Creek Council/);
+  expect([...d.db.values()].join("")).toContain("Wattle Creek Council");
 });
 
 test("closing and reopening restores the assessment, step and section from SQLite", async ({ page, context, baseURL }) => {

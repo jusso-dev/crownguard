@@ -6,7 +6,7 @@ import { suggestDsl } from "../../engine/idcf";
 import { impactBreakdown, impactOf, RISK_SCALE } from "../../engine/risk";
 import { classifications, dsls, exposures, impactRatings, regulations, type Classification, type Dsl, type ImpactRating, type Regulation } from "../../format/vocab";
 import type { Assessment, CrownJewel } from "../../format/schema";
-import { platform as host } from "../../platform";
+import { confirmAction } from "../confirmAction";
 import { useStore } from "../store";
 import { Button, Card, CheckboxPill, Field, FieldGroup, inputClass, radioKeys, radioTab, StepHeader } from "../ui";
 
@@ -139,7 +139,7 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
                   variant="ghost"
                   aria-label={`Remove ${j.name}`}
                   onClick={async () => {
-                    if (!(await host.confirm(removalWarning(j, useStore.getState().assessment)))) return;
+                    if (!(await confirmAction(removalWarning(j, useStore.getState().assessment)))) return;
                     removeJewel(j.id);
                     if (editing?.id === j.id) setEditing(null);
                     requestAnimationFrame(() => addRef.current?.focus());

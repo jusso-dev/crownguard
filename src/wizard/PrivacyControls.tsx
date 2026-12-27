@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 import { Button, Field, inputClass } from "./ui";
 import { isEphemeralMode, protectionError, protectionOperation, protectionSnapshot, setEphemeralMode, subscribeProtection } from "./persistence";
 import { getSessionPassphrase, hasSessionPassphrase } from "./sessionSecrets";
-import { platform } from "../platform";
+import { confirmAction } from "./confirmAction";
 import { applyProtection } from "./store";
 import { unlockProgress } from "./unlock";
 import { HERE, THIS } from "./where";
@@ -98,7 +98,7 @@ export function PassphraseFields({
 
   async function clearProtection() {
     if (protectionSnapshot() === "pending") return;
-    if (!(await platform.confirm(`Remove passphrase protection? Progress ${HERE} will be stored as plain JSON again. Any encrypted recovery backup stays unchanged and still requires its original passphrase.`))) return;
+    if (!(await confirmAction(`Remove passphrase protection? Progress ${HERE} will be stored as plain JSON again. Any encrypted recovery backup stays unchanged and still requires its original passphrase.`))) return;
     if (!mounted.current || protectionSnapshot() === "pending") return;
     const operation = applyProtection(null);
     const revision = protectionOperation();
@@ -241,7 +241,7 @@ export function EphemeralToggle({
   async function toggle(next: boolean) {
     if (next) {
       if (
-        !(await platform.confirm(
+        !(await confirmAction(
           `Don't keep this assessment ${HERE}? Use Save file first if you want a copy. Reloading will lose the assessment. The choice itself is remembered.`,
         ))
       ) {
@@ -351,7 +351,7 @@ export function UnlockCard({
             disabled={busy}
             onClick={async () => {
               if (busy) return;
-              if (await platform.confirm(`Remove the encrypted progress from ${THIS}? You will need a saved file to get it back.`)) {
+              if (await confirmAction(`Remove the encrypted progress from ${THIS}? You will need a saved file to get it back.`)) {
                 onForget();
               }
             }}

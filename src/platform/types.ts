@@ -76,8 +76,9 @@ export interface Platform {
   openFile(options?: { defaultPath?: string }): Promise<OpenedFile | null> | undefined;
   createFileSaver(): FileSaver;
   /**
-   * Ask before something that can't be undone. Always use this, never `window.confirm`: on desktop, Tauri's dialog
-   * plugin replaces that with an async version, and the promise it returns counts as a yes in an `if`.
+   * Show a yes or no prompt. Screens use `confirmAction`, which also checks the same assessment is still open. Never
+   * use `window.confirm`: on desktop, Tauri's dialog plugin replaces it with an async version, and the promise it
+   * returns counts as a yes in an `if`.
    */
   confirm(message: string): Promise<boolean>;
   /** Save a generated file (PDF, XLSX, CSV, a backup): a download on the web, a native save dialog on desktop. */
