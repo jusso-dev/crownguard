@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { pathToFileURL } from "node:url";
-import { runJourney } from "./journey";
+import { downloadReport, runJourney } from "./journey";
 
 test("the full report downloads as a web page that passes the accessibility checks on its own", async ({ page, context }, testInfo) => {
   test.slow();
@@ -11,7 +11,6 @@ test("the full report downloads as a web page that passes the accessibility chec
     soc: true,
     ai: true,
     essentials: "enterprise-it",
-    // In place of the PDF: the same step offers both.
     generatePdf: async () => {
       const download = page.waitForEvent("download");
       await page.getByRole("button", { name: "Download accessible report (web page)" }).click();
@@ -19,7 +18,8 @@ test("the full report downloads as a web page that passes the accessibility chec
       expect(saved.suggestedFilename()).toMatch(/-crown-jewel-risk-\d{4}-\d{2}-\d{2}-\d{4}\.html$/);
       await saved.saveAs(file);
       await expect(page.getByText("Accessible report downloaded. Check your downloads folder.")).toBeVisible();
-      return new Uint8Array();
+      // The journey goes on to read the PDF.
+      return downloadReport(page);
     },
   });
 
@@ -45,4 +45,12 @@ test("the full report downloads as a web page that passes the accessibility chec
     // Only the tables scroll sideways, never the page.
     expect(await report.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}px`).toBeLessThanOrEqual(0);
   }
+
+  // Printed on A4, no table may run off the page: there is nothing to scroll on paper.
+  await report.emulateMedia({ media: "print" });
+  await report.setViewportSize({ width: 718, height: 1000 });
+  const cutOff = await report.evaluate(() =>
+    [...document.querySelectorAll("table")].filter((t) => t.offsetWidth > t.parentElement!.clientWidth).map((t) => t.caption!.textContent),
+  );
+  expect(cutOff).toEqual([]);
 });

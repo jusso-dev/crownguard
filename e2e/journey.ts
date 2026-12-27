@@ -32,7 +32,7 @@ export interface JourneyOptions {
 }
 
 /** Generate the report as a browser download and check its file name. */
-async function downloadReport(page: Page): Promise<Uint8Array> {
+export async function downloadReport(page: Page): Promise<Uint8Array> {
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Generate PDF report" }).click();
   const download = await downloadPromise;

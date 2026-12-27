@@ -58,7 +58,7 @@ export function strengthsText(model: ReportModel) {
     st.partial > 0 ? `, with a further ${st.partial} partly in place` : "",
     ".",
     st.strongDomains.length > 0 ? ` Its strongest areas are ${andList(st.strongDomains.slice(0, 3).map((d) => `${d.name} (${pct(d.score)})`))}.` : "",
-    st.e8Reached.length > 0 ? ` It reaches indicative Essential Eight Maturity Level 1 or above for ${andList(st.e8Reached.map((r) => `${r.title.toLowerCase()} (ML${r.level})`))}.` : "",
+    st.e8Reached.length > 0 ? ` It reaches indicative Essential Eight Maturity Level 1 or above for ${andList(st.e8Reached.map((r) => `${r.title.charAt(0).toLowerCase()}${r.title.slice(1)} (ML${r.level})`))}.` : "",
     phase1.length ? ` In ASD's Essentials, the priority phase 1 domains show indicative effectiveness of ${andList(phase1)}.` : "",
     notApplicable.length > 0 ? ` ${notApplicable.length} control${plural(notApplicable.length, " was", "s were")} confirmed not applicable, each with a documented reason.` : "",
   ].join("");
@@ -153,6 +153,6 @@ export function sourceNotices(model: ReportModel): string[] {
   return [
     ...(model.idcf ? ["Contains material adapted from the Industry Data Classification Framework, © Commonwealth of Australia 2026 and © Commonwealth Scientific and Industrial Research Organisation (CSIRO) 2026, licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0), and from “IDCF: A guide to system security”, Australian Government Department of Home Affairs, CC BY 3.0 AU. Summaries are crownguard's own and do not imply endorsement."] : []),
     ...(model.ism.length ? ["ISM control titles are shortened statements from the Information Security Manual, © Commonwealth of Australia 2024, generated from ASD's ISM OSCAL catalogue and used under CC BY 4.0 (creativecommons.org/licenses/by/4.0), Coat of Arms and ASD logo excepted. The shortening is crownguard's own and does not imply endorsement."] : []),
-    ...(model.essentials ? [`ASD Essentials action titles are shortened statements from ASD's ${model.essentials.framework.name}, © Commonwealth of Australia 2026, used under CC BY 4.0 (creativecommons.org/licenses/by/4.0), Coat of Arms and ASD logo excepted. The shortening and the indicative ratings are crownguard's own and do not imply endorsement.`] : []),
+    ...(model.essentials ? [`ASD Essentials action titles are shortened statements from ${model.essentials.framework.name}, © Commonwealth of Australia 2026, used under CC BY 4.0 (creativecommons.org/licenses/by/4.0), Coat of Arms and ASD logo excepted. The shortening and the indicative ratings are crownguard's own and do not imply endorsement.`] : []),
   ];
 }

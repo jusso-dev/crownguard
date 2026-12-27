@@ -31,7 +31,7 @@ describe("the accessible web page report", () => {
     for (const { id } of tocFor(model)) expect(page).toContain(`href="#${id}"`);
     for (const text of [strengthsText(model), focusText(model)]) expect(page).toContain(escaped(text));
     for (const { jewel } of model.risks) expect(page).toContain(`<h3>${escaped(jewel.name)}</h3>`);
-    for (const { items } of model.findings) for (const f of items) expect(page).toContain(`<h4>${escaped(f.question.question)}</h4>`);
+    for (const { items } of model.findings) for (const f of items) expect(page).toContain(`: ${escaped(f.question.question)} (${f.question.id})</h4>`);
     expect(page).not.toMatch(/undefined|\[object|NaN|Invalid Date/);
     expect(page).not.toContain("This PDF is not tagged");
   });
