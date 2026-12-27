@@ -9,6 +9,7 @@ import { detectSchemaVersion } from "./format/migrations";
 import { SCHEMA_VERSION, type Assessment } from "./format/schema";
 import { afterStepChange } from "./wizard/a11y";
 import { confirmAction } from "./wizard/confirmAction";
+import { hasDrafts, mayDiscardDraft } from "./wizard/drafts";
 import { useNow } from "./wizard/useNow";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
@@ -651,6 +652,7 @@ export function App() {
   const hasUnsavedWork = useCallback(() => {
     const { assessment: current, readOnly } = useStore.getState();
     const saved = lastSavedAssessment.current;
+    if (hasDrafts() && !readOnly) return true;
     return !readOnly && hasWork(current) && !(saved && sameWork(saved, current));
   }, []);
   /** Bumps on every file open so stale async platform loads or decryptions cannot land over a newer open. */
@@ -754,7 +756,7 @@ export function App() {
   // Warn before unload only when in-memory work would be lost: this browser isn't keeping it, or couldn't save it.
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!isEphemeralMode() && !heldOnlyHere(useStore.getState().assessment)) return;
+      if (!hasDrafts() && !isEphemeralMode() && !heldOnlyHere(useStore.getState().assessment)) return;
       if (!hasUnsavedWork()) return;
       e.preventDefault();
       e.returnValue = "";
@@ -763,8 +765,10 @@ export function App() {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [hasUnsavedWork]);
 
-  const go = (i: number) => {
+  const go = async (i: number) => {
     if (i > reachable) return;
+    // Only wait when there is something to ask, so an ordinary move happens at once.
+    if (i !== step && hasDrafts() && !(await mayDiscardDraft())) return;
     setStep(i);
     window.scrollTo({ top: 0 });
     afterStepChange(i, steps.length, steps[i] ?? "");
