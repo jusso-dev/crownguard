@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { catalogue } from "../../content/catalogue";
 import { severities } from "../../content/schema";
 import { useEnsurePlatforms, useEnsureReportContent } from "../../content/useCatalogue";
@@ -46,6 +46,7 @@ export function ReviewStep() {
   useEnsureReportContent();
   const [selectedJewelId, setSelectedJewelId] = useState<string | null>(null);
   const [selectionAnnouncement, setSelectionAnnouncement] = useState("");
+  const breakdownHeading = useRef<HTMLHeadingElement>(null);
   // Standalone flows have no crown jewels to review: each gets its own summary instead.
   const mode = modeOf(assessment);
   if (mode === "ai-register") return <AiRegisterReview />;
@@ -72,6 +73,11 @@ export function ReviewStep() {
 
   const selectJewel = (id: string) => {
     setSelectedJewelId(id);
+    // On a phone the list can fill the screen, so choosing a crown jewel would seem to do nothing.
+    requestAnimationFrame(() => {
+      const heading = breakdownHeading.current;
+      if (heading && heading.getBoundingClientRect().top > window.innerHeight * 0.8) heading.scrollIntoView({ block: "start" });
+    });
     const picked = risks.find((r) => r.jewel.id === id);
     if (picked) {
       setSelectionAnnouncement(
@@ -162,7 +168,7 @@ export function ReviewStep() {
               <p className="mb-3 text-xs text-muted">Select a crown jewel to inspect its score breakdown and open gaps below.</p>
               <table className="w-full text-sm">
                 <thead className="mono-label text-left text-muted [&_th]:whitespace-nowrap [&_th]:pb-2.5 [&_th]:pr-3 [&_th]:font-medium">
-                  <tr><th>Crown jewel</th><th>Impact</th><th>Likelihood</th><th>Risk</th><th>Open gaps</th></tr>
+                  <tr><th>Crown jewel</th><th className="max-sm:hidden">Impact</th><th className="max-sm:hidden">Likelihood</th><th>Risk</th><th>Open gaps</th></tr>
                 </thead>
                 <tbody className="divide-y divide-rule tabular-nums [&_td]:py-2 [&_td]:pr-3">
                   {risks.map((r) => {
@@ -179,8 +185,9 @@ export function ReviewStep() {
                             {r.jewel.name}
                           </button>
                         </td>
-                        <td>{r.impact}</td>
-                        <td>{r.likelihood}</td>
+                        {/* The breakdown below gives both, and on a phone they push the risk score off the edge. */}
+                        <td className="max-sm:hidden">{r.impact}</td>
+                        <td className="max-sm:hidden">{r.likelihood}</td>
                         <td className="whitespace-nowrap"><BandBadge band={r.band} /> <span className="ml-1 font-mono text-xs text-muted">{riskScore(r.score)}</span></td>
                         <td>{r.gaps.length}</td>
                       </tr>
@@ -193,46 +200,10 @@ export function ReviewStep() {
         </Card>
       </div>
 
-      <FixFirstCard assessment={assessment} onJumpToControl={jumpToControls} />
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Card>
-          <h2 className="mb-4 text-base font-semibold">Posture by domain</h2>
-          <ul className="space-y-2.5">
-            {domains.map((d) => (
-              <li key={`${d.platform}:${d.domain}`} className="text-sm">
-                <div className="flex justify-between gap-3"><span className="text-ink">{d.name}</span><span className="font-mono text-xs tabular-nums text-muted">{pct(d.score)}</span></div>
-                <div className="mt-1.5 h-1 rounded-full bg-rule"><div className="h-full rounded-full bg-ink-2" style={{ width: pct(d.score ?? 0) }} /></div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-        <Card>
-          <h2 className="mb-1 text-base font-semibold">Essential Eight (indicative)</h2>
-          <p className="mb-4 text-xs text-muted">Based only on the cloud-platform controls asked here, not a full ASD assessment.</p>
-          <table className="w-full text-sm">
-            <tbody className="divide-y divide-rule">
-              {e8.map((r) => (
-                <tr key={r.strategy}>
-                  <td className="py-2 pr-3 text-ink">{e8Title(catalogue, r.strategy)}</td>
-                  <td className="text-right font-mono text-sm font-medium text-ink">ML{r.level}</td>
-                  <td className="w-28 pl-3 text-right font-mono text-[0.6875rem] text-muted">of ML{r.ceiling} asked</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      </div>
-
-      <IsmBaselineCard />
-      <EssentialsCard />
-      <SocCard />
-      <AiRegisterCard />
-
       {selectedRisk && selectedBreakdown && (
         <Card className="mt-4" data-testid="jewel-breakdown">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">Score breakdown and gaps for “{selectedRisk.jewel.name}”</h2>
+            <h2 ref={breakdownHeading} className="scroll-mt-[var(--header-height)] text-base font-semibold">Score breakdown and gaps for “{selectedRisk.jewel.name}”</h2>
             <div className="flex items-center gap-2">
               <BandBadge band={selectedRisk.band} />
               <span className="font-mono text-xs tabular-nums text-muted">
@@ -310,6 +281,42 @@ export function ReviewStep() {
           )}
         </Card>
       )}
+
+      <FixFirstCard assessment={assessment} onJumpToControl={jumpToControls} />
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <Card>
+          <h2 className="mb-4 text-base font-semibold">Posture by domain</h2>
+          <ul className="space-y-2.5">
+            {domains.map((d) => (
+              <li key={`${d.platform}:${d.domain}`} className="text-sm">
+                <div className="flex justify-between gap-3"><span className="text-ink">{d.name}</span><span className="font-mono text-xs tabular-nums text-muted">{pct(d.score)}</span></div>
+                <div className="mt-1.5 h-1 rounded-full bg-rule"><div className="h-full rounded-full bg-ink-2" style={{ width: pct(d.score ?? 0) }} /></div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+        <Card>
+          <h2 className="mb-1 text-base font-semibold">Essential Eight (indicative)</h2>
+          <p className="mb-4 text-xs text-muted">Based only on the cloud-platform controls asked here, not a full ASD assessment.</p>
+          <table className="w-full text-sm">
+            <tbody className="divide-y divide-rule">
+              {e8.map((r) => (
+                <tr key={r.strategy}>
+                  <td className="py-2 pr-3 text-ink">{e8Title(catalogue, r.strategy)}</td>
+                  <td className="text-right font-mono text-sm font-medium text-ink">ML{r.level}</td>
+                  <td className="w-28 pl-3 text-right font-mono text-[0.6875rem] text-muted">of ML{r.ceiling} asked</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      </div>
+
+      <IsmBaselineCard />
+      <EssentialsCard />
+      <SocCard />
+      <AiRegisterCard />
 
       <CompareCard
         current={assessment}
