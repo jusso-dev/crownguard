@@ -51,6 +51,10 @@ export default function ComparePanel({
   const [exporting, setExporting] = useState<"txt" | "md" | null>(null);
   const [exportStatus, setExportStatus] = useState<string>();
 
+  useEffect(() => {
+    if (pendingEncrypted) passInput.current?.focus();
+  }, [pendingEncrypted]);
+
   async function acceptBaselineJson(raw: unknown, fileName: string, request: number) {
     const parsed = parseAssessment(raw, { questionIds: allQuestionIds });
     if (parsed.kind === "error") throw new Error(parsed.message);
@@ -86,7 +90,6 @@ export default function ComparePanel({
         setBaseline(undefined);
         setPassphrase("");
         setPendingEncrypted({ fileName: file.name, envelope: raw });
-        requestAnimationFrame(() => passInput.current?.focus());
         return;
       }
       await acceptBaselineJson(raw, file.name, request);
@@ -119,7 +122,7 @@ export default function ComparePanel({
     } catch (e) {
       if (request !== generation.current) return;
       setUnlockError(e instanceof Error ? e.message : String(e));
-      requestAnimationFrame(() => passInput.current?.focus());
+      passInput.current?.focus();
     } finally {
       if (request === generation.current) setUnlocking(false);
     }

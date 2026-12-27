@@ -316,6 +316,7 @@ test("Review step decrypts a passphrase-protected baseline in memory without cha
   // Close the gap in the active assessment, then compare against the encrypted baseline.
   await cards.nth(0).getByRole("radio", { name: "Yes", exact: true }).click();
   await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Review your risk" })).toBeFocused();
 
   const compare = page.getByTestId("compare-baseline");
   await compare.locator("summary").click();
