@@ -21,13 +21,17 @@ export function ReportStep() {
   const ism = useIsmSummary();
   const [status, setStatus] = useState<"idle" | "working" | "done" | "error">("idle");
   const [docxStatus, setDocxStatus] = useState<"idle" | "working" | "done" | "error">("idle");
+  const [socExportStatus, setSocExportStatus] = useState<"idle" | "working" | "done" | "error">("idle");
+  const [socExportKind, setSocExportKind] = useState<"csv" | "xlsx">("xlsx");
   const [exportStatus, setExportStatus] = useState<"idle" | "working" | "done" | "error">("idle");
   const [exportKind, setExportKind] = useState<"csv" | "xlsx">("xlsx");
   const [saved, setSaved] = useState<"downloaded" | "saved">("downloaded");
   const [docxSaved, setDocxSaved] = useState<"downloaded" | "saved">("downloaded");
+  const [socExportSaved, setSocExportSaved] = useState<"downloaded" | "saved">("downloaded");
   const [exportSaved, setExportSaved] = useState<"downloaded" | "saved">("downloaded");
   const [error, setError] = useState<string>();
   const [docxError, setDocxError] = useState<string>();
+  const [socExportError, setSocExportError] = useState<string>();
   const [exportError, setExportError] = useState<string>();
   const mode = modeOf(assessment);
   const standalone = mode !== "full";
@@ -60,6 +64,29 @@ export function ReportStep() {
       console.error(e);
       setDocxError((e as Error).message);
       setDocxStatus("error");
+    }
+  }
+
+  async function exportSocScores(ext: "csv" | "xlsx") {
+    setSocExportKind(ext);
+    setSocExportStatus("working");
+    setSocExportError(undefined);
+    try {
+      const { buildSocXlsx, socAspectsCsv } = await import("../../report/socWorkbook");
+      const now = new Date();
+      const data = ext === "csv" ? socAspectsCsv(catalogue, assessment) : buildSocXlsx(catalogue, assessment, now);
+      const mime = ext === "csv" ? "text/csv;charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      const result = await platform.saveAs(fileNames.socScores(assessment.org.name, ext, now), data, mime);
+      if (result === "cancelled" || result === "failed") {
+        setSocExportStatus("idle");
+        return;
+      }
+      setSocExportSaved(result);
+      setSocExportStatus("done");
+    } catch (e) {
+      console.error(e);
+      setSocExportError((e as Error).message);
+      setSocExportStatus("error");
     }
   }
 
@@ -123,7 +150,9 @@ export function ReportStep() {
         <StepHeader title="Download your executive SOC report">
           Build a branded executive PDF and an editable Word (.docx) report directly in your browser, including the
           executive summary, domain radar, aspect profile, improvement priorities, capability gaps
-          {socWorkbook?.nistCsf ? `, ${socWorkbook.nistCsf.version} alignment` : ""} and assessor notes.
+          {socWorkbook?.nistCsf ? `, ${socWorkbook.nistCsf.version} alignment` : ""} and assessor notes. You can also
+          download the aspect profile as CSV, or the full SOC workbook as XLSX, for spreadsheets and assistive
+          technology.
         </StepHeader>
       ) : (
         <StepHeader title="Download your report">
@@ -294,14 +323,36 @@ export function ReportStep() {
             </>
           )}
           {(mode === "soc" || Boolean(assessment.soc)) && (
-            <Button
-              variant="secondary"
-              className="w-full py-2.5"
-              loading={docxStatus === "working"}
-              onClick={() => void generateDocx()}
-            >
-              {docxStatus === "working" ? "Building DOCX…" : "Download executive DOCX report"}
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                className="w-full py-2.5"
+                loading={docxStatus === "working"}
+                onClick={() => void generateDocx()}
+              >
+                {docxStatus === "working" ? "Building DOCX…" : "Download executive DOCX report"}
+              </Button>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  loading={socExportStatus === "working" && socExportKind === "csv"}
+                  disabled={!catalogue.soc || !assessment.soc || socExportStatus === "working"}
+                  onClick={() => void exportSocScores("csv")}
+                >
+                  Download SOC scores (CSV)
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  loading={socExportStatus === "working" && socExportKind === "xlsx"}
+                  disabled={!catalogue.soc || !assessment.soc || socExportStatus === "working"}
+                  onClick={() => void exportSocScores("xlsx")}
+                >
+                  Download SOC workbook (XLSX)
+                </Button>
+              </div>
+            </>
           )}
         </div>
         {status === "done" && (
@@ -321,10 +372,18 @@ export function ReportStep() {
             {docxSaved === "saved" ? "Executive DOCX report saved." : "Executive DOCX report downloaded. Check your downloads folder."}
           </p>
         )}
+        {socExportStatus === "done" && (
+          <p className="mt-2 text-sm text-ok" role="status">
+            {socExportSaved === "saved"
+              ? `SOC maturity ${socExportKind.toUpperCase()} saved.`
+              : `SOC maturity ${socExportKind.toUpperCase()} downloaded. Check your downloads folder.`}
+          </p>
+        )}
         <p className="mt-3 text-xs text-muted">Each report is stamped with the date and time it was generated, and the time the answers were last changed.</p>
         {status === "error" && <p className="mt-3 text-sm text-danger" role="alert">Couldn't build the PDF: {error}</p>}
         {exportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the {exportKind.toUpperCase()}: {exportError}</p>}
         {docxStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the DOCX: {docxError}</p>}
+        {socExportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the SOC {socExportKind.toUpperCase()}: {socExportError}</p>}
         {standalone && (
           <div className="mt-5 border-t border-rule pt-4">
             <p className="max-w-[68ch] text-xs leading-relaxed text-muted">

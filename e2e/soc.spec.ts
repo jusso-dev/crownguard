@@ -144,5 +144,29 @@ test("importing an official SOC-CMM workbook keeps custom sector, exact scores a
   expect(xml).toContain("riverbend-soc-cmm-2.4.2.xlsx");
   expect(xml).toContain("3.42");
   expect(xml).toContain("Executive charter reviewed annually.");
+
+  const csvDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download SOC scores (CSV)" }).click();
+  const csvDownload = await csvDl;
+  await expect(page.getByRole("status").filter({ hasText: /SOC maturity CSV downloaded/ })).toBeVisible();
+  expect(csvDownload.suggestedFilename()).toMatch(/^riverbend-energy-soc-maturity-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csvText = await readFile((await csvDownload.path())!, "utf8");
+  expect(csvText.startsWith("\uFEFFDomain,Aspect,Scope,")).toBe(true);
+  expect(csvText).toContain("Business Drivers");
+  expect(csvText).toContain("Executive charter reviewed annually.");
+
+  const xlsxDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download SOC workbook (XLSX)" }).click();
+  const xlsxDownload = await xlsxDl;
+  await expect(page.getByRole("status").filter({ hasText: /SOC maturity XLSX downloaded/ })).toBeVisible();
+  expect(xlsxDownload.suggestedFilename()).toMatch(/^riverbend-energy-soc-maturity-\d{4}-\d{2}-\d{2}\.xlsx$/);
+  const xlsxBytes = await readFile((await xlsxDownload.path())!);
+  expect(xlsxBytes.subarray(0, 4).toString("hex")).toBe("504b0304");
+  const xlsxText = xlsxBytes.toString("utf8");
+  expect(xlsxText).toContain("Aspect profile");
+  expect(xlsxText).toContain("NIST CSF alignment");
+
+  const reportAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(reportAxe.violations).toEqual([]);
   expect(external).toEqual([]);
 });

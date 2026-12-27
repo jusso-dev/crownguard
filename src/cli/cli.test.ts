@@ -384,6 +384,35 @@ describe("cg soc export", () => {
     expect(text).toContain("Board-approved charter.");
   });
 
+  it("writes CSV and XLSX SOC maturity exports", async () => {
+    const root = dir();
+    const assessmentPath = join(root, "soc.crownguard.json");
+    const csvPath = join(root, "soc.csv");
+    const xlsxPath = join(root, "soc.xlsx");
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    a.soc = {
+      provider: "hybrid",
+      answers: { "SOC-BUS-001": 3, "SOC-TEC-001": 2 },
+      notes: { "SOC-BUS-001": "Board-approved charter." },
+      outOfScope: [],
+    };
+    writeAssessment(assessmentPath, a);
+
+    const csvRes = await capture(["soc", "export", assessmentPath, "--format", "csv", "--out", csvPath]);
+    expect(csvRes.code).toBe(EXIT.OK);
+    expect(JSON.parse(csvRes.stdout).rows).toBeGreaterThan(10);
+    const csv = readFileSync(csvPath, "utf8");
+    expect(csv.startsWith("\uFEFFDomain,Aspect,Scope,")).toBe(true);
+    expect(csv).toContain("Board-approved charter.");
+
+    const xlsxRes = await capture(["soc", "export", assessmentPath, "--format", "xlsx", "--out", xlsxPath]);
+    expect(xlsxRes.code).toBe(EXIT.OK);
+    expect(JSON.parse(xlsxRes.stdout).format).toBe("xlsx");
+    const xlsxBytes = readFileSync(xlsxPath);
+    expect(xlsxBytes.subarray(0, 4).toString("hex")).toBe("504b0304");
+    expect(xlsxBytes.toString("utf8")).toContain("Aspect profile");
+  });
+
   it("fails without SOC answers or with an unsupported format", async () => {
     const root = dir();
     const assessmentPath = join(root, "plain.crownguard.json");

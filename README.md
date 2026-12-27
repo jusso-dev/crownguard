@@ -347,7 +347,7 @@ The PDF, scan import, SOC maturity and the AI register stay in the web app. See 
 
 ### Headless use
 
-For consulting workflows, CI, or agents, validate, import scans or SOC-CMM `.xlsx` workbooks, score, render PDFs and export the risk register, AI register or SOC Word (`.docx`) report from
+For consulting workflows, CI, or agents, validate, import scans or SOC-CMM `.xlsx` workbooks, score, render PDFs and export the risk register, AI register or SOC reports (Word `.docx`, CSV and XLSX) from
 Node with no browser and no network:
 
 ```sh
@@ -356,9 +356,10 @@ pnpm cg score a.crownguard.json
 pnpm cg render a.crownguard.json report.pdf
 # Once the assessment has at least one crown jewel (added in the web app, TUI or JSON):
 pnpm cg risk-register export a.crownguard.json --format xlsx --out risk-register.xlsx
-# Import an official SOC-CMM workbook and export PDF + Word (.docx) reports:
+# Import an official SOC-CMM workbook and export Word (.docx) or CSV/XLSX reports:
 pnpm cg soc import soc-cmm.xlsx --org "Riverbend Health" --out soc.crownguard.json
 pnpm cg soc export soc.crownguard.json --format docx --out soc-maturity.docx
+pnpm cg soc export soc.crownguard.json --format xlsx --out soc-maturity.xlsx
 ```
 
 See [docs/cli.md](docs/cli.md) for every command, exit codes, and how to replace the old Hermes `cg-bot` helper.

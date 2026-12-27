@@ -87,7 +87,7 @@ pnpm cg ai-register export riverbend.crownguard.json --format csv --out register
 pnpm cg ai-register export riverbend.crownguard.json --format xlsx --out register.xlsx
 ```
 
-### SOC workbook import and Word (.docx) export
+### SOC workbook import and report exports
 
 Import an official SOC-CMM Excel workbook (`.xlsx`, up to 25 MB, regular file only) into a standalone SOC assessment (`--out`) or merge it into an existing assessment (`--into`, updated in place unless `--out` is also given). Refuses to rewrite a newer-schema file or replace an existing `--out` file without `--force`:
 
@@ -96,10 +96,12 @@ pnpm cg soc import soc-cmm.xlsx --org "Riverbend Health" --out soc-assessment.cr
 pnpm cg soc import soc-cmm.xlsx --into riverbend.crownguard.json
 ```
 
-Export an executive SOC Word (`.docx`) report from any assessment with SOC maturity answers (from the SOC step or an imported SOC-CMM workbook):
+Export an executive SOC Word (`.docx`) report, aspect profile CSV, or multi-sheet XLSX workbook (aspect profile, domain summary, summary metadata, plus improvement priorities and NIST CSF alignment sheets when present) from any assessment with SOC maturity answers:
 
 ```sh
 pnpm cg soc export soc-assessment.crownguard.json --format docx --out soc-maturity.docx
+pnpm cg soc export soc-assessment.crownguard.json --format csv --out soc-maturity.csv
+pnpm cg soc export soc-assessment.crownguard.json --format xlsx --out soc-maturity.xlsx
 ```
 
 ### Migrate

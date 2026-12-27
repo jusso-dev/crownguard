@@ -28,6 +28,8 @@ import { renderPdfToFile } from "../report/nodePdf";
 import { documentFor } from "../report/render";
 import { buildRiskRegisterXlsx, riskRegisterCsv } from "../report/riskWorkbook";
 import { buildSocDocx } from "../report/socDocx";
+import { buildSocXlsx, socAspectsCsv } from "../report/socWorkbook";
+import { socAspectsTable } from "../engine/socExport";
 import { buildXlsx } from "../lib/xlsx";
 import { catalogueView, scoreSummary, scoreText } from "./views";
 
@@ -52,7 +54,7 @@ Commands:
   risk-register export <assessment> --format csv|xlsx --out file
   ai-register export <assessment> --format csv|xlsx --out file
   soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]
-  soc export <assessment> --format docx --out file
+  soc export <assessment> --format docx|csv|xlsx --out file
   migrate <assessment> [--out file]
   validate <assessment>
 
@@ -82,8 +84,8 @@ const helpFor: Record<string, string> = {
   assessment (--into, updated in place unless --out is also given). Refuses to rewrite a newer-schema file
   or replace an existing --out file without --force.
 
-cg soc export <assessment> --format docx --out file
-  Export the executive SOC maturity Word (.docx) report.`,
+cg soc export <assessment> --format docx|csv|xlsx --out file
+  Export the executive SOC maturity Word (.docx) report, aspect profile CSV or multi-sheet XLSX workbook.`,
   migrate: `cg migrate <assessment> [--out file]
   Write migrated JSON to stdout (or --out). Never overwrites the input without --out.`,
   validate: `cg validate <assessment>
@@ -615,10 +617,10 @@ function cmdSocExport(argv: string[]): number {
   }
   const [assessmentPath] = positionals;
   if (!assessmentPath || !values.format || !values.out) {
-    err("usage: cg soc export <assessment> --format docx --out file");
+    err("usage: cg soc export <assessment> --format docx|csv|xlsx --out file");
     return EXIT.INVALID;
   }
-  if (values.format !== "docx") {
+  if (values.format !== "docx" && values.format !== "csv" && values.format !== "xlsx") {
     err(`unknown --format '${values.format}'`);
     return EXIT.INVALID;
   }
@@ -628,9 +630,24 @@ function cmdSocExport(argv: string[]): number {
     err("assessment has no SOC maturity answers");
     return EXIT.INVALID;
   }
-  writeFileSync(values.out, buildSocDocx(catalogue, assessment));
+  if (values.format === "docx") {
+    writeFileSync(values.out, buildSocDocx(catalogue, assessment));
+    err(`Wrote ${values.out}`);
+    out({ out: values.out, format: values.format });
+    return EXIT.OK;
+  }
+  if (!catalogue.soc) {
+    err("this build's catalogue does not include the SOC maturity module");
+    return EXIT.CONTENT;
+  }
+  const rows = socAspectsTable(catalogue, assessment).rows.length;
+  if (values.format === "csv") {
+    writeFileSync(values.out, socAspectsCsv(catalogue, assessment));
+  } else {
+    writeFileSync(values.out, buildSocXlsx(catalogue, assessment));
+  }
   err(`Wrote ${values.out}`);
-  out({ out: values.out, format: values.format });
+  out({ out: values.out, format: values.format, rows });
   return EXIT.OK;
 }
 
