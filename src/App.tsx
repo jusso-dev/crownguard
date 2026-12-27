@@ -8,6 +8,7 @@ import { emptyAssessment } from "./format/empty";
 import { detectSchemaVersion } from "./format/migrations";
 import { SCHEMA_VERSION, type Assessment } from "./format/schema";
 import { afterStepChange } from "./wizard/a11y";
+import { useNow } from "./wizard/useNow";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
 import { detectImporter, readScan } from "./imports";
@@ -122,15 +123,6 @@ const noticeStyle: Record<Notice["kind"], string> = {
 };
 
 /** Re-render periodically so relative times stay current. */
-function useNow(ms = 30_000) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-  return now;
-}
-
 function SaveStatus({
   persisted,
   ephemeral,
