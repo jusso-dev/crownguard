@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::assessment::{Answer, Assessment, Jewel};
+use crate::assessment::{Answer, Assessment, Jewel, Plan};
 use crate::content::{Catalogue, E8_STRATEGIES, Question, Severity};
 
 pub type Answers = HashMap<String, Answer>;
@@ -360,9 +360,15 @@ pub struct RoadmapItem<'a> {
     pub priority: f64,
     pub jewels: Vec<&'a Jewel>,
     pub phase: &'static str,
+    pub plan: Plan,
 }
 
-pub fn build_roadmap<'a>(questions: &[&'a Question], jewels: &[&'a Jewel], answers: &Answers) -> Vec<RoadmapItem<'a>> {
+pub fn build_roadmap<'a>(
+    questions: &[&'a Question],
+    jewels: &[&'a Jewel],
+    answers: &Answers,
+    plan: impl Fn(&str) -> Plan,
+) -> Vec<RoadmapItem<'a>> {
     let mut items: Vec<RoadmapItem> = questions
         .iter()
         .copied()
@@ -383,6 +389,7 @@ pub fn build_roadmap<'a>(questions: &[&'a Question], jewels: &[&'a Jewel], answe
                 priority: reduction / question.effort.cost(),
                 jewels: protects,
                 phase: "",
+                plan: plan(&question.id),
             }
         })
         .collect();
@@ -431,7 +438,7 @@ pub fn report<'a>(cat: &'a Catalogue, a: &'a Assessment) -> Report<'a> {
         risks: assess_all(cat, a),
         domains: domain_posture(cat, a),
         e8: essential_eight(&questions, &answers),
-        roadmap: build_roadmap(&questions, &jewels, &answers),
+        roadmap: build_roadmap(&questions, &jewels, &answers, |id| a.plan(id)),
         in_place: count(&|x| x == Some(Answer::Yes)),
         partial: count(&|x| x == Some(Answer::Partial)),
         assessed: count(&|x| x.is_some_and(|x| x != Answer::Na)),

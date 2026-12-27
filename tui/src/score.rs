@@ -42,13 +42,23 @@ pub fn summary(cat: &Catalogue, a: &Assessment) -> Value {
             "blockers": e.blockers.iter().map(|q| &q.id).collect::<Vec<_>>(),
             "unasked": e.unasked,
         })).collect::<Vec<_>>(),
-        "roadmap": r.roadmap.iter().map(|i| json!({
-            "id": i.question.id,
-            "severity": i.question.severity.id(),
-            "effort": i.question.effort.id(),
-            "phase": i.phase,
-            "reduction": i.reduction,
-        })).collect::<Vec<_>>(),
+        "roadmap": r.roadmap.iter().map(|i| {
+            let mut item = json!({
+                "id": i.question.id,
+                "severity": i.question.severity.id(),
+                "effort": i.question.effort.id(),
+                "phase": i.phase,
+                "reduction": i.reduction,
+            });
+            // Left out when not recorded, as `cg score` does.
+            if let Some(owner) = &i.plan.owner {
+                item["owner"] = json!(owner);
+            }
+            if let Some(due) = i.plan.due {
+                item["due"] = json!(due.format("%Y-%m-%d").to_string());
+            }
+            item
+        }).collect::<Vec<_>>(),
     })
 }
 
@@ -99,6 +109,23 @@ mod tests {
     use super::*;
     use crate::assessment::Assessment;
     use crate::content::Catalogue;
+
+    #[test]
+    fn roadmap_carries_an_owner_and_due_date_only_when_recorded() {
+        let cat = Catalogue::embedded().unwrap();
+        let mut a = Assessment::empty();
+        a.platforms.push("microsoft".into());
+        let first = summary(&cat, &a)["roadmap"][0].clone();
+        assert!(first.get("owner").is_none() && first.get("due").is_none());
+        let id = first["id"].as_str().unwrap().to_string();
+        a.rest.insert(
+            "actions".into(),
+            json!({ id: { "owner": "Alex Chen", "due": "2027-01-15" } }),
+        );
+        let planned = summary(&cat, &a)["roadmap"][0].clone();
+        assert_eq!(planned["owner"], "Alex Chen");
+        assert_eq!(planned["due"], "2027-01-15");
+    }
 
     #[test]
     fn text_summary_matches_cli_style_without_em_dash() {

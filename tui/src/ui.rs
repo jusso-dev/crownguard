@@ -1,5 +1,6 @@
 //! Rendering. Every screen is drawn from `App` each frame; nothing here changes the assessment.
 
+use chrono::NaiveDate;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Flex, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize};
@@ -7,7 +8,7 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Clear, List, ListItem, Paragraph, Tabs, Wrap};
 
 use crate::app::{App, EnvRow, FormRow, OrgRow, Overlay, REVIEW_TABS, STEPS, display_name, form_rows, org_rows};
-use crate::assessment::{Answer, CLASSIFICATIONS, DSLS, EXPOSURES, REGULATIONS, label_of};
+use crate::assessment::{Answer, CLASSIFICATIONS, DSLS, EXPOSURES, Plan, REGULATIONS, label_of};
 use crate::content::Question;
 use crate::engine::{self, Report, impact_of, needs_reason};
 
@@ -711,7 +712,7 @@ fn draw_review(f: &mut Frame, app: &mut App, area: Rect) {
         1 => review_risks(&r),
         2 => review_domains(app, &r),
         3 => review_e8(app, &r),
-        _ => review_roadmap(&r),
+        _ => review_roadmap(&r, chrono::Local::now().date_naive()),
     };
     let title = format!(" {} ", REVIEW_TABS[app.review_tab]);
     let p = Paragraph::new(Text::from(lines))
@@ -915,7 +916,7 @@ fn review_e8(app: &App, r: &Report) -> Vec<Line<'static>> {
     lines
 }
 
-fn review_roadmap(r: &Report) -> Vec<Line<'static>> {
+fn review_roadmap(r: &Report, today: NaiveDate) -> Vec<Line<'static>> {
     if r.roadmap.is_empty() {
         return vec![Line::from("No open gaps in scope.")];
     }
@@ -947,8 +948,28 @@ fn review_roadmap(r: &Report) -> Vec<Line<'static>> {
         if !jewels.is_empty() {
             lines.push(Line::from(format!("              protects {jewels}")).style(DIM));
         }
+        if let Some((text, overdue)) = plan_text(&item.plan, today) {
+            let line = Line::from(format!("              {text}"));
+            lines.push(if overdue { line.fg(Color::Yellow) } else { line });
+        }
     }
     lines
+}
+
+/// "Owner: Alex Chen · due 22 January 2027 (overdue)", worded as in the web app, and whether it is overdue. An action
+/// due today isn't overdue until tomorrow.
+fn plan_text(plan: &Plan, today: NaiveDate) -> Option<(String, bool)> {
+    let overdue = plan.due.is_some_and(|d| d < today);
+    let when = plan
+        .due
+        .map(|d| format!("{}{}", d.format("%-d %B %Y"), if overdue { " (overdue)" } else { "" }));
+    let text = match (&plan.owner, when) {
+        (Some(owner), Some(when)) => format!("Owner: {owner} · due {when}"),
+        (Some(owner), None) => format!("Owner: {owner}"),
+        (None, Some(when)) => format!("Due {when}"),
+        (None, None) => return None,
+    };
+    Some((text, overdue))
 }
 
 // ---- overlays --------------------------------------------------------------------------------------------------------
@@ -1111,6 +1132,33 @@ mod tests {
         let jewels_screen = screen(&term);
         assert!(jewels_screen.contains("Its platform isn't selected"));
         assert!(!jewels_screen.contains('\u{2014}'));
+    }
+
+    #[test]
+    fn plan_text_matches_the_web_wording_and_marks_overdue_from_the_next_day() {
+        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let plan = |owner: Option<&str>, due| Plan {
+            owner: owner.map(str::to_string),
+            due,
+        };
+        let due = Some(day(2027, 1, 5));
+        assert_eq!(plan_text(&Plan::default(), day(2027, 1, 5)), None);
+        assert_eq!(
+            plan_text(&plan(Some("Alex Chen"), due), day(2027, 1, 5)),
+            Some(("Owner: Alex Chen · due 5 January 2027".into(), false))
+        );
+        assert_eq!(
+            plan_text(&plan(Some("Alex Chen"), due), day(2027, 1, 6)),
+            Some(("Owner: Alex Chen · due 5 January 2027 (overdue)".into(), true))
+        );
+        assert_eq!(
+            plan_text(&plan(None, due), day(2026, 12, 27)),
+            Some(("Due 5 January 2027".into(), false))
+        );
+        assert_eq!(
+            plan_text(&plan(Some("Alex Chen"), None), day(2027, 1, 6)),
+            Some(("Owner: Alex Chen".into(), false))
+        );
     }
 
     #[test]
