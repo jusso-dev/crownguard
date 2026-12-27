@@ -383,3 +383,30 @@ describe("importing a scan in the store", () => {
     expect(a.evidence?.["MS-ID-001"]?.source).toBe("fourth");
   });
 });
+
+describe("crash recovery and assessment file size limits", () => {
+  it("builds a plaintext recovery payload when unlocked and an encrypted envelope when a passphrase is active", async () => {
+    const { buildRecoveryPayload } = await import("./ErrorBoundary");
+    const { decryptJson, isEncryptedEnvelope } = await import("../format/crypto");
+    const a = { ...emptyAssessment(), org: { ...emptyAssessment().org, name: "Riverbend Health" } };
+
+    const plain = await buildRecoveryPayload(a, "hash123");
+    expect(plain.encrypted).toBe(false);
+    expect(plain.filename).toBe("riverbend-health.crownguard.json");
+    expect(JSON.parse(plain.text).org.name).toBe("Riverbend Health");
+
+    const enc = await buildRecoveryPayload(a, "hash123", "correct-horse-battery-staple");
+    expect(enc.encrypted).toBe(true);
+    expect(enc.filename).toBe("riverbend-health.crownguard.json");
+    const parsed = JSON.parse(enc.text) as unknown;
+    expect(isEncryptedEnvelope(parsed)).toBe(true);
+    const decrypted = (await decryptJson(parsed, "correct-horse-battery-staple")) as { org: { name: string } };
+    expect(decrypted.org.name).toBe("Riverbend Health");
+  });
+
+  it("enforces the 20 MB assessment file size bound", async () => {
+    const { assertAssessmentBytes, importLimits } = await import("../imports/limits");
+    expect(() => assertAssessmentBytes(importLimits.maxAssessmentBytes)).not.toThrow();
+    expect(() => assertAssessmentBytes(importLimits.maxAssessmentBytes + 1)).toThrow(/20 MB/);
+  });
+});

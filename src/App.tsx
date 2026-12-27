@@ -11,7 +11,7 @@ import { afterStepChange } from "./wizard/a11y";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
 import { detectImporter, readScan } from "./imports";
-import { assertImportBytes, stripBom } from "./imports/limits";
+import { assertAssessmentBytes, assertImportBytes, stripBom } from "./imports/limits";
 import { backupIsEncrypted, isEphemeralMode, protectionSnapshot, recoveryDownload, rehydrateNotices, storageWriteFailed, subscribeProtection, unreadableBackup } from "./wizard/persistence";
 import {
   EphemeralToggle,
@@ -776,6 +776,12 @@ export function App() {
   }
 
   function onOpen(file: File) {
+    try {
+      assertAssessmentBytes(file.size);
+    } catch (e) {
+      setNotice({ kind: "error", text: `Couldn't open that file: ${(e as Error).message}` });
+      return;
+    }
     file.text().then(
       (text) => onOpened({ name: file.name, text }),
       () => setNotice({ kind: "error", text: "Couldn't open that file: it couldn't be read." }),
@@ -787,6 +793,12 @@ export function App() {
     setNotice(undefined);
     setPendingEncrypted(null);
     pendingFile.current = undefined;
+    try {
+      assertAssessmentBytes(file.text.length);
+    } catch (e) {
+      setNotice({ kind: "error", text: `Couldn't open that file: ${(e as Error).message}` });
+      return;
+    }
     let raw: unknown;
     try {
       raw = JSON.parse(stripBom(file.text));

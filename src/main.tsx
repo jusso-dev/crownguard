@@ -7,6 +7,7 @@ import "@fontsource/jetbrains-mono/latin-400.css";
 import "@fontsource/jetbrains-mono/latin-500.css";
 import "./index.css";
 import { App } from "./App";
+import { ErrorBoundary } from "./wizard/ErrorBoundary";
 import { isDesktop, platformReady } from "./platform";
 import { useStore } from "./wizard/store";
 
@@ -34,7 +35,9 @@ if (tt && !tt.defaultPolicy) {
 const render = () =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </StrictMode>,
   );
 
