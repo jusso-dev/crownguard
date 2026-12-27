@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SocModel, SocQuestion } from "../content/schema";
-import { levelFor, socMaturity } from "./soc";
+import { isRating, levelFor, socMaturity } from "./soc";
 
 const level = (n: number, name: string) => ({ level: n, name, description: `Level ${n} looks like this.` });
 const model = {
@@ -102,5 +102,52 @@ describe("socMaturity", () => {
   it("names the level a score falls in without rounding up", () => {
     expect([0, 1.2, 2.6, 2.99, 3, 4.5, 5].map((s) => levelFor(model.scales.maturity, s).level)).toEqual([0, 1, 2, 2, 3, 4, 5]);
     expect(levelFor(model.scales.capability, 2.67).name).toBe("Managed");
+  });
+
+  it("rejects fractional, negative and non-finite ratings in isRating and scores them safely in socMaturity", () => {
+    const matQ = questions[0];
+    const capQ = questions.find((x) => x.kind === "capability")!;
+    expect(isRating(matQ, 0)).toBe(true);
+    expect(isRating(matQ, 5)).toBe(true);
+    expect(isRating(capQ, 0)).toBe(true);
+    expect(isRating(capQ, 3)).toBe(true);
+    for (const invalid of [1.5, -1, 6, Number.NaN, Number.POSITIVE_INFINITY, "unknown", undefined]) {
+      expect(isRating(matQ, invalid as never), String(invalid)).toBe(false);
+    }
+    expect(isRating(capQ, 4 as never)).toBe(false);
+
+    const r = socMaturity(model, questions, {
+      answers: { ...business, ...technology, "SOC-BUS-005": 1.5 as never, "SOC-TEC-008": -1 as never },
+      outOfScope: ["network"],
+    });
+    expect(r.domains[0].maturity).toBe(2);
+    expect(r.domains[1].maturity).toBe(2.67);
+    expect(r.domains[1].capability).toBe(1.33);
+    expect(r).toMatchObject({ answered: 9, unknown: 0, total: 11, confidence: 0.82 });
+    expect(r.priorities.find((p) => p.aspect.id === "privacy")?.next).toEqual({
+      level: 1,
+      name: "Initial",
+      description: "privacy at level 1",
+    });
+    expect(r.capabilityGaps.find((p) => p.aspect.id === "secops")?.next).toEqual({
+      level: 1,
+      name: "Performed",
+      description: "secops at level 1",
+    });
+  });
+
+  it("handles empty question lists and empty domain models without throwing", () => {
+    const noQuestions = socMaturity(model, [], { answers: {}, outOfScope: [] });
+    expect(noQuestions.overall).toBeNull();
+    expect(noQuestions.overallTarget).toBe(model.targets.maturity);
+    expect(noQuestions.priorities).toEqual([]);
+    expect(noQuestions.capabilityGaps).toEqual([]);
+
+    const emptyModel: SocModel = { ...model, domains: [] };
+    const noDomains = socMaturity(emptyModel, [], { answers: {}, outOfScope: [] });
+    expect(noDomains.domains).toEqual([]);
+    expect(noDomains.overall).toBeNull();
+    expect(noDomains.overallTarget).toBe(model.targets.maturity);
+    expect(noDomains.confidence).toBe(0);
   });
 });

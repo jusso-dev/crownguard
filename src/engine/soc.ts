@@ -76,7 +76,8 @@ const mean = (xs: (number | null)[]) => {
 const maxRating = (q: SocQuestion) => socScaleTop[q.kind];
 
 /** True for a rating the question takes; Unknown and out-of-range answers (say 5 on a 0-3 question) are not. */
-export const isRating = (q: SocQuestion, answer: SocAnswer | undefined): answer is SocRating => typeof answer === "number" && answer <= maxRating(q);
+export const isRating = (q: SocQuestion, answer: SocAnswer | undefined): answer is SocRating =>
+  typeof answer === "number" && Number.isInteger(answer) && answer >= 0 && answer <= maxRating(q);
 
 /** The rating a question scores: Unknown, unanswered and out-of-range answers all score 0. */
 const ratingOf = (q: SocQuestion, answer: SocAnswer | undefined): number => (isRating(q, answer) ? answer : 0);
@@ -225,6 +226,7 @@ export function socMaturity(model: SocModel, questions: SocQuestion[], input: So
       const gap = (kind: SocQuestion["kind"], score: number | null, goal: number | undefined) => {
         if (score === null || goal === undefined || score >= goal) return;
         const qs = questions.filter((q) => q.aspect === aspect.id && q.kind === kind);
+        if (!qs.length) return;
         const weakest = qs.reduce((low, q) => (ratingOf(q, input.answers[q.id]) < ratingOf(low, input.answers[low.id]) ? q : low), qs[0]);
         const level = Math.min(maxRating(weakest), ratingOf(weakest, input.answers[weakest.id]) + 1);
         const scale = kind === "maturity" ? model.scales.maturity : model.scales.capability;
@@ -261,7 +263,7 @@ export function socMaturity(model: SocModel, questions: SocQuestion[], input: So
   return {
     domains,
     overall: mean(assessed.map((d) => d.maturity)),
-    overallTarget: mean((assessed.length ? assessed : domains).map((d) => d.target.maturity))!,
+    overallTarget: mean((assessed.length ? assessed : domains).map((d) => d.target.maturity)) ?? model.targets.maturity,
     answered,
     unknown,
     total,

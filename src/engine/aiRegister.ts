@@ -43,6 +43,19 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Basic email format check shared by missing-field detection and inline form validation. */
 export const isValidEmail = (value: string) => EMAIL.test(value.trim());
 
+/** Parse a real `YYYY-MM-DD` calendar date, rejecting impossible dates such as 2026-02-31 or 2026-13-45. */
+export function parseIsoDate(value: string | undefined): { year: number; month: number; day: number } | null {
+  if (!value || !ISO_DATE.test(value)) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (dt.getUTCFullYear() !== year || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) return null;
+  return { year, month, day };
+}
+
+/** True only for a real `YYYY-MM-DD` calendar date. */
+export const isValidIsoDate = (value: string | undefined): value is string => parseIsoDate(value) !== null;
+
 const kindOf = (catalogue: Catalogue, e: Pick<AiUseCase, "kind">): AiKind | undefined => catalogue.aiRegister?.model.kinds.find((k) => k.id === e.kind);
 
 /** Anything that can take actions, or might: unrecorded and "Not sure" count, so the agent questions aren't skipped by default. */
@@ -93,9 +106,9 @@ export function missingFields(e: AiUseCase): AiField[] {
     criteria: e.criteria.length === 0,
     inherentRisk: scoped && !e.inherentRisk,
     residualRisk: scoped && !e.residualRisk,
-    impactAssessmentDate: scoped && !ISO_DATE.test(e.impactAssessmentDate ?? ""),
-    lastReview: e.inherentRisk === "high" && !ISO_DATE.test(e.lastReview ?? ""),
-    nextReview: e.inherentRisk === "high" && !ISO_DATE.test(e.nextReview ?? ""),
+    impactAssessmentDate: scoped && !isValidIsoDate(e.impactAssessmentDate),
+    lastReview: e.inherentRisk === "high" && !isValidIsoDate(e.lastReview),
+    nextReview: e.inherentRisk === "high" && !isValidIsoDate(e.nextReview),
   };
   return (Object.keys(aiFieldLabels) as AiField[]).filter((f) => empty[f]);
 }
@@ -108,12 +121,16 @@ export function aiFlags(e: AiUseCase, asAt = new Date()): string[] {
   if (isAgentic(e) && (e.access === "org-wide" || e.access === "privileged"))
     flags.push("An agent with organisation-wide or administrative access. The addendum and ASD both expect least privilege: access to only the resources and tools the task needs.");
   if (e.access === "unknown" || (isAgentic(e) && !e.access)) flags.push("Its access level isn't recorded yet. Check what it can reach in your admin centre.");
-  if (e.inherentRisk === "high" && ISO_DATE.test(e.lastReview ?? "") && ISO_DATE.test(e.nextReview ?? "")) {
-    if (e.nextReview! < e.lastReview!) flags.push("The next review date is earlier than the last review date.");
-    const due = addMonths(e.lastReview!, 12);
-    if (e.nextReview! > due) flags.push("The next review is more than 12 months after the last one. The policy says high-risk use cases are reviewed at least every 12 months.");
+  const lastReview = isValidIsoDate(e.lastReview) ? e.lastReview : undefined;
+  const nextReview = isValidIsoDate(e.nextReview) ? e.nextReview : undefined;
+  if (e.inherentRisk === "high" && lastReview && nextReview) {
+    if (nextReview < lastReview) flags.push("The next review date is earlier than the last review date.");
+    const due = addMonths(lastReview, 12);
+    if (nextReview > due) flags.push("The next review is more than 12 months after the last one. The policy says high-risk use cases are reviewed at least every 12 months.");
   }
-  if (e.inherentRisk === "high" && ISO_DATE.test(e.nextReview ?? "") && new Date(`${e.nextReview}T23:59:59Z`) < asAt) flags.push(`The review due ${e.nextReview} is overdue.`);
+  if (e.inherentRisk === "high" && nextReview && new Date(`${nextReview}T23:59:59Z`) < asAt) {
+    flags.push(`The review due ${nextReview} is overdue.`);
+  }
   return flags;
 }
 
@@ -259,11 +276,11 @@ export function newUseCase(kind: AiKind, id: string): AiUseCase {
  * doesn't move when the file travels across time zones: 31 August plus six months is 28 or 29 February, never 2 March.
  */
 export function addMonths(date: string, months: number): string {
-  const [y, m, d] = date.split("-").map(Number);
-  if (!y || !m || !d) return date;
-  const first = new Date(Date.UTC(y, m - 1 + months, 1));
+  const parsed = parseIsoDate(date);
+  if (!parsed || !Number.isInteger(months)) return date;
+  const first = new Date(Date.UTC(parsed.year, parsed.month - 1 + months, 1));
   const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  return `${first.getUTCFullYear()}-${String(first.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(d, lastDay)).padStart(2, "0")}`;
+  return `${String(first.getUTCFullYear()).padStart(4, "0")}-${String(first.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(parsed.day, lastDay)).padStart(2, "0")}`;
 }
 
 export interface ShareStatus {
@@ -283,7 +300,7 @@ export interface ShareStatus {
 export function shareWithDta(a: Assessment, asAt = new Date()): ShareStatus {
   const r = a.aiRegister;
   const anchor = r?.lastSharedWithDta || r?.createdAt;
-  if (!anchor || !ISO_DATE.test(anchor)) return { overdue: false, soon: false };
+  if (!isValidIsoDate(anchor) || Number.isNaN(asAt.getTime())) return { overdue: false, soon: false };
   const basis = r?.lastSharedWithDta ? "shared" : "created";
   const due = addMonths(anchor, 6);
   const dueMs = Date.parse(`${due}T00:00:00Z`);
@@ -389,15 +406,17 @@ export function aiNeedsReason(e: AiUseCase, questionId: string): boolean {
 export function groupWarning(entries: AiUseCase[]): string | undefined {
   const byProduct = new Map<string, { parts: string[]; alone: string[] }>();
   for (const e of entries) {
-    const key = (e.product || e.name).trim().toLowerCase();
+    const key = (e.product.trim() || e.name.trim()).toLowerCase();
     if (!key) continue;
     const s = byProduct.get(key) ?? { parts: [], alone: [] };
-    (e.groupOf ? s.parts : s.alone).push(e.name || e.id);
+    (e.groupOf?.trim() ? s.parts : s.alone).push(e.name.trim() || e.id);
     byProduct.set(key, s);
   }
   for (const [product, s] of byProduct) {
-    if (s.parts.length && s.alone.length)
-      return `${entries.find((e) => (e.product || e.name).trim().toLowerCase() === product)?.product || product} is registered both on its own (${s.alone.join(", ")}) and as parts of one (${s.parts.join(", ")}). The DTA's Appendix B allows either; pick one approach and use it consistently.`;
+    if (s.parts.length && s.alone.length) {
+      const label = entries.find((e) => (e.product.trim() || e.name.trim()).toLowerCase() === product)?.product.trim() || product;
+      return `${label} is registered both on its own (${s.alone.join(", ")}) and as parts of one (${s.parts.join(", ")}). The DTA's Appendix B allows either; pick one approach and use it consistently.`;
+    }
   }
   return undefined;
 }

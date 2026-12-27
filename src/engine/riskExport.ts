@@ -1,6 +1,7 @@
-import { E8_FRAMEWORK, severities, type Catalogue, type Question } from "../content/schema";
+import { E8_FRAMEWORK, essentialsFramework, severities, type Catalogue, type Question } from "../content/schema";
 import { formatAbn, isValidAbn } from "./abn";
 import { toCsv } from "./aiExport";
+import { ismBaselineReport } from "./ism";
 import { e8Title, essentialEight } from "./maturity";
 import { pct } from "./percent";
 import {
@@ -27,6 +28,11 @@ export interface ExportTable {
 }
 
 const list = (values: string[]) => values.join("; ");
+
+const validDate = (value: Date | string): Date | null => {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
 
 const protectsText = (jewels: { name: string }[]) =>
   jewels.length === 0 ? "Platform-wide (no crown jewel recorded on this platform)" : list(jewels.map((j) => j.name));
@@ -110,6 +116,13 @@ export function roadmapTable(catalogue: Catalogue, assessment: Assessment): Expo
     return q.licence.filter((l) => !have.has(l)).map((l) => bundle.platform.licenceFeatures.find((f) => f.id === l)?.name ?? l);
   };
 
+  const chapterFramework = assessment.essentials ? essentialsFramework(catalogue, assessment.essentials.chapter) : undefined;
+  const activeEssentials = chapterFramework?.essentials ? chapterFramework : undefined;
+  const essentialsActions = new Set(activeEssentials?.controls.map((c) => c.id) ?? []);
+  const ismBaseline = assessment.ismBaseline ? ismBaselineReport(catalogue, questions, answers, assessment.ismBaseline) : undefined;
+  const ismBaselineByQuestion = new Map<string, string[]>();
+  for (const f of ismBaseline?.findings ?? []) ismBaselineByQuestion.set(f.question.id, f.controls);
+
   const roadmap = buildRoadmap(questions, jewels, answers, platformOf);
 
   const headers = [
@@ -132,9 +145,14 @@ export function roadmapTable(catalogue: Catalogue, assessment: Assessment): Expo
   const rows = roadmap.map((item, idx) => {
     const q = item.question;
     const pid = platformOf(q);
+    const baselineControls = ismBaselineByQuestion.get(q.id) ?? [];
     const refs = [
       ...q.refs.map((r) => `${frameworkName(r.framework)} ${r.ref}`),
       ...q.e8.map((t) => `E8 ${t.strategy} ML${t.level}`),
+      ...q.essentials
+        .filter((t) => essentialsActions.has(t.action))
+        .map((t) => `Essentials ${t.action}${activeEssentials?.essentials?.provisional ? " (provisional ID)" : ""} (${t.domains.join(", ")})`),
+      ...(ismBaseline && baselineControls.length ? [`ISM ${ismBaseline.label} baseline: ${baselineControls.join(", ")}`] : []),
     ];
     return [
       item.phase,
@@ -193,6 +211,9 @@ export function riskSummaryRows(catalogue: Catalogue, assessment: Assessment, as
   const risks = assessAll(catalogue, assessment);
   const posture = overallPosture(catalogue, assessment);
   const e8 = essentialEight(questions, answers).filter((r) => r.level !== null);
+  const ismBaseline = assessment.ismBaseline ? ismBaselineReport(catalogue, questions, answers, assessment.ismBaseline) : undefined;
+  const exportedAt = validDate(asAt);
+  const updatedAt = validDate(assessment.updatedAt);
   const weights = Object.entries(severities)
     .map(([s, w]) => `${s} ${w}`)
     .join(", ");
@@ -201,13 +222,13 @@ export function riskSummaryRows(catalogue: Catalogue, assessment: Assessment, as
     .join(", ");
 
   return [
-    ["Organisation", assessment.org.name],
+    ["Organisation", assessment.org.name.trim() || "Untitled organisation"],
     ...(assessment.org.abn && isValidAbn(assessment.org.abn) ? [["ABN", formatAbn(assessment.org.abn)]] : []),
     ["Protective marking", assessment.branding.marking],
     ...(assessment.branding.preparedFor ? [["Prepared for", assessment.branding.preparedFor]] : []),
     ...(assessment.branding.preparedBy ? [["Prepared by", assessment.branding.preparedBy]] : []),
-    ["Exported", `${stampText(asAt)} from crownguard`],
-    ["Answers as at", stampText(new Date(assessment.updatedAt))],
+    ...(exportedAt ? [["Exported", `${stampText(exportedAt)} from crownguard`]] : []),
+    ...(updatedAt ? [["Answers as at", stampText(updatedAt)]] : []),
     ["Platforms", andList(bundles.map((b) => b.platform.name))],
     ["Control posture", pct(posture.score, "Not assessed")],
     ["Answer confidence", pct(posture.confidence, "0%")],
@@ -217,6 +238,9 @@ export function riskSummaryRows(catalogue: Catalogue, assessment: Assessment, as
     ["Questions answered", String(questions.filter((q) => answers[q.id]).length)],
     ...(e8.length && catalogue.frameworks.has(E8_FRAMEWORK)
       ? [["Essential Eight (indicative)", list(e8.map((r) => `${e8Title(catalogue, r.strategy)}: ML${r.level} (of ML${r.ceiling} asked)`))]]
+      : []),
+    ...(ismBaseline
+      ? [["ISM baseline", `${ismBaseline.label} (${ismBaseline.findings.length} of ${ismBaseline.totalFindings} findings touch controls it includes)`]]
       : []),
     [
       "Scoring method",
