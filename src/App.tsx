@@ -14,7 +14,7 @@ import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
 import { detectImporter, readScan } from "./imports";
 import { assertAssessmentBytes, assertAssessmentText, assertImportBytes, stripBom } from "./imports/limits";
-import { backupIsEncrypted, heldOnlyHere, isEphemeralMode, otherTabSnapshot, protectionSnapshot, recoveryDownload, rehydrateNotices, storageWriteFailed, subscribeProtection, unreadableBackup, watchOtherTabs } from "./wizard/persistence";
+import { backupIsEncrypted, heldOnlyHere, isEphemeralMode, otherTabSnapshot, protectionSnapshot, recoveryDownload, rehydrateNotices, storageWriteFailed, subscribeProtection, unreadableBackup } from "./wizard/persistence";
 import { alsoRemovesOtherTab, OtherTabNotice } from "./wizard/OtherTabNotice";
 import {
   EphemeralToggle,
@@ -750,8 +750,6 @@ export function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [saveFile, canSave]);
-
-  useEffect(() => watchOtherTabs(), []);
 
   // Warn before unload only when in-memory work would be lost: this browser isn't keeping it, or this tab stopped saving.
   useEffect(() => {

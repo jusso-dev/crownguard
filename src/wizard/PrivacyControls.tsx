@@ -92,7 +92,13 @@ export function PassphraseFields({
     const revision = protectionOperation();
     const ok = await operation;
     if (mounted.current && !ok && otherTabSnapshot()) {
-      setError({ field: "confirm", message: "Passphrase not applied, because this tab has stopped saving. See the message at the top of the page." });
+      setError({
+        field: "confirm",
+        message:
+          getSessionPassphrase() === pass
+            ? `This tab has stopped saving, so its work isn't protected ${HERE}. Files you save will still use this passphrase. See the message at the top of the page.`
+            : "Passphrase not applied, because this tab has stopped saving. See the message at the top of the page.",
+      });
       return;
     }
     if (!mounted.current || !ok || protectionOperation() !== revision) return;

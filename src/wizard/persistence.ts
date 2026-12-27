@@ -173,8 +173,6 @@ function yieldsToOtherTab(): boolean {
     seen = now;
     return false;
   }
-  // A save still being encrypted is dropped below, so what it held is in this tab alone.
-  if (ordinary.size || explicit) kept = undefined;
   seen = now;
   otherTab = now === null ? "removed" : backupIsEncrypted(now) && !getSessionPassphrase() ? "protected" : "changed";
   invalidateProtection();
@@ -204,10 +202,38 @@ function onOtherTab() {
 /** Keep an eye on other tabs while the app is open. */
 export const watchOtherTabs = () => platform.watchAutosave?.(onOtherTab) ?? (() => {});
 
-/** The user chose this tab's version, so the next save may replace the other tab's. */
-export function keepOverOtherTab() {
-  settle();
+/**
+ * The user chose this tab's version, so `save` may replace the other tab's. True once it has. Only the version they were
+ * asked about is replaced, and never one protected by a passphrase this tab doesn't have.
+ */
+export async function keepOverOtherTab(save: () => unknown): Promise<boolean> {
+  const theirs = seen;
+  if (!otherTab) return false;
+  if (theirs && backupIsEncrypted(theirs)) {
+    const pass = getSessionPassphrase();
+    const opens = pass !== null && (await decrypt(JSON.parse(theirs), pass).then(() => true, () => false));
+    if (!opens && seen === theirs) {
+      otherTab = "protected";
+      notifyListeners();
+      return false;
+    }
+  }
+  if (stored(STORAGE_KEY) !== theirs || seen !== theirs) {
+    yieldsToOtherTab();
+    notifyListeners();
+    return false;
+  }
+  const [before, was] = [kept, otherTab];
+  // Set again only by a save that reached storage.
+  kept = undefined;
+  otherTab = undefined;
+  await save();
+  if (kept === undefined) {
+    kept = before;
+    otherTab ??= was;
+  }
   notifyListeners();
+  return otherTab === undefined;
 }
 
 export function setEphemeralMode(on: boolean) {
@@ -560,7 +586,6 @@ export const checkedStorage: CheckedStorage = {
       if (name === STORAGE_KEY && !writeFailed) kept = value.state.assessment;
       return;
     }
-    if (name === STORAGE_KEY) kept = value.state.assessment;
     const job = { name, json, pass, revision: protectionRevision, generation };
     const existing = ordinary.get(name);
     if (existing) {
@@ -619,6 +644,7 @@ async function saveProtected(name: string, json: string, pass: string | null, re
   guard(revision);
   if (generation !== encryptGeneration) return false;
   await strictWrite(name, active);
+  if (name === STORAGE_KEY) kept = (JSON.parse(json) as StorageValue<Persisted>).state.assessment;
   guard(revision);
   // A changed or newly introduced recovery copy during active IPC invalidates completion too.
   if (pass && !work && committed(UNREADABLE_KEY) !== null) throw cancelled();

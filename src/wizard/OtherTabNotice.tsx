@@ -40,8 +40,8 @@ export function OtherTabNotice({ onKept }: { onKept: () => void }) {
           {working && other !== "protected" && (
             <Button
               variant="secondary"
-              onClick={() => {
-                keepThisTab();
+              onClick={async () => {
+                if (!(await keepThisTab())) return;
                 onKept();
                 document.getElementById("step-heading")?.focus({ preventScroll: true });
               }}

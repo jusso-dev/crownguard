@@ -65,10 +65,10 @@ function fakeDisk() {
   return disk;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   fakeDisk();
   // A new disk is a new browser, not another tab's change to the last one.
-  keepOverOtherTab();
+  await checkedStorage.getItem(STORAGE_KEY);
 });
 
 afterEach(() => {
@@ -138,10 +138,84 @@ describe("another tab saving to the same browser", () => {
     // Still stopped on the next edit, until the user chooses this version.
     await checkedStorage.setItem(STORAGE_KEY, value(named("Mine, again")));
     expect(disk.items.get(STORAGE_KEY)).toBe(newer);
-    keepOverOtherTab();
-    await checkedStorage.setItem(STORAGE_KEY, value(named("Mine, again")));
+    expect(await keepOverOtherTab(() => checkedStorage.setItem(STORAGE_KEY, value(named("Mine, again"))))).toBe(true);
     expect(disk.items.get(STORAGE_KEY)).toContain("Mine, again");
     expect(otherTabSnapshot()).toBeUndefined();
+  });
+
+  it("replaces only the version the user was asked about", async () => {
+    const { disk, theirs, hear } = await twoTabs();
+    const save = vi.fn(() => checkedStorage.setItem(STORAGE_KEY, value(named("Mine, edited"))));
+    theirs(JSON.stringify(value(named("Theirs"))));
+    hear();
+    // The other tab protects its copy, and this tab hasn't heard yet.
+    const envelope = JSON.stringify(await crypto.encrypt("{}", "their-passphrase"));
+    theirs(envelope);
+    expect(await keepOverOtherTab(save)).toBe(false);
+    expect(otherTabSnapshot()).toBe("protected");
+    expect(save).not.toHaveBeenCalled();
+    expect(disk.items.get(STORAGE_KEY)).toBe(envelope);
+  });
+
+  it("replaces a protected copy only with the passphrase that opens it", async () => {
+    const { disk, theirs, hear } = await twoTabs();
+    setSessionPassphrase("first-passphrase");
+    const save = () => checkedStorage.setItem(STORAGE_KEY, value(named("Mine, edited")));
+    const changed = JSON.stringify(await crypto.encrypt("{}", "changed-passphrase"));
+    theirs(changed);
+    hear();
+    expect(await keepOverOtherTab(save)).toBe(false);
+    expect(otherTabSnapshot()).toBe("protected");
+    expect(disk.items.get(STORAGE_KEY)).toBe(changed);
+
+    theirs(JSON.stringify(await crypto.encrypt("{}", "first-passphrase")));
+    hear();
+    expect(await keepOverOtherTab(save)).toBe(true);
+    expect(await crypto.decrypt(JSON.parse(disk.items.get(STORAGE_KEY)!), "first-passphrase")).toContain("Mine, edited");
+  });
+
+  it("still holds the work when the browser won't take the version the user kept", async () => {
+    const { disk, theirs, hear } = await twoTabs();
+    const newer = JSON.stringify(value(named("Theirs")));
+    theirs(newer);
+    hear();
+    const save = () => checkedStorage.setItem(STORAGE_KEY, value(named("Mine, edited")));
+    disk.full = true;
+    expect(await keepOverOtherTab(save)).toBe(false);
+    expect(otherTabSnapshot()).toBe("changed");
+    expect(heldOnlyHere(named("Mine, edited"))).toBe(true);
+    expect(disk.items.get(STORAGE_KEY)).toBe(newer);
+    disk.full = false;
+    expect(await keepOverOtherTab(save)).toBe(true);
+    expect(disk.items.get(STORAGE_KEY)).toContain("Mine, edited");
+  });
+
+  it("unlocks the copy another tab saved while an older one was being decrypted", async () => {
+    const { disk, theirs, hear } = await twoTabs();
+    const pass = "shared-passphrase";
+    const older = JSON.stringify(await crypto.encrypt(JSON.stringify(value(named("Older"))), pass));
+    const newer = JSON.stringify(await crypto.encrypt(JSON.stringify(value(named("Newer"))), pass));
+    theirs(older);
+    await checkedStorage.getItem(STORAGE_KEY);
+    const unlocking = unlockProgress(pass);
+    theirs(newer);
+    hear();
+    const result = await unlocking;
+    expect(result.ok && result.assessment.org.name).toBe("Newer");
+    await vi.waitFor(() => expect(protectionSnapshot()).toBe("protected"));
+    expect(await crypto.decrypt(JSON.parse(disk.items.get(STORAGE_KEY)!), pass)).toContain("Newer");
+    expect(otherTabSnapshot()).toBeUndefined();
+  });
+
+  it("knows an edit made while protection was being applied is stored", async () => {
+    const { disk, theirs, hear } = await twoTabs();
+    const edited = named("Edited during apply");
+    expect(await rewriteProtection("a-passphrase", () => value(edited))).toBe(true);
+    expect(await rewriteProtection(null, () => value(edited))).toBe(true);
+    theirs(JSON.stringify(value({ ...edited, progress: { step: 3 } })));
+    hear();
+    expect(otherTabSnapshot()).toBeUndefined();
+    expect(disk.items.get(STORAGE_KEY)).toContain("Edited during apply");
   });
 
   it("carries on when the other tab only moved between steps", async () => {
@@ -179,7 +253,8 @@ describe("another tab saving to the same browser", () => {
     const { disk, theirs, hear, mine } = await twoTabs();
     setSessionPassphrase("my-passphrase");
     const { release } = gateFirstEncrypt();
-    const pending = checkedStorage.setItem(STORAGE_KEY, value(mine));
+    const edited = named("Mine, edited");
+    const pending = checkedStorage.setItem(STORAGE_KEY, value(edited));
     const newer = JSON.stringify(value(named("Theirs")));
     theirs(newer);
     hear();
@@ -187,7 +262,9 @@ describe("another tab saving to the same browser", () => {
     await pending;
     expect(disk.items.get(STORAGE_KEY)).toBe(newer);
     expect(otherTabSnapshot()).toBe("changed");
-    expect(heldOnlyHere(mine)).toBe(true);
+    // The earlier version had been stored; the edit never was.
+    expect(heldOnlyHere(mine)).toBe(false);
+    expect(heldOnlyHere(edited)).toBe(true);
   });
 
   it("follows the other tab's choice to keep nothing in this browser", async () => {

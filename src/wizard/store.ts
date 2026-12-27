@@ -299,17 +299,13 @@ export const useStore = create<State>()(
 export const useStep = () => useStore((s) => currentStep(s.assessment));
 export const useReachable = () => useStore((s) => reachableStep(s.assessment));
 
-/** Await the actual persistence operation, rather than Zustand's void update action. */
-export function applyProtection(pass: string | null) {
-  return rewriteProtection(pass, () => {
-    const options = useStore.persist.getOptions();
-    return { state: options.partialize!(useStore.getState()), version: options.version };
-  });
-}
+const persistedValue = () => {
+  const options = useStore.persist.getOptions();
+  return { state: options.partialize!(useStore.getState()), version: options.version };
+};
 
-/** Save this tab's version over the one another tab left, and carry on saving from here. */
-export function keepThisTab() {
-  keepOverOtherTab();
-  // Any update saves the current assessment.
-  useStore.setState({});
-}
+/** Await the actual persistence operation, rather than Zustand's void update action. */
+export const applyProtection = (pass: string | null) => rewriteProtection(pass, persistedValue);
+
+/** Save this tab's version over the one another tab left, and carry on saving from here. False if it couldn't. */
+export const keepThisTab = () => keepOverOtherTab(() => checkedStorage.setItem(STORAGE_KEY, persistedValue()));

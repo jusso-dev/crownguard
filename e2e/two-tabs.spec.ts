@@ -82,7 +82,7 @@ test("an assessment removed in one tab isn't put back by another", async ({ page
   expect(await stored(page)).toBe("");
 
   await page.getByRole("button", { name: "Keep it in this browser" }).click();
-  expect(await stored(page)).toContain("Riverbend Health, edited");
+  await expect.poll(() => stored(page)).toContain("Riverbend Health, edited");
 });
 
 test("a passphrase or no-saving choice in one tab isn't undone by another", async ({ page }) => {

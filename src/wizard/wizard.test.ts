@@ -567,6 +567,9 @@ describe("crash recovery and assessment file size limits", () => {
     expect(canRecoverBackup({ readOnly: true, assessment: started }, false)).toBe(false);
     expect(canRecoverBackup({ readOnly: false, assessment: started }, true)).toBe(false);
     expect(canRecoverBackup({ readOnly: false, assessment: emptyAssessment() }, false)).toBe(false);
+    // Work with no organisation name yet is still work.
+    const unnamed = { ...emptyAssessment(), org: { ...emptyAssessment().org, abn: "51 824 753 556" } };
+    expect(canRecoverBackup({ readOnly: false, assessment: unnamed }, false)).toBe(true);
   });
 
   it("enforces the 32 MB assessment file size bound across bytes and UTF-8 text", async () => {
