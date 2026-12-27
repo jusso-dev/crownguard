@@ -14,7 +14,8 @@ import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
 import { detectImporter, readScan } from "./imports";
 import { assertAssessmentBytes, assertAssessmentText, assertImportBytes, stripBom } from "./imports/limits";
-import { backupIsEncrypted, isEphemeralMode, protectionSnapshot, recoveryDownload, rehydrateNotices, storageWriteFailed, subscribeProtection, unreadableBackup } from "./wizard/persistence";
+import { backupIsEncrypted, heldOnlyHere, isEphemeralMode, otherTabSnapshot, protectionSnapshot, recoveryDownload, rehydrateNotices, storageWriteFailed, subscribeProtection, unreadableBackup } from "./wizard/persistence";
+import { alsoRemovesOtherTab, OtherTabNotice } from "./wizard/OtherTabNotice";
 import {
   EphemeralToggle,
   LegacyOriginBanner,
@@ -135,6 +136,7 @@ function SaveStatus({
 }) {
   const protection = useSyncExternalStore(subscribeProtection, protectionSnapshot);
   const writeFailed = useSyncExternalStore(subscribeProtection, storageWriteFailed);
+  const otherTab = useSyncExternalStore(subscribeProtection, otherTabSnapshot);
   const updatedAt = useStore((s) => s.assessment.updatedAt);
   const now = useNow(fileSave ? 5_000 : 30_000);
   // A failed autosave comes first: a file saved a minute ago doesn't hold the edits made since. The desktop store reports
@@ -154,6 +156,12 @@ function SaveStatus({
       <span role="status" className="inline-flex items-center gap-1.5 font-mono text-[0.6875rem] text-ok">
         <span aria-hidden>✓</span>
         {fileSave.downloaded ? `Downloaded ${fileSave.file}` : `Saved to ${fileSave.file}`} · {relativeTime(fileSave.at, now)}
+      </span>
+    );
+  if (otherTab)
+    return (
+      <span role="status" className="inline-flex items-center gap-1.5 rounded-[4px] bg-warn-soft px-2 py-0.5 text-xs text-warn">
+        Not saving from this tab
       </span>
     );
   if (ephemeral || !persisted)
@@ -743,10 +751,10 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [saveFile, canSave]);
 
-  // Warn before unload only when in-memory work would be lost (ephemeral mode, unsaved or edited since last save).
+  // Warn before unload only when in-memory work would be lost: this browser isn't keeping it, or this tab stopped saving.
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!isEphemeralMode()) return;
+      if (!isEphemeralMode() && !heldOnlyHere(useStore.getState().assessment)) return;
       if (!hasUnsavedWork()) return;
       e.preventDefault();
       e.returnValue = "";
@@ -770,8 +778,8 @@ export function App() {
 
   /** Show a file this build only partly understands, without any risk of writing it back over the user's work. */
   async function openReadOnly(a: Assessment) {
-    // The autosaved copy is left alone and comes back on reload, unless this session isn't being kept.
-    if (isEphemeralMode() && hasUnsavedWork() && !(await confirmReplace(a.org.name.trim() || "this file"))) return;
+    // The autosaved copy is left alone and comes back on reload, unless this tab's work isn't being kept.
+    if ((isEphemeralMode() || heldOnlyHere(useStore.getState().assessment)) && hasUnsavedWork() && !(await confirmReplace(a.org.name.trim() || "this file"))) return;
     const seq = ++openSeq.current;
     startImportBusy.current = false;
     setStartImport(null);
@@ -984,7 +992,7 @@ export function App() {
   }
 
   async function startNew() {
-    if (!hasWork(assessment) || await confirmAction(`Start a new assessment? The current one will be removed from ${THIS}. Choose Cancel, then Save file, if you want to keep it.`)) closeAssessment("start");
+    if (!hasWork(assessment) || await confirmAction(`Start a new assessment? The current one will be removed from ${THIS}.${alsoRemovesOtherTab()} Choose Cancel, then Save file, if you want to keep it.`)) closeAssessment("start");
   }
 
   /** Start a standalone SOC maturity assessment directly from an official SOC-CMM Excel workbook (.xlsx). */
@@ -1127,14 +1135,14 @@ export function App() {
   async function startLinkedStandalone() {
     if (!linkedStandalone) return;
     const label = linkedStandalone === "soc" ? "SOC maturity assessment" : "AI use-case register";
-    if (await confirmAction(`Start a fresh ${label}? The assessment saved in ${THIS} will be removed. Choose Cancel, then Save file, if you want to keep it.`)) {
+    if (await confirmAction(`Start a fresh ${label}? The assessment saved in ${THIS} will be removed.${alsoRemovesOtherTab()} Choose Cancel, then Save file, if you want to keep it.`)) {
       closeAssessment("wizard");
       startAssessment(linkedStandalone);
     }
   }
 
   async function onClear() {
-    if (await confirmAction(`Remove this assessment from ${THIS}? Use Save file first if you want to keep it.`)) closeAssessment("start");
+    if (await confirmAction(`Remove this assessment from ${THIS}?${alsoRemovesOtherTab()} Use Save file first if you want to keep it.`)) closeAssessment("start");
   }
 
   /** The platform's file picker: a native dialog on desktop, the page's hidden file input on the web. */
@@ -1223,7 +1231,7 @@ export function App() {
       <div id="step-announce" className="sr-only" aria-live="polite" aria-atomic="true" />
       <LegacyOriginBanner />
       <RecoveryDownload />
-      <header ref={header} className="sticky top-0 z-10 border-b border-rule bg-paper/90 backdrop-blur-sm [overflow-anchor:none]">
+      <header ref={header} className="sticky top-0 z-10 border-b border-rule bg-paper/90 backdrop-blur-sm [overflow-anchor:none] [@media(max-height:30rem)]:static">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6">
           <div className="mr-auto flex min-w-0 items-center gap-3">
             <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-7 w-7 shrink-0" />
@@ -1261,6 +1269,7 @@ export function App() {
             </Button>
           </div>
         </div>
+        {!readOnly && <OtherTabNotice onKept={() => setNotice({ kind: "ok", text: `This tab is saving again. Its version is now the one kept in ${THIS}.` })} />}
         {notice && (
           // Keyed by kind so a change between error and status remounts the live region with its new role.
           <div key={notice.kind} role={notice.kind === "error" ? "alert" : "status"} className={`border-t px-4 py-2 text-sm sm:px-6 ${noticeStyle[notice.kind]}`}>

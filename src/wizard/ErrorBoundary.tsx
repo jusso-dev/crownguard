@@ -6,14 +6,14 @@ import { assertAssessmentText } from "../imports/limits";
 import { platform } from "../platform";
 import { fileNames } from "./files";
 import { modeOf } from "./flow";
-import { isEphemeralMode } from "./persistence";
+import { heldOnlyHere, isEphemeralMode, subscribeProtection } from "./persistence";
 import { getSessionPassphrase, hasLockedEnvelope } from "./sessionSecrets";
-import { hasProgress, useStore } from "./store";
+import { hasWork, useStore } from "./store";
 import { Button, Card } from "./ui";
 
 /** True only when the active in-memory assessment can safely be exported as a recovery backup (never for locked or read-only newer-schema assessments). */
 export function canRecoverBackup(state: { readOnly: boolean; assessment: Assessment }, locked: boolean): boolean {
-  return !locked && !state.readOnly && hasProgress(state.assessment);
+  return !locked && !state.readOnly && hasWork(state.assessment);
 }
 
 /** Build a recovery save payload, preserving encryption whenever a session passphrase is active and checking the reopen size limit. */
@@ -48,12 +48,18 @@ interface State {
 /**
  * Top-level error boundary so an unexpected render failure never leaves a blank window or strands unsaved work.
  * Offers a local backup download (encrypted if a session passphrase is active), retry, and reload (confirming
- * before discarding unsaved ephemeral progress).
+ * before discarding progress this browser doesn't hold).
  */
 export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   state: State = { error: null, saving: false, backupRestorable: false, confirmReload: false };
   private unloadHandler?: (e: BeforeUnloadEvent) => void;
   private generation = 0;
+  private unsubscribe?: () => void;
+
+  componentDidMount() {
+    // Another tab can change or remove the saved assessment while the crash screen is showing.
+    this.unsubscribe = subscribeProtection(() => this.syncUnloadGuard());
+  }
 
   static getDerivedStateFromError(error: Error): Partial<State> {
     return {
@@ -78,15 +84,16 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   }
 
   componentWillUnmount() {
+    this.unsubscribe?.();
     this.generation++;
     this.removeUnloadGuard();
   }
 
-  private hasUnsavedEphemeralProgress(): boolean {
+  private hasUnsavedProgress(): boolean {
     if (!this.state.error || this.state.backupRestorable) return false;
     try {
       const store = useStore.getState();
-      return isEphemeralMode() && !hasLockedEnvelope() && !store.readOnly && hasProgress(store.assessment);
+      return (isEphemeralMode() || heldOnlyHere(store.assessment)) && !hasLockedEnvelope() && !store.readOnly && hasWork(store.assessment);
     } catch {
       return false;
     }
@@ -94,7 +101,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   private syncUnloadGuard() {
     if (typeof window === "undefined") return;
-    const needed = this.hasUnsavedEphemeralProgress();
+    const needed = this.hasUnsavedProgress();
     if (needed && !this.unloadHandler) {
       this.unloadHandler = (e: BeforeUnloadEvent) => {
         e.preventDefault();
@@ -164,7 +171,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   }
 
   private handleReload() {
-    if (this.hasUnsavedEphemeralProgress() && !this.state.confirmReload) {
+    if (this.hasUnsavedProgress() && !this.state.confirmReload) {
       this.setState({ confirmReload: true });
       return;
     }
@@ -221,7 +228,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
             {this.state.confirmReload && (
               <div role="alert" className="rounded-[var(--radius-control)] border border-warn/30 bg-warn-soft p-3 text-xs text-warn">
                 <p>
-                  This session isn&apos;t kept on this device. Reloading now will discard any edits you haven&apos;t
+                  The latest work in this session isn&apos;t kept on this device. Reloading now will discard any edits you haven&apos;t
                   saved to a file. Download a backup first, or confirm to reload anyway.
                 </p>
                 <div className="mt-2.5 flex flex-wrap gap-2">

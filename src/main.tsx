@@ -9,6 +9,7 @@ import "./index.css";
 import { App } from "./App";
 import { ErrorBoundary } from "./wizard/ErrorBoundary";
 import { isDesktop, platformReady } from "./platform";
+import { watchOtherTabs } from "./wizard/persistence";
 import { useStore } from "./wizard/store";
 
 /**
@@ -55,5 +56,7 @@ if (isDesktop) {
       document.getElementById("root")!.replaceChildren(p);
     });
 } else {
+  // Here rather than in App, so the crash screen hears of other tabs too.
+  watchOtherTabs();
   render();
 }

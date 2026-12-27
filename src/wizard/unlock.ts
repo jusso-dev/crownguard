@@ -2,7 +2,7 @@ import { allQuestionIds } from "../content/catalogue";
 import type { Assessment } from "../format/schema";
 import { decryptJson, isEncryptedEnvelope } from "../format/crypto";
 import { parseAssessment } from "../format/parse";
-import { dropProgress, readProgress, STORAGE_KEY } from "./persistence";
+import { backupIsEncrypted, dropProgress, readProgress, STORAGE_KEY } from "./persistence";
 import { getLockedEnvelope, setLockedEnvelope, setSessionPassphrase } from "./sessionSecrets";
 import { useStore } from "./store";
 import { HERE } from "./where";
@@ -30,6 +30,13 @@ export async function unlockProgress(passphrase: string): Promise<UnlockResult> 
     stored = await decryptJson(parsed, passphrase);
   } catch (e) {
     return { ok: false, error: (e as Error).message };
+  }
+
+  // Another tab saved while this was being decrypted: unlock that copy instead of putting the older one back.
+  const now = readProgress(STORAGE_KEY);
+  if (now !== null && now !== raw && backupIsEncrypted(now)) {
+    setLockedEnvelope(now);
+    return unlockProgress(passphrase);
   }
 
   const state = stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as { state?: unknown }).state : undefined;

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Button, Field, inputClass } from "./ui";
-import { isEphemeralMode, protectionError, protectionOperation, protectionSnapshot, setEphemeralMode, subscribeProtection } from "./persistence";
+import { isEphemeralMode, otherTabSnapshot, protectionError, protectionOperation, protectionSnapshot, setEphemeralMode, subscribeProtection } from "./persistence";
 import { getSessionPassphrase, hasSessionPassphrase } from "./sessionSecrets";
 import { confirmAction } from "./confirmAction";
+import { alsoRemovesOtherTab } from "./OtherTabNotice";
 import { applyProtection } from "./store";
 import { unlockProgress } from "./unlock";
 import { HERE, THIS } from "./where";
@@ -39,6 +40,7 @@ export function PassphraseFields({
   onApplied?: (protectedWithPassphrase: boolean) => void;
 }) {
   const protection = useSyncExternalStore(subscribeProtection, protectionSnapshot, protectionSnapshot);
+  const otherTab = useSyncExternalStore(subscribeProtection, otherTabSnapshot);
   const ephemeral = useEphemeralMode();
   const pending = protection === "pending";
   const active = hasSessionPassphrase();
@@ -89,6 +91,16 @@ export function PassphraseFields({
     const operation = applyProtection(pass);
     const revision = protectionOperation();
     const ok = await operation;
+    if (mounted.current && !ok && otherTabSnapshot()) {
+      setError({
+        field: "confirm",
+        message:
+          getSessionPassphrase() === pass
+            ? `This tab has stopped saving, so its work isn't protected ${HERE}. Files you save will still use this passphrase. See the message at the top of the page.`
+            : "Passphrase not applied, because this tab has stopped saving. See the message at the top of the page.",
+      });
+      return;
+    }
     if (!mounted.current || !ok || protectionOperation() !== revision) return;
     setPass("");
     setConfirm("");
@@ -128,7 +140,7 @@ export function PassphraseFields({
           <Button ref={triggerRef} variant="secondary" disabled={pending} onClick={() => setOpen(true)}>
             Change passphrase
           </Button>
-          <Button variant="ghost" disabled={pending} onClick={() => void clearProtection()}>
+          <Button variant="ghost" disabled={pending || otherTab !== undefined} onClick={() => void clearProtection()}>
             Remove protection
           </Button>
         </div>
@@ -242,7 +254,7 @@ export function EphemeralToggle({
     if (next) {
       if (
         !(await confirmAction(
-          `Don't keep this assessment ${HERE}? Use Save file first if you want a copy. Reloading will lose the assessment. The choice itself is remembered.`,
+          `Don't keep this assessment ${HERE}?${alsoRemovesOtherTab()} Use Save file first if you want a copy. Reloading will lose the assessment. The choice itself is remembered.`,
         ))
       ) {
         return;

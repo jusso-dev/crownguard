@@ -12,7 +12,10 @@ import type { ScanResult } from "../imports/types";
 import { autosaveKeys, isDesktop, platform } from "../platform";
 import { emptyAssessment } from "../format/empty";
 import { clampStep, currentStep, migrateProgress, modeOf, reachableStep, STEP_LAYOUT } from "./flow";
-import { checkedStorage, invalidateProtection, rewriteProtection, setStorageReadOnly, STORAGE_KEY } from "./persistence";
+import { checkedStorage, invalidateProtection, keepOverOtherTab, rewriteProtection, setStorageReadOnly, STORAGE_KEY } from "./persistence";
+import { sameWork } from "./work";
+
+export { sameWork };
 
 
 /** True when the platform can keep progress between visits (false in some private windows or locked-down browser profiles). */
@@ -37,24 +40,6 @@ export const hasProgress = (a: Assessment) =>
   Object.keys(a.soc?.answers ?? {}).length > 0 ||
   Boolean(a.soc?.workbook) ||
   (a.aiRegister?.entries.length ?? 0) > 0;
-
-/** Everything the user recorded: moving between steps, and the time that stamps, isn't work that could be lost. */
-const workIn = (a: Assessment) => {
-  const { progress, updatedAt, ...work } = a;
-  void progress;
-  void updatedAt;
-  return JSON.stringify(sortKeys(work));
-};
-
-/** The same value with every object's keys in order: clearing a field and typing it again moves it to the end. */
-function sortKeys(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortKeys);
-  if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, sortKeys(v)]));
-}
-
-/** Whether two assessments hold the same work, wherever each was left. */
-export const sameWork = (a: Assessment, b: Assessment) => a === b || workIn(a) === workIn(b);
 
 /**
  * Whether anything the user entered would be lost with this assessment. Wider than `hasProgress`, which only decides
@@ -314,10 +299,13 @@ export const useStore = create<State>()(
 export const useStep = () => useStore((s) => currentStep(s.assessment));
 export const useReachable = () => useStore((s) => reachableStep(s.assessment));
 
+const persistedValue = () => {
+  const options = useStore.persist.getOptions();
+  return { state: options.partialize!(useStore.getState()), version: options.version };
+};
+
 /** Await the actual persistence operation, rather than Zustand's void update action. */
-export function applyProtection(pass: string | null) {
-  return rewriteProtection(pass, () => {
-    const options = useStore.persist.getOptions();
-    return { state: options.partialize!(useStore.getState()), version: options.version };
-  });
-}
+export const applyProtection = (pass: string | null) => rewriteProtection(pass, persistedValue);
+
+/** Save this tab's version over the one another tab left, and carry on saving from here. False if it couldn't. */
+export const keepThisTab = () => keepOverOtherTab(() => checkedStorage.setItem(STORAGE_KEY, persistedValue()));

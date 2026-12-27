@@ -83,6 +83,11 @@ export interface Platform {
   confirm(message: string): Promise<boolean>;
   /** Save a generated file (PDF, XLSX, CSV, a backup): a download on the web, a native save dialog on desktop. */
   saveAs(filename: string, data: BlobPart, type: string): Promise<SaveAsResult>;
+  /**
+   * Hear when another tab changes the autosave store. Returns an unsubscribe. Left out where only this window can write
+   * to it (desktop), which also turns off the checks for another tab's changes.
+   */
+  watchAutosave?(changed: () => void): () => void;
   /** Why the last autosave write failed, if it did (desktop only: browser storage failures fall back to memory). */
   autosaveError(): string | undefined;
   /** Assessments opened or saved on this device, newest first. */

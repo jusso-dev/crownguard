@@ -4,8 +4,9 @@ import { SCHEMA_VERSION, type Assessment } from "../format/schema";
 import { autosaveKeys, EPHEMERAL_ON, platform, type AutosaveStore } from "../platform";
 import { decrypt, encrypt, isEncryptedEnvelope } from "../format/crypto";
 import { parseAssessment } from "../format/parse";
-import { getSessionPassphrase, onPassphraseChange, setSessionPassphrase, setLockedEnvelope } from "./sessionSecrets";
+import { getSessionPassphrase, hasLockedEnvelope, onPassphraseChange, setSessionPassphrase, setLockedEnvelope } from "./sessionSecrets";
 import { HERE } from "./where";
+import { sameWork } from "./work";
 
 export const STORAGE_KEY = autosaveKeys.progress;
 export const UNREADABLE_KEY = autosaveKeys.unreadable;
@@ -124,6 +125,125 @@ const ephemeral = () =>
 
 export const isEphemeralMode = () => ephemeral();
 
+/**
+ * Two tabs share one saved assessment, and each save writes the whole of it. So before writing, a tab checks that what's
+ * stored is still what it last read or wrote. If another tab has changed it, this tab stops saving until the user picks
+ * a version: `changed`, `removed`, or `protected` by a passphrase this tab doesn't have.
+ */
+export type OtherTab = "changed" | "protected" | "removed";
+let otherTab: OtherTab | undefined;
+export const otherTabSnapshot = () => otherTab;
+/** The stored progress as this tab last read, wrote or noticed it. Undefined until the first read. */
+let seen: string | null | undefined;
+/** The assessment this tab last had stored. */
+let kept: Assessment | undefined;
+
+/** Set while the version the user chose to keep is on its way to storage. */
+let keeping = false;
+
+/** Whether this tab holds something that isn't stored, because it stopped saving or hasn't finished taking over. */
+export const heldOnlyHere = (current: Assessment) =>
+  keeping || otherTab === "removed" || (otherTab !== undefined && !(kept && sameWork(kept, current)));
+
+/** What's stored now, or undefined when the browser won't say. */
+function stored(key: string): string | null | undefined {
+  try { return disk()?.getItem(key) ?? null; } catch { return undefined; }
+}
+
+/** This tab is up to date with what's stored. */
+function settle() {
+  seen = stored(STORAGE_KEY);
+  otherTab = undefined;
+}
+
+function holdsKeptWork(raw: string | null): boolean {
+  if (raw === null || !kept) return false;
+  try {
+    const { state } = JSON.parse(raw) as StorageValue<Persisted>;
+    return state.assessment !== undefined && sameWork(kept, state.assessment);
+  } catch {
+    return false; // Encrypted, or not something this build wrote.
+  }
+}
+
+/** Whether another tab has the saved progress, so this one must not write it. */
+function yieldsToOtherTab(): boolean {
+  if (!platform.watchAutosave || readOnly || ephemeral()) return false;
+  const now = stored(STORAGE_KEY);
+  if (seen === undefined || now === undefined || now === seen) return otherTab !== undefined;
+  // The other tab only moved between steps: carry on from its copy.
+  if (!otherTab && holdsKeptWork(now)) {
+    seen = now;
+    return false;
+  }
+  seen = now;
+  otherTab = now === null ? "removed" : backupIsEncrypted(now) && !getSessionPassphrase() ? "protected" : "changed";
+  invalidateProtection();
+  return true;
+}
+
+function onOtherTab() {
+  if (readOnly || ephemeral()) return;
+  // "Don't keep this assessment in this browser" is one choice for the whole browser, so this tab follows it.
+  if (stored(EPHEMERAL_FLAG_KEY) === EPHEMERAL_ON) {
+    invalidateProtection();
+    ephemeralFlag = true;
+    settle();
+    notifyListeners();
+    return;
+  }
+  // Nothing is open here yet: unlock the latest copy rather than the one this tab started with.
+  const now = stored(STORAGE_KEY);
+  if (hasLockedEnvelope() && now && backupIsEncrypted(now)) {
+    setLockedEnvelope(now);
+    seen = now;
+    return;
+  }
+  yieldsToOtherTab();
+}
+
+/** Keep an eye on other tabs while the app is open. */
+export const watchOtherTabs = () => platform.watchAutosave?.(onOtherTab) ?? (() => {});
+
+/**
+ * The user chose this tab's version, so `save` may replace the other tab's. True once it has. Only the version they were
+ * asked about is replaced, and never one protected by a passphrase this tab doesn't have.
+ */
+export async function keepOverOtherTab(save: () => unknown): Promise<boolean> {
+  const theirs = seen;
+  if (!otherTab) return false;
+  if (theirs && backupIsEncrypted(theirs)) {
+    const pass = getSessionPassphrase();
+    const opens = pass !== null && (await decrypt(JSON.parse(theirs), pass).then(() => true, () => false));
+    if (!opens && seen === theirs) {
+      otherTab = "protected";
+      notifyListeners();
+      return false;
+    }
+  }
+  if (stored(STORAGE_KEY) !== theirs || seen !== theirs) {
+    yieldsToOtherTab();
+    notifyListeners();
+    return false;
+  }
+  const [before, was] = [kept, otherTab];
+  // Set again only by a save that reached storage.
+  kept = undefined;
+  otherTab = undefined;
+  keeping = true;
+  try {
+    await save();
+  } finally {
+    keeping = false;
+  }
+  if (kept === undefined) {
+    kept = before;
+    otherTab ??= was;
+  }
+  notifyListeners();
+  return otherTab === undefined;
+}
+
 export function setEphemeralMode(on: boolean) {
   if (readOnly) {
     if (on || ephemeral()) status("error");
@@ -145,6 +265,7 @@ export function setEphemeralMode(on: boolean) {
       writeFailed = true;
       status("error");
     }
+    settle();
   } else {
     try {
       observeRemoval(EPHEMERAL_FLAG_KEY);
@@ -200,6 +321,7 @@ const write = (name: string, value: string) => {
         () => { setWriteFailed(true); },
       );
     } else if (store && name === STORAGE_KEY) {
+      seen = value;
       setWriteFailed(false);
     }
   } catch {
@@ -217,6 +339,10 @@ const drop = (name: string) => {
   } catch {
     writeFailed = true;
     status("error");
+  }
+  if (name === STORAGE_KEY) {
+    settle();
+    kept = undefined;
   }
 };
 
@@ -266,7 +392,11 @@ function observeRemoval(name: string) {
   if (result) {
     const handled = result.catch(() => { writeFailed = true; status("error"); });
     removals.set(handled, name);
-    void handled.then(() => removals.delete(handled));
+    void handled.then(() => {
+      removals.delete(handled);
+      // Our own removal, finished late: not another tab's.
+      if (name === STORAGE_KEY) settle();
+    });
   }
 }
 
@@ -281,11 +411,14 @@ async function confirmEphemeralRemoval() {
 }
 
 async function strictWrite(name: string, value: string) {
+  if (name === STORAGE_KEY && yieldsToOtherTab()) throw cancelled();
   const revision = protectionRevision;
   if (!memoryOnly(name)) {
     const store = disk();
     if (!store) throw new Error("Local storage unavailable.");
-    await store.setItem(name, value);
+    const written = store.setItem(name, value);
+    if (name === STORAGE_KEY) seen = value;
+    await written;
   }
   if (revision === protectionRevision) {
     memory.set(name, value);
@@ -389,6 +522,7 @@ async function validateStored(stored: StorageValue<Persisted>, raw: string, name
   }
 
   for (const n of parsed.notices) rehydration.push({ kind: n.kind === "warn" ? "warn" : "info", text: n.text });
+  if (name === STORAGE_KEY) kept = parsed.assessment;
   return { ...stored, state: { ...state, assessment: parsed.assessment } };
 }
 
@@ -404,6 +538,7 @@ async function validateStored(stored: StorageValue<Persisted>, raw: string, name
 export const checkedStorage: CheckedStorage = {
   getItem: async (name) => {
     const raw = read(name);
+    if (name === STORAGE_KEY) settle();
     if (raw === null) return null;
 
     let parsed: unknown;
@@ -449,12 +584,14 @@ export const checkedStorage: CheckedStorage = {
   },
   setItem: (name, value) => {
     if (readOnly || recoveryBlocked || recovering) return;
+    if (name === STORAGE_KEY && yieldsToOtherTab()) return;
     const generation = ++encryptGeneration;
     if (explicit?.revision === protectionRevision && name === STORAGE_KEY) return explicit.done.then(() => {});
     const pass = getSessionPassphrase();
     const json = JSON.stringify(value);
     if (!pass) {
       write(name, json);
+      if (name === STORAGE_KEY && !writeFailed) kept = value.state.assessment;
       return;
     }
     const job = { name, json, pass, revision: protectionRevision, generation };
@@ -515,6 +652,7 @@ async function saveProtected(name: string, json: string, pass: string | null, re
   guard(revision);
   if (generation !== encryptGeneration) return false;
   await strictWrite(name, active);
+  if (name === STORAGE_KEY) kept = (JSON.parse(json) as StorageValue<Persisted>).state.assessment;
   guard(revision);
   // A changed or newly introduced recovery copy during active IPC invalidates completion too.
   if (pass && !work && committed(UNREADABLE_KEY) !== null) throw cancelled();
@@ -535,6 +673,8 @@ export function rewriteProtection(pass: string | null, value: () => StorageValue
     status("error");
     return Promise.resolve(false);
   }
+  // The screen already says this tab has stopped saving, and why.
+  if (yieldsToOtherTab()) return Promise.resolve(false);
   const previousPass = getSessionPassphrase();
   invalidateProtection();
   setSessionPassphrase(pass);
@@ -597,6 +737,7 @@ async function setAside(name: string, raw: string, text: string) {
       await store.removeItem(name);
     }
     guard(revision);
+    if (name === STORAGE_KEY) settle();
     memory.delete(name);
     setLockedEnvelope(null);
     rehydration.push({ kind: "error", text: `${text} It has been kept aside so you can download it, and a fresh assessment has been started.`, backup: true });
