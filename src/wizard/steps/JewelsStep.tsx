@@ -116,14 +116,13 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
   return (
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h4 className="text-base font-semibold leading-snug">{asset.name}</h4>
-          <p className="mt-1 max-w-[68ch] text-sm leading-relaxed text-ink-2">{asset.description}</p>
-        </div>
+        <h4 className="min-w-0 flex-1 text-base font-semibold leading-snug">{asset.name}</h4>
         <Button ref={addRef} variant="secondary" onClick={() => void edit(blank())} aria-label={`Add crown jewel: ${asset.name}`}>
           + Add
         </Button>
       </div>
+      {/* Under the button rather than beside it, so a phone gives the text its full width. */}
+      <p className="mt-1 max-w-[68ch] text-sm leading-relaxed text-ink-2">{asset.description}</p>
       <details className="mt-3 text-sm">
         <summary className="text-muted transition-colors [@media(hover:hover)]:hover:text-ink">Questions to help you decide</summary>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-ink-2 marker:text-rule-2">
