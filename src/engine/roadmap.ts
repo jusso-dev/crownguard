@@ -1,6 +1,6 @@
 import { severities, type Catalogue, type Question } from "../content/schema";
 import { activeQuestions, answerValue, assessAll, effectiveAnswers, impactOf, isGap, isHighRisk, overallPosture, questionPlatform, questionsForJewel, type JewelRisk } from "./risk";
-import { isIsoDate, localDay, type Answer } from "../format/vocab";
+import { dayText, isIsoDate, localDay, type Answer } from "../format/vocab";
 import type { Assessment, CrownJewel } from "../format/schema";
 
 export const phases = ["0–30 days", "31–60 days", "61–90 days"] as const;
@@ -38,6 +38,13 @@ export function phaseDue(phase: Phase, asAt: Date): string {
 
 /** Whether a due date has passed. An action due today isn't overdue until tomorrow, where the user is. */
 export const isOverdue = (due: string | undefined, asAt: Date): boolean => due !== undefined && due < localDay(asAt);
+
+/** "Owner: Alex Chen · due 15 January 2027 (overdue)", "Due 15 January 2027", or an empty string when nothing is recorded. */
+export function planText({ owner, due }: { owner?: string; due?: string }, overdue: Date | boolean): string {
+  if (!due) return owner ? `Owner: ${owner}` : "";
+  const when = `${dayText(due)}${(typeof overdue === "boolean" ? overdue : isOverdue(due, overdue)) ? " (overdue)" : ""}`;
+  return owner ? `Owner: ${owner} · due ${when}` : `Due ${when}`;
+}
 
 const effortCost = { S: 1, M: 2, L: 3 } as const;
 export const effortLabels = { S: "Small", M: "Medium", L: "Large" } as const satisfies Record<Question["effort"], string>;

@@ -76,6 +76,10 @@ pnpm cg diff q1.crownguard.json q2.crownguard.json --format text
 pnpm cg diff q1.crownguard.json q2.crownguard.json --format markdown --out diff.md
 ```
 
+When the earlier file had an owner or a due date on any open control, the comparison adds `plan`: which of those actions
+are now closed, still open (with their current owner and due date, and whether they are overdue today) or no longer in
+scope.
+
 ### Render PDF
 
 ```sh

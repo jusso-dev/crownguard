@@ -1,6 +1,6 @@
 import type { Catalogue, Question, Severity } from "../content/schema";
 import type { Assessment } from "../format/schema";
-import { answerText, type Answer } from "../format/vocab";
+import { answerText, dayText, type Answer } from "../format/vocab";
 import { aiRegisterSummary } from "./aiRegister";
 import { e8Title, essentialEight } from "./maturity";
 import { pct } from "./percent";
@@ -11,12 +11,14 @@ import {
   effectiveAnswers,
   isGap,
   isHighRisk,
+  isSatisfied,
   overallPosture,
   questionPlatform,
   riskScore,
   type Band,
   type JewelRisk,
 } from "./risk";
+import { isOverdue, plannedFor, planText } from "./roadmap";
 import { socMaturity } from "./soc";
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -83,6 +85,29 @@ export interface AiRegisterDiff {
   removed: string[];
 }
 
+/** An action planned in the baseline that is still open, with its plan as it stands now. */
+export interface OpenPlannedAction {
+  id: string;
+  platform: string;
+  domain: string;
+  severity: Severity;
+  question: string;
+  owner?: string;
+  due?: string;
+  overdue: boolean;
+}
+
+/** What became of the open controls that had an owner or a due date in the baseline. */
+export interface PlanDiff {
+  planned: number;
+  /** Ids of planned controls now in place or justified as not applicable. */
+  closed: string[];
+  /** Overdue first, then by due date. */
+  open: OpenPlannedAction[];
+  /** Ids no longer asked, such as when a platform or crown jewel was removed. */
+  outOfScope: string[];
+}
+
 export interface AssessmentDiff {
   before: { org: string; updatedAt: string; platforms: string[] };
   after: { org: string; updatedAt: string; platforms: string[] };
@@ -97,6 +122,8 @@ export interface AssessmentDiff {
     changed: ControlDiff[];
   };
   e8: E8Diff[];
+  /** Present when the baseline had planned any of its open controls. */
+  plan?: PlanDiff;
   soc?: SocDiff;
   aiRegister?: AiRegisterDiff;
 }
@@ -127,9 +154,10 @@ const jewelOrder: Record<JewelDiff["status"], number> = {
 
 /**
  * Compare an earlier baseline assessment with a later assessment to show posture movement, crown-jewel risk changes,
- * closed gaps, regressions, Essential Eight shifts, and optional SOC maturity / AI register deltas.
+ * closed gaps, regressions, Essential Eight shifts, planned actions and optional SOC maturity / AI register deltas.
+ * `asAt` decides which planned actions are overdue.
  */
-export function diffAssessments(catalogue: Catalogue, before: Assessment, after: Assessment): AssessmentDiff {
+export function diffAssessments(catalogue: Catalogue, before: Assessment, after: Assessment, asAt = new Date()): AssessmentDiff {
   const beforePosture = overallPosture(catalogue, before);
   const afterPosture = overallPosture(catalogue, after);
   const beforeRisks = assessAll(catalogue, before);
@@ -402,6 +430,32 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
     };
   }
 
+  // What became of the actions planned in the baseline: only controls that were open then can have been planned.
+  const plannedBefore = beforeQuestions.flatMap((q) => {
+    const plan = plannedFor(before.actions, q.id);
+    return isGap(beforeEff[q.id]) && (plan.owner || plan.due) ? [{ q, plan }] : [];
+  });
+  const plan: PlanDiff | undefined = plannedBefore.length ? { planned: plannedBefore.length, closed: [], open: [], outOfScope: [] } : undefined;
+  for (const { q, plan: earlier } of plan ? plannedBefore : []) {
+    if (!afterActiveIds.has(q.id)) plan!.outOfScope.push(q.id);
+    else if (isSatisfied(afterEff[q.id])) plan!.closed.push(q.id);
+    else {
+      // The plan as it stands now. An assessment started afresh has none, so the baseline's still counts.
+      const now = plannedFor(after.actions, q.id);
+      const current = now.owner || now.due ? now : earlier;
+      plan!.open.push({
+        id: q.id,
+        platform: platformOf(q) ?? "",
+        domain: q.domain,
+        severity: q.severity,
+        question: q.question,
+        ...current,
+        overdue: isOverdue(current.due, asAt),
+      });
+    }
+  }
+  plan?.open.sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.id.localeCompare(b.id));
+
   const beforeConf = beforePosture.score === null ? null : beforePosture.confidence;
   const afterConf = afterPosture.score === null ? null : afterPosture.confidence;
 
@@ -426,6 +480,7 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
     jewels,
     controls: { closed, improved, regressed, changed },
     e8,
+    ...(plan ? { plan } : {}),
     ...(soc ? { soc } : {}),
     ...(aiRegister ? { aiRegister } : {}),
   };
@@ -438,6 +493,18 @@ const signedPct = (delta: number | null) => {
 };
 
 const signedNum = (n: number, decimals = 0) => (n > 0 ? `+${n.toFixed(decimals)}` : n.toFixed(decimals));
+
+/** "Of 5 actions planned in the earlier assessment, 2 are closed, 2 are still open (1 overdue) and 1 is no longer in scope." */
+export function planSummary(plan: PlanDiff): string {
+  const are = (n: number) => `${n} ${n === 1 ? "is" : "are"}`;
+  const overdue = plan.open.filter((a) => a.overdue).length;
+  const parts = [
+    `${are(plan.closed.length)} closed`,
+    `${are(plan.open.length)} still open${overdue ? ` (${overdue} overdue)` : ""}`,
+    ...(plan.outOfScope.length ? [`${are(plan.outOfScope.length)} no longer in scope`] : []),
+  ];
+  return `Of ${plan.planned} action${plan.planned === 1 ? "" : "s"} planned in the earlier assessment, ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}.`;
+}
 
 /** Human-readable plain-text summary for `cg diff --format text`. */
 export function formatDiffText(diff: AssessmentDiff): string {
@@ -495,6 +562,12 @@ export function formatDiffText(diff: AssessmentDiff): string {
     lines.push(
       `  AI register: ${diff.aiRegister.entriesBefore} -> ${diff.aiRegister.entriesAfter} use cases, open gaps ${diff.aiRegister.openGapsBefore} -> ${diff.aiRegister.openGapsAfter} (${signedNum(diff.aiRegister.openGapsDelta)})`,
     );
+  }
+
+  if (diff.plan) {
+    lines.push(`  ${planSummary(diff.plan)}`);
+    for (const a of diff.plan.open.slice(0, 10)) lines.push(`    ${a.id} (${a.severity}): ${planText(a, a.overdue)} (${a.question})`);
+    if (diff.plan.open.length > 10) lines.push(`    ... and ${diff.plan.open.length - 10} more`);
   }
 
   if (diff.controls.regressed.length) {
@@ -596,6 +669,22 @@ export function formatDiffMarkdown(diff: AssessmentDiff): string {
     );
     if (diff.aiRegister.added.length) lines.push(`- Added: ${diff.aiRegister.added.map(mdCell).join(", ")}`);
     if (diff.aiRegister.removed.length) lines.push(`- Removed: ${diff.aiRegister.removed.map(mdCell).join(", ")}`);
+  }
+
+  if (diff.plan) {
+    lines.push("");
+    lines.push("## Planned actions");
+    lines.push("");
+    lines.push(planSummary(diff.plan));
+    if (diff.plan.open.length) {
+      lines.push("");
+      lines.push("| Still open | Owner | Due |");
+      lines.push("| --- | --- | --- |");
+      for (const a of diff.plan.open) {
+        const due = a.due ? `${dayText(a.due)}${a.overdue ? " (overdue)" : ""}` : "Not set";
+        lines.push(`| \`${a.id}\` ${mdCell(a.question)} | ${a.owner ? mdCell(a.owner) : "Not set"} | ${due} |`);
+      }
+    }
   }
 
   if (diff.controls.regressed.length) {

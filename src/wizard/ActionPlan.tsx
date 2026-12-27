@@ -1,15 +1,7 @@
-import { isOverdue, plannedFor } from "../engine/roadmap";
+import { plannedFor, planText } from "../engine/roadmap";
 import { OWNER_MAX, type Assessment } from "../format/schema";
-import { dayText } from "../format/vocab";
 import { useStore } from "./store";
 import { Field, inputClass } from "./ui";
-
-/** "Owner: Alex Chen · due 15 January 2027 (overdue)", "Due 15 January 2027", or an empty string when nothing is recorded. */
-export function planText({ owner, due }: { owner?: string; due?: string }, asAt: Date): string {
-  if (!due) return owner ? `Owner: ${owner}` : "";
-  const when = `${dayText(due)}${isOverdue(due, asAt) ? " (overdue)" : ""}`;
-  return owner ? `Owner: ${owner} · due ${when}` : `Due ${when}`;
-}
 
 /** Owner names already used, other than on `exceptId`, so the same person isn't typed three different ways. */
 export const usedOwners = (actions: Assessment["actions"], exceptId?: string): string[] =>

@@ -1,12 +1,11 @@
 import { lazy, Suspense, useState } from "react";
 import { catalogue } from "../content/catalogue";
 import { questionPlatform, riskScore, type JewelRisk } from "../engine/risk";
-import { assessmentRoadmap, effortLabels, fixScopes, isOverdue, projectFixes, TOP_ACTIONS, type FixScopeId, type RoadmapItem } from "../engine/roadmap";
+import { assessmentRoadmap, effortLabels, fixScopes, isOverdue, planText, projectFixes, TOP_ACTIONS, type FixScopeId, type RoadmapItem } from "../engine/roadmap";
 import { pct } from "../engine/percent";
 import { answerText } from "../format/vocab";
 import type { Assessment } from "../format/schema";
 import { firstSentence } from "../report/text";
-import { planText } from "./ActionPlan";
 import { useStore } from "./store";
 import { useToday } from "./useNow";
 import { BandBadge, Card, Field, inputClass, SeverityBadge } from "./ui";
