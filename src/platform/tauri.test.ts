@@ -198,6 +198,7 @@ describe("saveAs", () => {
     { filename: "register.xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", filter: "Excel workbook", bytes: new Uint8Array([80, 75, 3, 4, 0, 255]) },
     { filename: "soc-cmm.docx", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", filter: "Word document", bytes: new Uint8Array([80, 75, 3, 4, 0, 255]) },
     { filename: "comparison.txt", type: "text/plain;charset=utf-8", filter: "Text file", bytes: new TextEncoder().encode("Riverbend comparison\n") },
+    { filename: "comparison.md", type: "text/markdown;charset=utf-8", filter: "Markdown document", bytes: new TextEncoder().encode("# Riverbend comparison\n") },
     { filename: "crownguard-unreadable.json", type: "application/json", filter: "JSON file", bytes: new TextEncoder().encode(" {broken backup\r\n秘密") },
   ];
   it.each(exports)("writes exact $filename bytes to the chosen target with its filter", async ({ filename, type, filter, bytes }) => {

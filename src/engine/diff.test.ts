@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { exampleEntries } from "./aiExamples";
-import { diffAssessments, formatDiffText } from "./diff";
+import { diffAssessments, formatDiffMarkdown, formatDiffText } from "./diff";
 import { fixtureAssessment } from "./fixture";
 
 const { catalogue } = loadCatalogueFromDisk();
@@ -55,6 +55,26 @@ describe("assessment comparison (diffAssessments)", () => {
     expect(text).toContain("Regressed controls:");
     expect(text).toContain(yesIds[0]);
     expect(text).not.toContain("\u2014");
+
+    const md = formatDiffMarkdown(diff);
+    expect(md).toContain("# Riverbend Health assessment comparison");
+    expect(md).toContain("## Crown-jewel risk movement");
+    expect(md).toContain("| Customer CRM | Not present |");
+    expect(md).toContain("## SOC maturity movement");
+    expect(md).toContain("## AI register changes");
+    expect(md).toContain(`## Regressed controls (1)`);
+    expect(md).toContain(`\`${yesIds[0]}\``);
+    expect(md).not.toContain("\u2014");
+  });
+
+  it("escapes Markdown table delimiters and newlines in formatDiffMarkdown", () => {
+    const before = fixtureAssessment(catalogue, ["microsoft"]);
+    const after = structuredClone(before);
+    after.org.name = "Riverbend | Health\nDivision";
+    after.jewels.push({ ...before.jewels[0], id: "j-pipe", name: "Mail | Calendar\nGateway" });
+    const md = formatDiffMarkdown(diffAssessments(catalogue, before, after));
+    expect(md).toContain("# Riverbend \\| Health Division assessment comparison");
+    expect(md).toContain("| Mail \\| Calendar Gateway | Not present |");
   });
 
   it("matches renamed/recreated crown jewels by platform and name when ids differ", () => {

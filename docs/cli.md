@@ -64,11 +64,12 @@ it is indicative and none of it is calculated from Essential Eight levels.
 
 ### Compare two assessments
 
-Compare an earlier baseline `.crownguard.json` file with a later one to track posture movement, crown-jewel risk changes, closed gaps, regressions, Essential Eight shifts, and SOC or AI register deltas:
+Compare an earlier baseline `.crownguard.json` file with a later one to track posture movement, crown-jewel risk changes, closed gaps, regressions, Essential Eight shifts, and SOC or AI register deltas. Pass `--out` to write the output to a file (`--force` to replace an existing file):
 
 ```sh
-pnpm cg diff q1.crownguard.json q2.crownguard.json                 # JSON (default)
+pnpm cg diff q1.crownguard.json q2.crownguard.json                                   # JSON (default)
 pnpm cg diff q1.crownguard.json q2.crownguard.json --format text
+pnpm cg diff q1.crownguard.json q2.crownguard.json --format markdown --out diff.md
 ```
 
 ### Render PDF

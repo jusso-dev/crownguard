@@ -43,7 +43,6 @@ import { FoundApps, type FoundAppsState } from "../FoundApps";
 import { useStore } from "../store";
 import { modeOf } from "../flow";
 import { BandBadge, Button, Card, CheckboxPill, ExampleBadge, Field, FieldGroup, Progress, SeverityBadge, StepHeader, Tile, focusHeading, inputClass, radioKeys, radioTab } from "../ui";
-import { buildXlsx } from "../../lib/xlsx";
 
 const ADD = "add";
 /** The open-gaps filter: one basis of readiness question, or all of them. */
@@ -1018,7 +1017,7 @@ function Exports() {
       const data =
         ext === "csv"
           ? toCsv(t)
-          : buildXlsx(
+          : (await import("../../lib/xlsx")).buildXlsx(
               [
                 { name: "Register", rows: [t.headers, ...t.rows], header: true, widths: t.headers.map((h) => (/Description|gaps|missing/i.test(h) ? 48 : 22)) },
                 { name: "About", rows: aboutRows(catalogue, assessment, { asAt: now }), widths: [18, 110] },

@@ -438,3 +438,112 @@ export function formatDiffText(diff: AssessmentDiff): string {
 
   return lines.join("\n");
 }
+
+const mdCell = (value: string) => value.replace(/\r?\n+/g, " ").replace(/\|/g, "\\|").trim();
+
+/** Markdown summary for `cg diff --format markdown` and browser comparison downloads. */
+export function formatDiffMarkdown(diff: AssessmentDiff): string {
+  const lines: string[] = [];
+  const label = diff.after.org || diff.before.org || "Assessment";
+  lines.push(`# ${mdCell(label)} assessment comparison`);
+  lines.push("");
+  lines.push("| Metric | Baseline | Current | Change |");
+  lines.push("| --- | --- | --- | --- |");
+  lines.push(
+    `| Control posture | ${pct(diff.posture.before, "n/a")} | ${pct(diff.posture.after, "n/a")} | ${signedPct(diff.posture.delta)} |`,
+  );
+  lines.push(
+    `| Confidence | ${pct(diff.confidence.before, "n/a")} | ${pct(diff.confidence.after, "n/a")} | ${signedPct(diff.confidence.delta)} |`,
+  );
+  lines.push(
+    `| High or extreme risks | ${diff.highOrExtreme.before} | ${diff.highOrExtreme.after} | ${signedNum(diff.highOrExtreme.delta)} |`,
+  );
+  lines.push(
+    `| Controls | ${diff.controls.closed.length} closed, ${diff.controls.improved.length} improved | ${diff.controls.regressed.length} regressed | ${diff.controls.changed.length} other |`,
+  );
+
+  const changedJewels = diff.jewels.filter((j) => j.status !== "unchanged");
+  if (changedJewels.length) {
+    lines.push("");
+    lines.push("## Crown-jewel risk movement");
+    lines.push("");
+    lines.push("| Crown jewel | Baseline | Current | Change |");
+    lines.push("| --- | --- | --- | --- |");
+    for (const j of changedJewels) {
+      const before = j.before ? `${j.before.band} (${riskScore(j.before.score)})` : "Not present";
+      const after = j.after ? `${j.after.band} (${riskScore(j.after.score)})` : "Removed";
+      const change =
+        j.status === "added"
+          ? "Added"
+          : j.status === "removed"
+            ? "Removed"
+            : `${signedNum(j.scoreDelta ?? 0)} (${j.status})`;
+      lines.push(`| ${mdCell(j.name)} | ${before} | ${after} | ${change} |`);
+    }
+  }
+
+  const changedE8 = diff.e8.filter((r) => r.before !== r.after);
+  if (changedE8.length) {
+    lines.push("");
+    lines.push("## Essential Eight changes (indicative)");
+    lines.push("");
+    lines.push("| Strategy | Baseline | Current |");
+    lines.push("| --- | --- | --- |");
+    for (const r of changedE8) {
+      lines.push(`| ${mdCell(r.title)} | ${r.before === null ? "n/a" : `ML${r.before}`} | ${r.after === null ? "n/a" : `ML${r.after}`} |`);
+    }
+  }
+
+  if (diff.soc) {
+    const bSoc = diff.soc.overallBefore === null ? "Not assessed" : diff.soc.overallBefore.toFixed(2);
+    const aSoc = diff.soc.overallAfter === null ? "Not assessed" : diff.soc.overallAfter.toFixed(2);
+    lines.push("");
+    lines.push("## SOC maturity movement");
+    lines.push("");
+    lines.push(`Overall maturity: **${bSoc}** -> **${aSoc}**${diff.soc.delta !== null ? ` (${signedNum(diff.soc.delta, 2)})` : ""}`);
+    if (diff.soc.domains.length) {
+      lines.push("");
+      lines.push("| Domain | Baseline | Current | Change |");
+      lines.push("| --- | --- | --- | --- |");
+      for (const d of diff.soc.domains) {
+        lines.push(
+          `| ${mdCell(d.name)} | ${d.before === null ? "Not assessed" : d.before.toFixed(2)} | ${d.after === null ? "Not assessed" : d.after.toFixed(2)} | ${d.delta === null ? "n/a" : signedNum(d.delta, 2)} |`,
+        );
+      }
+    }
+  }
+
+  if (diff.aiRegister) {
+    lines.push("");
+    lines.push("## AI register changes");
+    lines.push("");
+    lines.push(
+      `- Use cases: ${diff.aiRegister.entriesBefore} -> ${diff.aiRegister.entriesAfter} (+${diff.aiRegister.added.length} / -${diff.aiRegister.removed.length})`,
+    );
+    lines.push(
+      `- Open readiness gaps: ${diff.aiRegister.openGapsBefore} -> ${diff.aiRegister.openGapsAfter} (${signedNum(diff.aiRegister.openGapsDelta)})`,
+    );
+    if (diff.aiRegister.added.length) lines.push(`- Added: ${diff.aiRegister.added.map(mdCell).join(", ")}`);
+    if (diff.aiRegister.removed.length) lines.push(`- Removed: ${diff.aiRegister.removed.map(mdCell).join(", ")}`);
+  }
+
+  if (diff.controls.regressed.length) {
+    lines.push("");
+    lines.push(`## Regressed controls (${diff.controls.regressed.length})`);
+    lines.push("");
+    for (const c of diff.controls.regressed) {
+      lines.push(`- \`${c.id}\` (${c.severity}): ${answerText(c.before)} -> ${answerText(c.after)} (${mdCell(c.question)})`);
+    }
+  }
+
+  if (diff.controls.closed.length) {
+    lines.push("");
+    lines.push(`## Closed gaps (${diff.controls.closed.length})`);
+    lines.push("");
+    for (const c of diff.controls.closed) {
+      lines.push(`- \`${c.id}\` (${c.severity}): ${answerText(c.before)} -> ${answerText(c.after)} (${mdCell(c.question)})`);
+    }
+  }
+
+  return lines.join("\n");
+}

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { ImportLimitError } from "../imports/limits";
-import { readScanFile, readXlsxFile, writeTextAtomically } from "./readScanFile";
+import { readScanFile, readXlsxFile, writeFileAtomically, writeTextAtomically } from "./readScanFile";
 
 vi.mock("node:fs", async (original) => ({ ...await original<typeof import("node:fs")>() }));
 vi.mock("../imports/limits", async (original) => {
@@ -146,4 +146,10 @@ it("writeTextAtomically enforces exclusive creation and preserves existing conte
     writeTextAtomically(ownerOnly, "secret", false);
     expect(fs.statSync(ownerOnly).mode & 0o777).toBe(0o600);
   }
+
+  // Binary payloads (XLSX/DOCX) write atomically too.
+  const binPath = join(dir, "report.xlsx");
+  const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+  writeFileAtomically(binPath, bytes, true);
+  expect(Array.from(fs.readFileSync(binPath))).toEqual([0x50, 0x4b, 0x03, 0x04]);
 });

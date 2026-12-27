@@ -54,12 +54,13 @@ export function readXlsxFile(path: string): Uint8Array {
 }
 
 /**
- * Write UTF-8 text safely. When `allowOverwrite` is false, creates exclusively (`wx`) with restrictive permissions
- * (`0600`) so an existing file is never clobbered. When `allowOverwrite` is true, writes to a restrictive (`0600`)
- * sibling temporary file, preserves the existing destination's permissions (when present), and atomically renames it
- * into place so a mid-write I/O or disk-full error leaves the existing file intact without widening access.
+ * Write UTF-8 text or binary bytes safely. When `allowOverwrite` is false, creates exclusively (`wx`) with
+ * restrictive permissions (`0600`) so an existing file is never clobbered. When `allowOverwrite` is true, writes to a
+ * restrictive (`0600`) sibling temporary file, preserves the existing destination's permissions (when present), and
+ * atomically renames it into place so a mid-write I/O or disk-full error leaves the existing file intact without
+ * widening access.
  */
-export function writeTextAtomically(target: string, content: string, allowOverwrite: boolean): void {
+export function writeFileAtomically(target: string, content: string | Uint8Array, allowOverwrite: boolean): void {
   if (!allowOverwrite) {
     writeFileSync(target, content, { flag: "wx", mode: 0o600 });
     return;
@@ -85,4 +86,8 @@ export function writeTextAtomically(target: string, content: string, allowOverwr
     }
     throw e;
   }
+}
+
+export function writeTextAtomically(target: string, content: string, allowOverwrite: boolean): void {
+  writeFileAtomically(target, content, allowOverwrite);
 }

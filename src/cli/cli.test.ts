@@ -296,6 +296,22 @@ describe("cg diff", () => {
     expect(textRes.stdout).toContain("Riverbend Health comparison");
     expect(textRes.stdout).toContain("Regressed controls:");
     expect(textRes.stdout).toContain(regressedId);
+
+    const mdPath = join(root, "diff.md");
+    const mdRes = await capture(["diff", beforePath, afterPath, "--format", "markdown", "--out", mdPath]);
+    expect(mdRes.code).toBe(EXIT.OK);
+    expect(JSON.parse(mdRes.stdout)).toEqual({ out: mdPath, format: "markdown" });
+    const mdContent = readFileSync(mdPath, "utf8");
+    expect(mdContent).toContain("# Riverbend Health assessment comparison");
+    expect(mdContent).toContain(`\`${regressedId}\``);
+    expect(mdContent).toContain(`\`${closedId}\``);
+
+    // Refuses to overwrite an existing --out file without --force, succeeds with --force.
+    const clash = await capture(["diff", beforePath, afterPath, "--format", "markdown", "--out", mdPath]);
+    expect(clash.code).toBe(EXIT.INVALID);
+    expect(clash.stderr).toMatch(/already exists/);
+    const forced = await capture(["diff", beforePath, afterPath, "--format", "markdown", "--out", mdPath, "--force"]);
+    expect(forced.code).toBe(EXIT.OK);
   });
 
   it("rejects missing arguments or unknown format", async () => {

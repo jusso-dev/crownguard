@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { allQuestionIds, catalogue, ensurePlatforms } from "../content/catalogue";
-import { diffAssessments, formatDiffText, type AssessmentDiff } from "../engine/diff";
+import { diffAssessments, formatDiffMarkdown, formatDiffText, type AssessmentDiff } from "../engine/diff";
 import { pct } from "../engine/percent";
 import { riskScore } from "../engine/risk";
 import { decryptJson, isEncryptedEnvelope, type EncryptedEnvelope } from "../format/crypto";
@@ -48,7 +48,7 @@ export default function ComparePanel({
   const [unlockError, setUnlockError] = useState<string>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<"txt" | "md" | null>(null);
   const [exportStatus, setExportStatus] = useState<string>();
 
   async function acceptBaselineJson(raw: unknown, fileName: string, request: number) {
@@ -138,21 +138,23 @@ export default function ComparePanel({
     requestAnimationFrame(() => trigger.current?.focus());
   }
 
-  async function downloadSummary(diffToExport: AssessmentDiff) {
+  async function downloadSummary(diffToExport: AssessmentDiff, ext: "txt" | "md") {
     if (exporting) return;
-    setExporting(true);
+    setExporting(ext);
     setExportStatus(undefined);
     setError(undefined);
     try {
-      const filename = fileNames.comparison(current.org.name || baseline?.assessment.org.name || "assessment", new Date());
-      const result = await platform.saveAs(filename, `${formatDiffText(diffToExport)}\n`, "text/plain;charset=utf-8");
+      const filename = fileNames.comparison(current.org.name || baseline?.assessment.org.name || "assessment", new Date(), ext);
+      const body = ext === "md" ? formatDiffMarkdown(diffToExport) : formatDiffText(diffToExport);
+      const mime = ext === "md" ? "text/markdown;charset=utf-8" : "text/plain;charset=utf-8";
+      const result = await platform.saveAs(filename, `${body}\n`, mime);
       if (result === "saved" || result === "downloaded") {
         setExportStatus(`Comparison summary saved as ${filename}.`);
       }
     } catch (e) {
       setError(`Couldn't export comparison summary: ${e instanceof Error ? e.message : String(e)}.`);
     } finally {
-      setExporting(false);
+      setExporting(null);
     }
   }
 
@@ -261,9 +263,14 @@ export default function ComparePanel({
               {baseline.assessment.updatedAt ? ` (${stampText(new Date(baseline.assessment.updatedAt))})` : ""} against
               this assessment.
             </p>
-            <Button variant="secondary" loading={exporting} onClick={() => void downloadSummary(diff)}>
-              Download summary (.txt)
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" loading={exporting === "txt"} disabled={exporting !== null} onClick={() => void downloadSummary(diff, "txt")}>
+                Download summary (.txt)
+              </Button>
+              <Button variant="secondary" loading={exporting === "md"} disabled={exporting !== null} onClick={() => void downloadSummary(diff, "md")}>
+                Download Markdown (.md)
+              </Button>
+            </div>
           </div>
           {exportStatus && (
             <p role="status" className="text-xs text-ok">

@@ -356,6 +356,8 @@ pnpm cg score a.crownguard.json
 pnpm cg render a.crownguard.json report.pdf
 # Once the assessment has at least one crown jewel (added in the web app, TUI or JSON):
 pnpm cg risk-register export a.crownguard.json --format xlsx --out risk-register.xlsx
+# Compare two snapshots over time as JSON, plain text or Markdown:
+pnpm cg diff q1.crownguard.json q2.crownguard.json --format markdown --out diff.md
 # Import an official SOC-CMM workbook and export Word (.docx) or CSV/XLSX reports:
 pnpm cg soc import soc-cmm.xlsx --org "Riverbend Health" --out soc.crownguard.json
 pnpm cg soc export soc.crownguard.json --format docx --out soc-maturity.docx

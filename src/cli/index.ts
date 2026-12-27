@@ -6,15 +6,15 @@
  */
 import { randomUUID } from "node:crypto";
 import { assertImportBytes, ImportLimitError } from "../imports/limits";
-import { readScanFile, readXlsxFile, writeTextAtomically } from "./readScanFile";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readScanFile, readXlsxFile, writeFileAtomically, writeTextAtomically } from "./readScanFile";
+import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { answerableQuestionIds } from "../content/schema";
 import { aboutRows, registerTable, toCsv } from "../engine/aiExport";
-import { diffAssessments, formatDiffText } from "../engine/diff";
+import { diffAssessments, formatDiffMarkdown, formatDiffText } from "../engine/diff";
 import { isEncryptedEnvelope } from "../format/crypto";
 import { emptyAssessment } from "../format/empty";
 import { detectSchemaVersion, migrate } from "../format/migrations";
@@ -53,7 +53,7 @@ Commands:
   new --org "Name" --platforms microsoft,aws [--out a.crownguard.json] [--force]
   import <assessment> <scan-file> [--tool ${toolChoices.join("|")}] [--overwrite] [--licence]
   score <assessment> [--format json|text]
-  diff <before.json> <after.json> [--format json|text]
+  diff <before.json> <after.json> [--format json|text|markdown] [--out file] [--force]
   render <assessment> <out.pdf> [--kind full|ai-register|soc]
   risk-register export <assessment> --format csv|xlsx --out file
   ai-register export <assessment> --format csv|xlsx --out file
@@ -78,9 +78,10 @@ const helpFor: Record<string, string> = {
   score: `cg score <assessment> [--format json|text]
   Posture, risks, domains, Essential Eight, roadmap, plus SOC/IDCF/AI when present.
   JSON is the default.`,
-  diff: `cg diff <before.json> <after.json> [--format json|text]
+  diff: `cg diff <before.json> <after.json> [--format json|text|markdown] [--out file] [--force]
   Compare an earlier baseline assessment with a later one: posture delta, crown-jewel risk changes,
-  closed gaps, regressions, Essential Eight shifts, and SOC / AI register deltas. JSON is the default.`,
+  closed gaps, regressions, Essential Eight shifts, and SOC / AI register deltas. JSON is the default.
+  Pass --out to write the output to a file (needs --force to overwrite an existing file).`,
   render: `cg render <assessment> <out.pdf> [--kind full|ai-register|soc]
   Render a PDF. Branding comes from the assessment file only.`,
   "risk-register": `cg risk-register export <assessment> --format csv|xlsx --out file
@@ -267,7 +268,7 @@ function cmdCatalogue(argv: string[]): number {
   const view = catalogueView(catalogue, values.platform);
   const json = JSON.stringify(view, null, 2);
   if (values.out) {
-    writeFileSync(values.out, json);
+    writeTextAtomically(values.out, json, true);
     err(`Wrote ${view.reduce((n, p) => n + p.questions.length, 0)} questions to ${values.out}`);
   } else out(view);
   return EXIT.OK;
@@ -413,16 +414,18 @@ function cmdDiff(argv: string[]): number {
     args: argv,
     options: {
       format: { type: "string", default: "json" },
+      out: { type: "string" },
+      force: { type: "boolean", default: false },
     },
     allowPositionals: true,
   });
   const [beforePath, afterPath] = positionals;
   if (!beforePath || !afterPath) {
-    err("usage: cg diff <before.json> <after.json> [--format json|text]");
+    err("usage: cg diff <before.json> <after.json> [--format json|text|markdown] [--out file] [--force]");
     return EXIT.INVALID;
   }
   const format = values.format ?? "json";
-  if (format !== "json" && format !== "text") {
+  if (format !== "json" && format !== "text" && format !== "markdown") {
     err(`unknown --format '${format}'`);
     return EXIT.INVALID;
   }
@@ -431,7 +434,21 @@ function cmdDiff(argv: string[]): number {
   const before = loadAssessment(beforePath, ids);
   const after = loadAssessment(afterPath, ids);
   const diff = diffAssessments(catalogue, before, after);
-  out(format === "text" ? formatDiffText(diff) : diff);
+  const rendered =
+    format === "text" ? formatDiffText(diff) : format === "markdown" ? formatDiffMarkdown(diff) : JSON.stringify(diff, null, 2);
+  if (values.out) {
+    try {
+      writeTextAtomically(values.out, `${rendered}\n`, Boolean(values.force));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      err(`${values.out} already exists; pass --force to replace it`);
+      return EXIT.INVALID;
+    }
+    err(`Wrote ${values.out}`);
+    out({ out: values.out, format });
+    return EXIT.OK;
+  }
+  out(format === "json" ? diff : rendered);
   return EXIT.OK;
 }
 
@@ -501,9 +518,9 @@ function cmdRiskRegisterExport(argv: string[]): number {
     return EXIT.INVALID;
   }
   if (values.format === "csv") {
-    writeFileSync(values.out, riskRegisterCsv(catalogue, assessment));
+    writeFileAtomically(values.out, riskRegisterCsv(catalogue, assessment), true);
   } else {
-    writeFileSync(values.out, buildRiskRegisterXlsx(catalogue, assessment));
+    writeFileAtomically(values.out, buildRiskRegisterXlsx(catalogue, assessment), true);
   }
   err(`Wrote ${values.out}`);
   out({ out: values.out, format: values.format, rows: inScopeJewels.length });
@@ -541,7 +558,7 @@ function cmdAiRegisterExport(argv: string[]): number {
   }
   const table = registerTable(catalogue, assessment);
   if (values.format === "csv") {
-    writeFileSync(values.out, toCsv(table));
+    writeFileAtomically(values.out, toCsv(table), true);
   } else {
     const bytes = buildXlsx([
       {
@@ -552,7 +569,7 @@ function cmdAiRegisterExport(argv: string[]): number {
       },
       { name: "About", rows: aboutRows(catalogue, assessment), widths: [18, 110] },
     ]);
-    writeFileSync(values.out, bytes);
+    writeFileAtomically(values.out, bytes, true);
   }
   err(`Wrote ${values.out}`);
   out({ out: values.out, format: values.format, rows: table.rows.length });
@@ -826,7 +843,7 @@ function cmdSocExport(argv: string[]): number {
     return EXIT.INVALID;
   }
   if (values.format === "docx") {
-    writeFileSync(values.out, buildSocDocx(catalogue, assessment));
+    writeFileAtomically(values.out, buildSocDocx(catalogue, assessment), true);
     err(`Wrote ${values.out}`);
     out({ out: values.out, format: values.format });
     return EXIT.OK;
@@ -837,9 +854,9 @@ function cmdSocExport(argv: string[]): number {
   }
   const rows = socAspectsTable(catalogue, assessment).rows.length;
   if (values.format === "csv") {
-    writeFileSync(values.out, socAspectsCsv(catalogue, assessment));
+    writeFileAtomically(values.out, socAspectsCsv(catalogue, assessment), true);
   } else {
-    writeFileSync(values.out, buildSocXlsx(catalogue, assessment));
+    writeFileAtomically(values.out, buildSocXlsx(catalogue, assessment), true);
   }
   err(`Wrote ${values.out}`);
   out({ out: values.out, format: values.format, rows });
