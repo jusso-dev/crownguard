@@ -26,6 +26,7 @@ import { groupApps, importedUseCase, readConsentExport } from "../imports/consen
 import { importSocCmmWorkbook } from "../imports/socCmm";
 import { readScan, resolveImporter, toolChoices } from "../imports";
 import { buildReport } from "../report/model";
+import { buildReportHtml } from "../report/html";
 import { renderPdfToFile } from "../report/nodePdf";
 import { documentFor } from "../report/render";
 import { buildRiskRegisterXlsx, riskRegisterCsv } from "../report/riskWorkbook";
@@ -53,7 +54,7 @@ Commands:
   import <assessment> <scan-file> [--tool ${toolChoices.join("|")}] [--overwrite] [--licence]
   score <assessment> [--format json|text]
   diff <before.json> <after.json> [--format json|text|markdown] [--out file] [--force]
-  render <assessment> <out.pdf> [--kind full|ai-register|soc]
+  render <assessment> <out.pdf|out.html> [--kind full|ai-register|soc]
   risk-register export <assessment> --format csv|xlsx --out file
   ai-register export <assessment> --format csv|xlsx --out file
   ai-register import-consent <file> [file2] [--into <assessment> | --out <file>] [--org "Name"] [--include known|high-reach|all] [--force]
@@ -81,8 +82,9 @@ const helpFor: Record<string, string> = {
   Compare an earlier baseline assessment with a later one: posture delta, crown-jewel risk changes,
   closed gaps, regressions, Essential Eight shifts, and SOC / AI register deltas. JSON is the default.
   Pass --out to write the output to a file (needs --force to overwrite an existing file).`,
-  render: `cg render <assessment> <out.pdf> [--kind full|ai-register|soc]
-  Render a PDF. Branding comes from the assessment file only.`,
+  render: `cg render <assessment> <out.pdf|out.html> [--kind full|ai-register|soc]
+  Render a PDF, or with an .html file name the full report as an accessible web page (--kind full only).
+  Branding comes from the assessment file only.`,
   "risk-register": `cg risk-register export <assessment> --format csv|xlsx --out file
   Export the crown-jewel risk register (CSV) or full risk register and roadmap workbook (XLSX).`,
   "ai-register": `cg ai-register export <assessment> --format csv|xlsx --out file
@@ -477,9 +479,9 @@ async function cmdRender(argv: string[]): Promise<number> {
     },
     allowPositionals: true,
   });
-  const [assessmentPath, outPdf] = positionals;
-  if (positionals.length !== 2 || !assessmentPath || !outPdf?.trim()) {
-    err("usage: cg render <assessment> <out.pdf> [--kind full|ai-register|soc]");
+  const [assessmentPath, outPath] = positionals;
+  if (positionals.length !== 2 || !assessmentPath || !outPath?.trim()) {
+    err("usage: cg render <assessment> <out.pdf|out.html> [--kind full|ai-register|soc]");
     return EXIT.INVALID;
   }
   const kind = values.kind ?? "full";
@@ -487,9 +489,14 @@ async function cmdRender(argv: string[]): Promise<number> {
     err(`unknown --kind '${kind}'`);
     return EXIT.INVALID;
   }
+  const webPage = /\.html?$/i.test(outPath.trim());
+  if (webPage && kind !== "full") {
+    err(`--kind ${kind} can't be written as a web page: use a .pdf file name, or cg ${kind} export`);
+    return EXIT.INVALID;
+  }
   const { catalogue } = catalogueOrThrow();
   const assessment = loadAssessment(assessmentPath, new Set(answerableQuestionIds(catalogue)));
-  const dest = resolve(outPdf);
+  const dest = resolve(outPath);
   if (kind === "ai-register" && !assessment.aiRegister?.entries.length) {
     err("assessment has no AI register entries");
     return EXIT.INVALID;
@@ -498,7 +505,8 @@ async function cmdRender(argv: string[]): Promise<number> {
     err("assessment has no SOC maturity answers");
     return EXIT.INVALID;
   }
-  await renderPdfToFile(documentFor(catalogue, kind === "full" ? "report" : kind, assessment), dest);
+  if (webPage) writeFileAtomically(dest, buildReportHtml(catalogue, assessment), true);
+  else await renderPdfToFile(documentFor(catalogue, kind === "full" ? "report" : kind, assessment), dest);
   err(`Wrote ${dest}`);
   out({ out: dest, kind });
   return EXIT.OK;

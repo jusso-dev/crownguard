@@ -20,7 +20,7 @@ Machine-readable JSON goes to **stdout**. Human messages go to **stderr**. Asses
 
 ## Safe file writes
 
-All file-writing commands except `cg render` (`catalogue --out`, `new`, `import`, `diff --out`, `risk-register export`, `ai-register export`, `ai-register import-consent`, `soc import`, `soc export` and `migrate --out`) use atomic, restrictive (`0600`) writes (`src/cli/readScanFile.ts`). When overwriting is not allowed (for example `new`, `diff --out`, `soc import --out` or `ai-register import-consent --out` without `--force`), files are created exclusively (`wx`, mode `0600`) so existing files are never clobbered. When overwriting or updating in place, output is written to a `0600` sibling temporary file, the existing destination's permissions are preserved on POSIX when present, and the file is atomically renamed into place so a mid-write error leaves the existing file intact without widening access. (`cg render` writes PDFs through `@react-pdf/renderer`'s file writer.)
+All file-writing commands except `cg render` (`catalogue --out`, `new`, `import`, `diff --out`, `risk-register export`, `ai-register export`, `ai-register import-consent`, `soc import`, `soc export` and `migrate --out`) use atomic, restrictive (`0600`) writes (`src/cli/readScanFile.ts`). When overwriting is not allowed (for example `new`, `diff --out`, `soc import --out` or `ai-register import-consent --out` without `--force`), files are created exclusively (`wx`, mode `0600`) so existing files are never clobbered. When overwriting or updating in place, output is written to a `0600` sibling temporary file, the existing destination's permissions are preserved on POSIX when present, and the file is atomically renamed into place so a mid-write error leaves the existing file intact without widening access. (`cg render` writes PDFs through `@react-pdf/renderer`'s file writer. Its `.html` output uses the same atomic write as the other commands, replacing an existing file as it does for a PDF.)
 
 ## Commands
 
@@ -80,13 +80,19 @@ When the earlier file had an owner or a due date on any open control, the compar
 are now closed, still open (with their current owner and due date, and whether they are overdue today) or no longer in
 scope.
 
-### Render PDF
+### Render a report
 
 ```sh
 pnpm cg render riverbend.crownguard.json report.pdf
 pnpm cg render riverbend.crownguard.json ai-register.pdf --kind ai-register
 # Requires an assessment with SOC maturity answers (from the SOC step or an imported SOC-CMM workbook):
 pnpm cg render soc-assessment.crownguard.json soc-maturity.pdf --kind soc
+```
+
+The PDF isn't tagged for screen readers. Give an `.html` file name to write the full report as an accessible web page instead, the same one the Report step downloads. It is available for full assessments only:
+
+```sh
+pnpm cg render riverbend.crownguard.json report.html
 ```
 
 ### Risk register export
