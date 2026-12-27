@@ -55,7 +55,7 @@ function SocWorkbookImportCard({ compact = false }: { compact?: boolean }) {
   return (
     <section className={compact ? "mb-6 rounded-[var(--radius-card)] border border-rule bg-surface" : "mt-4 rounded-[var(--radius-card)] border border-rule bg-surface"} aria-label="Import official SOC-CMM workbook">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-5">
-        <div className="min-w-0 flex-1">
+        <div className="w-full min-w-0 sm:w-auto sm:flex-1">
           <p className="text-sm font-medium text-ink">Already completed the official SOC-CMM Excel workbook?</p>
           <p className="mt-0.5 text-xs text-muted">
             Import your <span className="font-mono">.xlsx</span> file (SOC-CMM v2.3 or v2.4, Basic or Advanced, up to 25 MB)
