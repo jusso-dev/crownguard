@@ -72,22 +72,72 @@ test("nothing is asked when there is nothing to lose, or after Cancel", async ({
   expect(asked.messages).toEqual([]);
 });
 
+type Saved = { org: { name: string }; jewels: { id: string; name: string; assetType: string }[] };
+
+/** Open a file left on Crown jewels, so the step on screen doesn't change. */
+async function open(page: Page, org: string, change: (file: Saved) => object = () => ({})) {
+  const file = JSON.parse(readFileSync("e2e/fixtures/schema5.crownguard.json", "utf8")) as Saved;
+  file.org.name = org;
+  const buffer = Buffer.from(JSON.stringify({ ...file, progress: { step: 2, layout: 9 }, ...change(file) }));
+  await page.getByTestId("import-input").setInputFiles({ name: `${org}.crownguard.json`, mimeType: "application/json", buffer });
+}
+
 test("opening a file asks, then closes the form with the assessment it belonged to", async ({ page }) => {
   const asked = prompts(page);
   await description(page).fill("Holds patient records");
-  const file = JSON.parse(readFileSync("e2e/fixtures/schema5.crownguard.json", "utf8")) as { org: { name: string } };
-  file.org.name = "Wattle Creek Council";
-  // Left on Crown jewels too, so the step on screen doesn't change.
-  const buffer = Buffer.from(JSON.stringify({ ...file, progress: { step: 2, layout: 9 } }));
-  const open = () =>
-    page.getByTestId("import-input").setInputFiles({ name: "wattle.crownguard.json", mimeType: "application/json", buffer });
-
-  await open();
+  await open(page, "Wattle Creek Council");
   await expect.poll(() => asked.messages.length).toBe(1);
+  expect(asked.messages[0]).toMatch(/^Open Wattle Creek Council\? .+ Save file leaves out your changes to “.+” until you press Save crown jewel\.$/);
   await expect(description(page)).toHaveValue("Holds patient records");
 
   asked.accept = true;
-  await open();
+  await open(page, "Wattle Creek Council");
   await expect(page).toHaveTitle(/Crown jewels \| Wattle Creek Council/);
   await expect(description(page)).toHaveCount(0);
+});
+
+test("opening the same file again, or a newer one read-only, asks about the form alone", async ({ page }) => {
+  const asked = prompts(page);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  asked.accept = true;
+  await open(page, "Wattle Creek Council");
+  await expect(page).toHaveTitle(/Crown jewels \| Wattle Creek Council/);
+  asked.accept = false;
+  asked.messages.length = 0;
+
+  await add(page).click();
+  await description(page).fill("Holds patient records");
+  await open(page, "Wattle Creek Council");
+  await expect.poll(() => asked.messages.length).toBe(1);
+  await open(page, "Banksia Water", () => ({ schemaVersion: 99 }));
+  await page.getByRole("button", { name: "Open read-only" }).click();
+  await expect.poll(() => asked.messages.length).toBe(2);
+  for (const message of asked.messages) expect(message).toMatch(/^Discard your changes to “/);
+  await expect(description(page)).toHaveValue("Holds patient records");
+  await expect(page).toHaveTitle(/Wattle Creek Council/);
+
+  asked.accept = true;
+  await page.getByRole("button", { name: "Open read-only" }).click();
+  await expect(page).toHaveTitle(/Banksia Water/);
+});
+
+test("closing one form leaves another protected when a file gave both crown jewels the same id", async ({ page }) => {
+  const asked = prompts(page);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  asked.accept = true;
+  await open(page, "Wattle Creek Council", ({ jewels: [first] }) => ({
+    jewels: [first, { ...first, name: "Global admins", assetType: "ms-privileged-roles" }],
+  }));
+  await expect(page).toHaveTitle(/Crown jewels \| Wattle Creek Council/);
+  asked.messages.length = 0;
+  for (const name of ["Entra ID tenant", "Global admins"]) await page.getByRole("button", { name: `Edit ${name}` }).click();
+  await description(page).first().fill("First");
+  await description(page).last().fill("Second");
+  await page.getByRole("button", { name: "Cancel" }).first().click();
+  await expect(description(page)).toHaveCount(1);
+
+  asked.accept = false;
+  await steps(page).getByRole("button", { name: /Environment/ }).click();
+  await expect.poll(() => asked.messages).toEqual([expect.stringMatching(/^Discard your changes to “Global admins”\?/)]);
+  await expect(description(page)).toHaveValue("Second");
 });

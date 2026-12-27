@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { catalogue } from "../../content/catalogue";
 import { useEnsurePlatforms } from "../../content/useCatalogue";
 import { tiers, type AssetType, type Tier } from "../../content/schema";
@@ -84,6 +84,7 @@ export function JewelsStep() {
 function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) {
   const { assessment, removeJewel } = useStore();
   const [editing, setEditing] = useState<CrownJewel | null>(null);
+  const formId = useId();
   const addRef = useRef<HTMLButtonElement>(null);
   const jewels = assessment.jewels.filter((j) => j.platform === platform && j.assetType === asset.id);
   const closeForm = () => {
@@ -93,7 +94,7 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
 
   /** Swap the open form for another crown jewel's. The one already open stays as it is. */
   const edit = async (next: CrownJewel) => {
-    if (editing && (editing.id === next.id || !(await mayDiscardDraft(editing.id)))) return;
+    if (editing && (editing.id === next.id || !(await mayDiscardDraft(formId)))) return;
     setEditing(next);
   };
 
@@ -159,7 +160,7 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
           ))}
         </ul>
       )}
-      {editing && <JewelForm key={editing.id} asset={asset} initial={editing} onDone={closeForm} />}
+      {editing && <JewelForm key={editing.id} formId={formId} asset={asset} initial={editing} onDone={closeForm} />}
     </Card>
   );
 }
@@ -171,13 +172,13 @@ function removalWarning(jewel: CrownJewel, { aiRegister }: Assessment): string {
   return `Remove “${jewel.name.trim() || "this crown jewel"}”? Its ratings, exposures and description will be lost.${links}`;
 }
 
-function JewelForm({ asset, initial, onDone }: { asset: AssetType; initial: CrownJewel; onDone: () => void }) {
+function JewelForm({ formId, asset, initial, onDone }: { formId: string; asset: AssetType; initial: CrownJewel; onDone: () => void }) {
   const upsertJewel = useStore((s) => s.upsertJewel);
   const [j, setJ] = useState(initial);
   const set = (patch: Partial<CrownJewel>) => setJ((x) => ({ ...x, ...patch }));
   const toggle = <T,>(list: T[], v: T, on: boolean) => (on ? [...list, v] : list.filter((x) => x !== v));
   const impact = impactBreakdown(j);
-  useDraft(initial.id, j.name.trim() || asset.name, JSON.stringify(j) !== JSON.stringify(initial));
+  useDraft(formId, j.name.trim() || asset.name, JSON.stringify(j) !== JSON.stringify(initial));
 
   return (
     <form
@@ -185,7 +186,7 @@ function JewelForm({ asset, initial, onDone }: { asset: AssetType; initial: Crow
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) {
           e.preventDefault();
-          void mayDiscardDraft(initial.id).then((ok) => ok && onDone());
+          void mayDiscardDraft(formId).then((ok) => ok && onDone());
         }
       }}
       onSubmit={(e) => {

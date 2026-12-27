@@ -9,7 +9,7 @@ import { detectSchemaVersion } from "./format/migrations";
 import { SCHEMA_VERSION, type Assessment } from "./format/schema";
 import { afterStepChange } from "./wizard/a11y";
 import { confirmAction } from "./wizard/confirmAction";
-import { hasDrafts, mayDiscardDraft } from "./wizard/drafts";
+import { draftNote, hasDrafts, mayDiscardDraft } from "./wizard/drafts";
 import { useNow } from "./wizard/useNow";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
@@ -778,35 +778,37 @@ export function App() {
   /** Ask before `name` replaces an open assessment with work that may not be in a file. */
   const confirmReplace = (name: string) =>
     confirmAction(
-      `Open ${name}? It will replace ${useStore.getState().assessment.org.name.trim() || "the assessment you have open"} ${HERE}, which has work that may not be saved to a file. Choose Cancel, then Save file, if you want to keep it.`,
+      `Open ${name}? It will replace ${useStore.getState().assessment.org.name.trim() || "the assessment you have open"} ${HERE}, which has work that may not be saved to a file. Choose Cancel, then Save file, if you want to keep it.${draftNote()}`,
     );
 
   /** Show a file this build only partly understands, without any risk of writing it back over the user's work. */
   async function openReadOnly(a: Assessment) {
-    // The autosaved copy is left alone and comes back on reload, unless this tab's work isn't being kept.
-    if ((isEphemeralMode() || heldOnlyHere(useStore.getState().assessment)) && hasUnsavedWork() && !(await confirmReplace(a.org.name.trim() || "this file"))) return;
     const seq = ++openSeq.current;
     startImportBusy.current = false;
     setStartImport(null);
-    void ensurePlatforms(a.platforms).then(
-      () => {
-        if (seq !== openSeq.current) return;
-        useStore.getState().setReadOnly(true);
-        load(a);
-        saver.reset();
-        lastSavedAssessment.current = undefined;
-        setFileSave(undefined);
-        setScreen("wizard");
-        setNotice({
-          kind: "warn",
-          text: `Opened ${a.org.name || "assessment"} read-only. Nothing will be saved from here; reload the page to update crownguard before you work on this file.`,
-        });
-      },
-      (e: unknown) => {
-        if (seq !== openSeq.current) return;
-        setNotice({ kind: "error", text: `Couldn't load platform content for that file: ${e instanceof Error ? e.message : String(e)}` });
-      },
-    );
+    try {
+      await ensurePlatforms(a.platforms);
+    } catch (e: unknown) {
+      if (seq !== openSeq.current) return;
+      setNotice({ kind: "error", text: `Couldn't load platform content for that file: ${e instanceof Error ? e.message : String(e)}` });
+      return;
+    }
+    if (seq !== openSeq.current) return;
+    // The autosaved copy is left alone and comes back on reload, unless this tab's work isn't being kept. A form still
+    // being filled in never comes back.
+    const lost = (isEphemeralMode() || heldOnlyHere(useStore.getState().assessment)) && hasUnsavedWork();
+    if (!(await (lost ? confirmReplace(a.org.name.trim() || "this file") : mayDiscardDraft()))) return;
+    if (seq !== openSeq.current) return;
+    useStore.getState().setReadOnly(true);
+    load(a);
+    saver.reset();
+    lastSavedAssessment.current = undefined;
+    setFileSave(undefined);
+    setScreen("wizard");
+    setNotice({
+      kind: "warn",
+      text: `Opened ${a.org.name || "assessment"} read-only. Nothing will be saved from here; reload the page to update crownguard before you work on this file.`,
+    });
   }
 
   async function acceptParsed(
@@ -825,8 +827,10 @@ export function App() {
       return;
     }
     if (seq !== openSeq.current) return;
-    if (hasUnsavedWork() && !sameWork(useStore.getState().assessment, parsed.assessment)) {
-      const replace = await confirmReplace(parsed.assessment.org.name.trim() || file?.name || "this file");
+    const lost = hasUnsavedWork() && !sameWork(useStore.getState().assessment, parsed.assessment);
+    if (lost || hasDrafts()) {
+      // Opening the same work again loses only a form still being filled in.
+      const replace = await (lost ? confirmReplace(parsed.assessment.org.name.trim() || file?.name || "this file") : mayDiscardDraft());
       if (seq !== openSeq.current) return;
       if (!replace) {
         // An encrypted file's passphrase form has gone, so its instruction and focus go too.
@@ -997,7 +1001,7 @@ export function App() {
   }
 
   async function startNew() {
-    if (!hasWork(assessment) || await confirmAction(`Start a new assessment? The current one will be removed from ${THIS}.${alsoRemovesOtherTab()} Choose Cancel, then Save file, if you want to keep it.`)) closeAssessment("start");
+    if (!hasWork(assessment) || await confirmAction(`Start a new assessment? The current one will be removed from ${THIS}.${alsoRemovesOtherTab()} Choose Cancel, then Save file, if you want to keep it.${draftNote()}`)) closeAssessment("start");
   }
 
   /** Start a standalone SOC maturity assessment directly from an official SOC-CMM Excel workbook (.xlsx). */
@@ -1147,7 +1151,7 @@ export function App() {
   }
 
   async function onClear() {
-    if (await confirmAction(`Remove this assessment from ${THIS}?${alsoRemovesOtherTab()} Use Save file first if you want to keep it.`)) closeAssessment("start");
+    if (await confirmAction(`Remove this assessment from ${THIS}?${alsoRemovesOtherTab()} Use Save file first if you want to keep it.${draftNote()}`)) closeAssessment("start");
   }
 
   /** The platform's file picker: a native dialog on desktop, the page's hidden file input on the web. */
