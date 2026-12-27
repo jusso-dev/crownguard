@@ -177,10 +177,12 @@ Risk for each crown jewel is impact × likelihood on a 5×5 matrix, recalculated
 control posture, answer confidence, an expandable scoring-method guide, an interactive risk heatmap with band legend,
 crown jewels ranked by risk (select any crown jewel to inspect its exact impact and likelihood derivation and jump
 straight to its open controls), posture by domain, indicative Essential Eight maturity and the SOC maturity and AI
-register summaries when included. The optional "Show ASD Essentials" picker adds indicative Essentials ratings for the
-enterprise IT or cloud chapter to the report, beside the Essential Eight. Expand **Compare with an earlier assessment**
-to diff against a saved `.crownguard.json` baseline (plain or passphrase-protected, decrypted in memory only) and export
-the comparison summary as `.txt` or `.md`.
+register summaries when included. **What to fix first** lists the top five actions from the report's roadmap and
+projects your posture and each crown jewel's risk if you complete them, the first 30 or 60 days, or every open action.
+The optional "Show ASD Essentials" picker adds indicative Essentials ratings for the enterprise IT or cloud chapter to
+the report, beside the Essential Eight. Expand **Compare with an earlier assessment** to diff against a saved
+`.crownguard.json` baseline (plain or passphrase-protected, decrypted in memory only) and export the comparison
+summary as `.txt` or `.md`.
 
 <table>
   <tr>

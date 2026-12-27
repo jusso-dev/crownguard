@@ -180,6 +180,78 @@ test("Crown jewels live impact preview, Review scoring breakdown, interactive he
   await expect(page.getByRole("heading", { level: 1, name: "How well are they protected?" })).toBeVisible();
 });
 
+test("What to fix first ranks open gaps and its projection matches the scores once the fixes are recorded", async ({ page }) => {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.locator("form").first().getByLabel("Name").fill("Primary Identity Tenant");
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await next(page);
+
+  // Answer everything Yes except the first two questions, so only those two stay on the roadmap.
+  const chips = page.getByRole("button", { name: /\d+\/\d+$/ });
+  const open: string[] = [];
+  for (let c = 0; c < (await chips.count()); c++) {
+    await chips.nth(c).click();
+    const cards = page.locator("article[data-question]");
+    for (let i = 0; i < (await cards.count()); i++) {
+      const isOpen = open.length < 2;
+      if (isOpen) open.push((await cards.nth(i).getAttribute("data-question"))!);
+      await cards.nth(i).getByRole("radio", { name: isOpen ? "No" : "Yes", exact: true }).click();
+    }
+  }
+
+  const review = page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ });
+  await review.click();
+  const card = page.getByTestId("fix-first");
+  await expect(card.getByRole("listitem")).toHaveCount(2);
+  for (const id of open) await expect(card).toContainText(id);
+
+  // Two open actions: "Every open action" would repeat the top of the list, so there is only one choice.
+  const scope = card.getByLabel("Projected risk if you complete");
+  await expect(scope.locator("option")).toHaveText(["The actions listed above (2 actions)"]);
+  const projection = card.getByTestId("fix-projection");
+  await expect(projection).toContainText("to 100%.");
+  const row = card.getByRole("row", { name: /Primary Identity Tenant/ });
+  const projected = (await row.getByRole("cell").last().innerText()).replace(/\s+/g, " ").trim();
+
+  const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(axe.violations, axe.violations.map((v) => v.id).join(", ")).toEqual([]);
+
+  // Record both fixes from the card's own links; the real score then equals the projection.
+  for (const id of open) {
+    await card.getByRole("button", { name: `Edit in Controls: ${id}` }).click();
+    await page.locator(`article[data-question="${id}"]`).getByRole("radio", { name: "Yes", exact: true }).click();
+    await review.click();
+  }
+  await expect(card).toHaveCount(0);
+  const scored = page.getByRole("region", { name: "Crown jewels by risk" }).getByRole("row", { name: /Primary Identity Tenant/ });
+  expect((await scored.getByRole("cell").nth(3).innerText()).replace(/\s+/g, " ").trim()).toBe(projected);
+});
+
+test("What to fix first widens its projection by roadmap phase", async ({ page }) => {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+
+  const card = page.getByTestId("fix-first");
+  await expect(card.getByRole("listitem")).toHaveCount(5);
+  await expect(card).toContainText(/\+ \d+ further actions in the report's roadmap/);
+  const scope = card.getByLabel("Projected risk if you complete");
+  await expect(scope.locator("option")).toHaveCount(4);
+
+  const projectedPosture = async () => Number(/to (\d+)%/.exec(await card.getByTestId("fix-projection").innerText())![1]);
+  const seen: number[] = [];
+  for (const id of ["top", "30", "60", "all"]) {
+    await scope.selectOption(id);
+    seen.push(await projectedPosture());
+  }
+  expect(seen).toEqual([...seen].sort((a, b) => a - b));
+  expect(seen[0]).toBeLessThan(100);
+  expect(seen[3]).toBe(100);
+  await expect(card.getByRole("region", { name: "Projected crown jewel risk" })).toBeVisible();
+});
+
 test("Report step downloads CSV risk register and conditional XLSX workbook (Not applicable sheet only when justified)", async ({ page }) => {
   await startMicrosoft(page);
   await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
