@@ -1233,7 +1233,7 @@ export function App() {
       <div id="step-announce" className="sr-only" aria-live="polite" aria-atomic="true" />
       <LegacyOriginBanner />
       <RecoveryDownload />
-      <header ref={header} className="sticky top-0 z-10 border-b border-rule bg-paper/90 backdrop-blur-sm [overflow-anchor:none]">
+      <header ref={header} className="sticky top-0 z-10 border-b border-rule bg-paper/90 backdrop-blur-sm [overflow-anchor:none] [@media(max-height:30rem)]:static">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6">
           <div className="mr-auto flex min-w-0 items-center gap-3">
             <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-7 w-7 shrink-0" />
@@ -1271,7 +1271,7 @@ export function App() {
             </Button>
           </div>
         </div>
-        {!readOnly && <OtherTabNotice onKept={() => setNotice({ kind: "ok", text: "This tab is saving again. The other tab will stop." })} />}
+        {!readOnly && <OtherTabNotice onKept={() => setNotice({ kind: "ok", text: `This tab is saving again. Its version is now the one kept in ${THIS}.` })} />}
         {notice && (
           // Keyed by kind so a change between error and status remounts the live region with its new role.
           <div key={notice.kind} role={notice.kind === "error" ? "alert" : "status"} className={`border-t px-4 py-2 text-sm sm:px-6 ${noticeStyle[notice.kind]}`}>

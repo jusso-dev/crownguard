@@ -77,11 +77,11 @@ test("an assessment removed in one tab isn't put back by another", async ({ page
   const second = await secondTab(page);
   prompts(second).accept = true;
   await second.getByRole("button", { name: "Remove from this browser" }).click();
-  await expect(page.getByRole("alert")).toContainText("Another tab removed this assessment from this browser.");
+  await expect(page.getByRole("alert")).toContainText("Another tab removed the saved assessment, so this tab has stopped saving.");
   await orgName(page).fill("Riverbend Health, edited");
   expect(await stored(page)).toBe("");
 
-  await page.getByRole("button", { name: "Keep it" }).click();
+  await page.getByRole("button", { name: "Keep it in this browser" }).click();
   expect(await stored(page)).toContain("Riverbend Health, edited");
 });
 
@@ -89,8 +89,8 @@ test("a passphrase or no-saving choice in one tab isn't undone by another", asyn
   const second = await secondTab(page);
   await second.reload();
   await second.getByRole("button", { name: "Protect with a passphrase" }).click();
-  await second.getByLabel("Passphrase", { exact: true }).fill("correct horse battery");
-  await second.getByLabel("Confirm passphrase").fill("correct horse battery");
+  await second.locator("#resume-pass").fill("correct horse battery");
+  await second.locator("#resume-confirm").fill("correct horse battery");
   await second.getByRole("button", { name: "Apply passphrase" }).click();
   await expect(page.getByRole("alert")).toContainText("Another tab protected the saved assessment with a passphrase");
   await expect(page.getByRole("button", { name: "Keep this tab’s version" })).toHaveCount(0);
@@ -114,8 +114,23 @@ test("a tab left on the start screen offers the assessment begun in another", as
   await waiting.goto("./");
   await first.getByRole("button", { name: "Full crown-jewel assessment" }).click();
   await orgName(first).fill("Wattle Creek Council");
-  await expect(waiting.getByRole("alert")).toContainText("Another tab has saved an assessment.");
+  await expect(waiting.getByRole("alert")).toContainText("Another tab has started an assessment.");
   await expect(waiting.getByRole("button", { name: "Keep this tab’s version" })).toHaveCount(0);
-  await waiting.getByRole("button", { name: "Open that assessment" }).click();
+  await waiting.getByRole("button", { name: "Switch to that assessment" }).click();
   await expect(waiting.getByRole("heading", { name: "Wattle Creek Council" })).toBeVisible();
+});
+
+test("a tab that has stopped saving says why a passphrase wasn't applied", async ({ page }) => {
+  const second = await secondTab(page);
+  // Back on the "Welcome back" screen, where the passphrase is set.
+  await page.reload();
+  await orgName(second).fill("Second tab");
+  await expect(notSaving(page)).toBeVisible();
+  await page.getByRole("button", { name: "Protect with a passphrase" }).click();
+  await page.locator("#resume-pass").fill("correct horse battery");
+  await page.locator("#resume-confirm").fill("correct horse battery");
+  await page.getByRole("button", { name: "Apply passphrase" }).click();
+  await expect(page.getByText(/^Passphrase not applied, because this tab has stopped saving/)).toBeVisible();
+  expect(await stored(page)).toContain("Second tab");
+  expect(await stored(page)).not.toContain("crownguardEncrypted");
 });

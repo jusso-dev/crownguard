@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Button, Field, inputClass } from "./ui";
-import { isEphemeralMode, protectionError, protectionOperation, protectionSnapshot, setEphemeralMode, subscribeProtection } from "./persistence";
+import { isEphemeralMode, otherTabSnapshot, protectionError, protectionOperation, protectionSnapshot, setEphemeralMode, subscribeProtection } from "./persistence";
 import { getSessionPassphrase, hasSessionPassphrase } from "./sessionSecrets";
 import { confirmAction } from "./confirmAction";
 import { alsoRemovesOtherTab } from "./OtherTabNotice";
@@ -40,6 +40,7 @@ export function PassphraseFields({
   onApplied?: (protectedWithPassphrase: boolean) => void;
 }) {
   const protection = useSyncExternalStore(subscribeProtection, protectionSnapshot, protectionSnapshot);
+  const otherTab = useSyncExternalStore(subscribeProtection, otherTabSnapshot);
   const ephemeral = useEphemeralMode();
   const pending = protection === "pending";
   const active = hasSessionPassphrase();
@@ -90,6 +91,10 @@ export function PassphraseFields({
     const operation = applyProtection(pass);
     const revision = protectionOperation();
     const ok = await operation;
+    if (mounted.current && !ok && otherTabSnapshot()) {
+      setError({ field: "confirm", message: "Passphrase not applied, because this tab has stopped saving. See the message at the top of the page." });
+      return;
+    }
     if (!mounted.current || !ok || protectionOperation() !== revision) return;
     setPass("");
     setConfirm("");
@@ -129,7 +134,7 @@ export function PassphraseFields({
           <Button ref={triggerRef} variant="secondary" disabled={pending} onClick={() => setOpen(true)}>
             Change passphrase
           </Button>
-          <Button variant="ghost" disabled={pending} onClick={() => void clearProtection()}>
+          <Button variant="ghost" disabled={pending || otherTab !== undefined} onClick={() => void clearProtection()}>
             Remove protection
           </Button>
         </div>
