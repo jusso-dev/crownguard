@@ -3,6 +3,7 @@ import { Button, Field, inputClass } from "./ui";
 import { isEphemeralMode, protectionError, protectionOperation, protectionSnapshot, setEphemeralMode, subscribeProtection } from "./persistence";
 import { getSessionPassphrase, hasSessionPassphrase } from "./sessionSecrets";
 import { confirmAction } from "./confirmAction";
+import { alsoRemovesOtherTab } from "./OtherTabNotice";
 import { applyProtection } from "./store";
 import { unlockProgress } from "./unlock";
 import { HERE, THIS } from "./where";
@@ -242,7 +243,7 @@ export function EphemeralToggle({
     if (next) {
       if (
         !(await confirmAction(
-          `Don't keep this assessment ${HERE}? Use Save file first if you want a copy. Reloading will lose the assessment. The choice itself is remembered.`,
+          `Don't keep this assessment ${HERE}?${alsoRemovesOtherTab()} Use Save file first if you want a copy. Reloading will lose the assessment. The choice itself is remembered.`,
         ))
       ) {
         return;

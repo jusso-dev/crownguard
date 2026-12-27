@@ -90,6 +90,15 @@ export const webPlatform: Platform = {
     return "downloaded";
   },
   confirm: async (message) => window.confirm(message),
+  watchAutosave: (changed) => {
+    // `storage` fires only in the other tabs. A page brought back by the Back button missed any sent while it was away.
+    window.addEventListener("storage", changed);
+    window.addEventListener("pageshow", changed);
+    return () => {
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("pageshow", changed);
+    };
+  },
   autosaveError: () => undefined,
   listRecent: async () => [],
   onOpenRequest: () => () => {},

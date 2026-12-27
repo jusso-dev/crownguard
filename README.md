@@ -351,6 +351,7 @@ Nothing you enter is sent anywhere. Progress is kept in this browser under `crow
 - **Optional passphrase:** encrypts the autosaved copy and any file you save while it is set (WebCrypto PBKDF2-SHA-256 + AES-GCM). The passphrase stays in memory only for this visit; there is no recovery if you forget it.
 - **Don't keep this assessment in this browser:** assessment data stays in memory only (not `sessionStorage`). Reloading loses it. A small mode flag may remain so the choice survives a reload.
 - **Remove from this browser:** clears the storage key and drops the in-memory assessment immediately.
+- **Two tabs, one assessment:** the browser keeps one assessment. If you change it in a second tab, the first tab stops saving and asks which version to keep, so neither overwrites the other without asking. A passphrase or "don't keep" choice made in one tab isn't undone by the other.
 - **Crash recovery stays local:** if an unexpected rendering error occurs, a local recovery screen lets you download your in-memory progress as a `.crownguard.json` backup (encrypted with your active session passphrase when set; withheld for locked or read-only newer-schema assessments) and confirms before reloading over unsaved no-persistence edits. Nothing is sent over the network.
 
 Browser storage is per origin. On GitHub Pages that origin is shared by every Pages site under the same account.
