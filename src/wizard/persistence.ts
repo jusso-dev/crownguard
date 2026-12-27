@@ -138,9 +138,12 @@ let seen: string | null | undefined;
 /** The assessment this tab last had stored. */
 let kept: Assessment | undefined;
 
-/** Whether this tab has stopped saving while it holds something that isn't stored. */
+/** Set while the version the user chose to keep is on its way to storage. */
+let keeping = false;
+
+/** Whether this tab holds something that isn't stored, because it stopped saving or hasn't finished taking over. */
 export const heldOnlyHere = (current: Assessment) =>
-  otherTab === "removed" || (otherTab !== undefined && !(kept && sameWork(kept, current)));
+  keeping || otherTab === "removed" || (otherTab !== undefined && !(kept && sameWork(kept, current)));
 
 /** What's stored now, or undefined when the browser won't say. */
 function stored(key: string): string | null | undefined {
@@ -227,7 +230,12 @@ export async function keepOverOtherTab(save: () => unknown): Promise<boolean> {
   // Set again only by a save that reached storage.
   kept = undefined;
   otherTab = undefined;
-  await save();
+  keeping = true;
+  try {
+    await save();
+  } finally {
+    keeping = false;
+  }
   if (kept === undefined) {
     kept = before;
     otherTab ??= was;

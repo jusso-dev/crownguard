@@ -190,6 +190,21 @@ describe("another tab saving to the same browser", () => {
     expect(disk.items.get(STORAGE_KEY)).toContain("Mine, edited");
   });
 
+  it("still holds the work while the version the user kept is being encrypted", async () => {
+    const { theirs, hear } = await twoTabs();
+    setSessionPassphrase("my-passphrase");
+    theirs(JSON.stringify(value(named("Theirs"))));
+    hear();
+    const edited = named("Mine, edited");
+    const { release } = gateFirstEncrypt();
+    const keeping = keepOverOtherTab(() => checkedStorage.setItem(STORAGE_KEY, value(edited)));
+    await Promise.resolve();
+    expect(heldOnlyHere(edited)).toBe(true);
+    release();
+    expect(await keeping).toBe(true);
+    expect(heldOnlyHere(edited)).toBe(false);
+  });
+
   it("unlocks the copy another tab saved while an older one was being decrypted", async () => {
     const { disk, theirs, hear } = await twoTabs();
     const pass = "shared-passphrase";
