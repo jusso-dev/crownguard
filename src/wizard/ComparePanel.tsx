@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { allQuestionIds, catalogue, ensurePlatforms } from "../content/catalogue";
-import { diffAssessments, formatDiffMarkdown, formatDiffText, type AssessmentDiff } from "../engine/diff";
+import { diffAssessments, formatDiffMarkdown, formatDiffText, planSummary, type AssessmentDiff } from "../engine/diff";
 import { pct } from "../engine/percent";
 import { riskScore } from "../engine/risk";
+import { planText } from "../engine/roadmap";
 import { decryptJson, isEncryptedEnvelope, type EncryptedEnvelope } from "../format/crypto";
 import { parseAssessment } from "../format/parse";
 import type { Assessment } from "../format/schema";
@@ -439,6 +440,35 @@ export default function ComparePanel({
                       </li>
                     ))}
                   </ul>
+                </div>
+              )}
+
+              {diff.plan && (
+                <div className="rounded-[var(--radius-control)] border border-rule bg-paper p-3.5 text-xs" data-testid="compare-plan">
+                  <h3 className="font-semibold text-ink">Planned actions</h3>
+                  <p className="mt-1 text-ink-2">{planSummary(diff.plan)}</p>
+                  {diff.plan.open.length > 0 && (
+                    <ul className="mt-2 space-y-2 text-ink">
+                      {diff.plan.open.slice(0, 8).map((a) => (
+                        <li key={a.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="font-mono text-[0.6875rem] text-muted">{a.id}</span>
+                          <span>{a.question}</span>
+                          <span className={`font-medium ${a.overdue ? "text-danger" : "text-ink-2"}`}>{planText(a, a.overdue)}</span>
+                          {onJumpToControl && a.platform && (
+                            <button
+                              type="button"
+                              aria-label={`Edit in Controls: ${a.id}`}
+                              className="font-medium text-accent underline decoration-accent/30 underline-offset-2"
+                              onClick={() => onJumpToControl(a.platform, a.domain, a.id)}
+                            >
+                              Edit in Controls
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {diff.plan.open.length > 8 && <p className="mt-2 text-muted">+ {diff.plan.open.length - 8} more in the downloaded Markdown summary.</p>}
                 </div>
               )}
 

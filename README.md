@@ -89,8 +89,9 @@ logo and colours.
 - **Offline baseline comparison.** On the Review step (full, SOC maturity or AI register), compare your current
   assessment against an earlier `.crownguard.json` snapshot (plain or passphrase-protected, decrypted strictly in memory
   without changing your active assessment, local storage or session passphrase). Track posture movement, crown-jewel
-  risk changes, closed gaps, regressions, indicative Essential Eight shifts and SOC or AI register deltas, and export
-  the summary as plain text (`.txt`) or Markdown (`.md`). The same comparison engine runs headlessly via `pnpm cg diff`.
+  risk changes, closed gaps, regressions, indicative Essential Eight shifts and SOC or AI register deltas, see which
+  actions planned back then are closed, still open or overdue, and export the summary as plain text (`.txt`) or Markdown
+  (`.md`). The same comparison engine runs headlessly via `pnpm cg diff`.
 
 ## A tour
 

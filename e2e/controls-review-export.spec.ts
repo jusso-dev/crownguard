@@ -586,6 +586,36 @@ test("Review step compares against an earlier saved baseline locally with access
   await expect(page.getByRole("heading", { level: 1, name: "How well are they protected?" })).toBeVisible();
 });
 
+test("comparing with an earlier assessment shows what became of the actions planned in it", async ({ page }) => {
+  const panel = await openPlanner(page);
+  const ids = await panel.getByLabel(/^Owner for/).evaluateAll((els) => els.map((e) => e.getAttribute("aria-describedby")!.replace(/-action$/, "")));
+  const [done, late] = ids;
+  await panel.getByLabel(`Owner for ${done}`).fill("Alex Chen");
+  await panel.getByLabel(`Owner for ${late}`).fill("Priya Nair");
+  await panel.getByLabel(`Due date for ${late}`).fill("2020-01-15");
+  const saveDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save file" }).click();
+  const earlier = await readFile(await (await saveDl).path());
+
+  await panel.getByRole("button", { name: `Edit in Controls: ${done}` }).click();
+  await page.locator(`article[data-question="${done}"]`).getByRole("radio", { name: "Yes", exact: true }).click();
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+
+  const compare = page.getByTestId("compare-baseline");
+  await compare.locator("summary").first().click();
+  await compare.getByTestId("compare-baseline-input").setInputFiles({ name: "q1.crownguard.json", mimeType: "application/json", buffer: earlier });
+  const plan = page.getByTestId("compare-plan");
+  await expect(plan).toContainText("Of 2 actions planned in the earlier assessment, 1 is closed and 1 is still open (1 overdue).");
+  await expect(plan.getByRole("listitem")).toHaveCount(1);
+  await expect(plan.getByRole("listitem")).toContainText("Owner: Priya Nair · due 15 January 2020 (overdue)");
+
+  const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(axe.violations, axe.violations.map((v) => v.id).join(", ")).toEqual([]);
+
+  await plan.getByRole("button", { name: `Edit in Controls: ${late}` }).click();
+  await expect(page.locator(`article[data-question="${late}"]`).getByRole("heading")).toBeFocused();
+});
+
 test("Review step decrypts a passphrase-protected baseline in memory without changing the active assessment", async ({ page }) => {
   await startMicrosoft(page);
   await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();

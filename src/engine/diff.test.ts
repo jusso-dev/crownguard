@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { emptyAssessment } from "../format/empty";
 import { exampleEntries } from "./aiExamples";
-import { diffAssessments, formatDiffMarkdown, formatDiffText } from "./diff";
+import { diffAssessments, formatDiffMarkdown, formatDiffText, planSummary } from "./diff";
+import { assessmentRoadmap } from "./roadmap";
 import { fixtureAssessment } from "./fixture";
 
 const { catalogue } = loadCatalogueFromDisk();
@@ -233,5 +234,79 @@ describe("assessment comparison (diffAssessments)", () => {
     const regDiff = diffAssessments(catalogue, regBefore, regAfter);
     expect(formatDiffText(regDiff)).toContain("... and 2 more");
     expect(formatDiffMarkdown(regDiff)).toContain("| Control changes | - | - | 0 closed, 0 improved, 12 regressed, 0 other |");
+  });
+});
+
+describe("planned actions in a comparison", () => {
+  const AT = new Date(2027, 1, 1, 9, 0);
+
+  function quarter() {
+    const before = fixtureAssessment(catalogue, ["microsoft", "aws"]);
+    const ids = assessmentRoadmap(catalogue, before).filter((r) => r.question.id.startsWith("MS-")).map((r) => r.question.id);
+    const aws = assessmentRoadmap(catalogue, before).find((r) => r.question.id.startsWith("AWS-"))!.question.id;
+    const [done, na, overdue, later, undated] = ids;
+    before.actions = {
+      [done]: { owner: "Alex Chen", due: "2027-01-10" },
+      [na]: { owner: "Alex Chen" },
+      [overdue]: { owner: "Priya Nair", due: "2027-01-15" },
+      [later]: { owner: "Sam | Ops", due: "2027-01-20" },
+      [undated]: { owner: "Alex Chen" },
+      [aws]: { due: "2027-01-31" },
+    };
+    const after = structuredClone(before);
+    after.platforms = ["microsoft"];
+    after.answers[done] = "yes";
+    after.answers[na] = "na";
+    after.notes[na] = "Not used here.";
+    after.actions![later] = { owner: "Sam | Ops", due: "2027-03-31" };
+    return { before, after, done, na, overdue, later, undated, aws };
+  }
+
+  it("sorts what was planned into closed, still open and no longer in scope, using the plan as it stands now", () => {
+    const { before, after, done, na, overdue, later, undated, aws } = quarter();
+    const { plan } = diffAssessments(catalogue, before, after, AT);
+    expect(plan).toMatchObject({ planned: 6, outOfScope: [aws] });
+    expect([...plan!.closed].sort()).toEqual([done, na].sort());
+    expect(plan!.open.map((a) => [a.id, a.owner, a.due, a.overdue])).toEqual([
+      [overdue, "Priya Nair", "2027-01-15", true],
+      [later, "Sam | Ops", "2027-03-31", false],
+      [undated, "Alex Chen", undefined, false],
+    ]);
+    expect(planSummary(plan!)).toBe("Of 6 actions planned in the earlier assessment, 2 are closed, 3 are still open (1 overdue) and 1 is no longer in scope.");
+  });
+
+  it("counts an N/A with no reason as still open, and falls back to the earlier plan in an assessment started afresh", () => {
+    const { before, after, na, overdue } = quarter();
+    after.notes[na] = "";
+    after.actions = undefined;
+    const { plan } = diffAssessments(catalogue, before, after, AT);
+    expect(plan!.open.map((a) => a.id)).toContain(na);
+    expect(plan!.open.find((a) => a.id === overdue)).toMatchObject({ owner: "Priya Nair", due: "2027-01-15", overdue: true });
+  });
+
+  it("is left out when nothing open was planned, even if a closed control still holds a plan", () => {
+    const { before, after, done } = quarter();
+    before.answers[done] = "yes";
+    before.actions = { [done]: { owner: "Alex Chen", due: "2027-01-10" } };
+    const diff = diffAssessments(catalogue, before, after, AT);
+    expect(diff.plan).toBeUndefined();
+    expect(formatDiffText(diff)).not.toContain("planned in the earlier assessment");
+    expect(formatDiffMarkdown(diff)).not.toContain("## Planned actions");
+  });
+
+  it("writes the outcome in the text and Markdown summaries", () => {
+    const { before, after, overdue, later, undated } = quarter();
+    const diff = diffAssessments(catalogue, before, after, AT);
+    const text = formatDiffText(diff);
+    expect(text).toContain("  Of 6 actions planned in the earlier assessment, 2 are closed");
+    expect(text).toMatch(new RegExp(`${overdue} \\(\\w+\\): Owner: Priya Nair · due 15 January 2027 \\(overdue\\) \\(`));
+    const md = formatDiffMarkdown(diff);
+    expect(md).toContain("## Planned actions");
+    expect(md).toMatch(new RegExp(`\\| \`${later}\` .* \\| Sam \\\\\\| Ops \\| 31 March 2027 \\|`));
+    expect(md).toMatch(new RegExp(`\\| \`${undated}\` .* \\| Alex Chen \\| Not set \\|`));
+  });
+
+  it("reads naturally for a single action", () => {
+    expect(planSummary({ planned: 1, closed: ["MS-ID-001"], open: [], outOfScope: [] })).toBe("Of 1 action planned in the earlier assessment, 1 is closed and 0 are still open.");
   });
 });
