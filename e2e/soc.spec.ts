@@ -219,3 +219,38 @@ test("an imported SOC-CMM workbook inside a full crown-jewel assessment shows ex
   await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Report/ }).click();
   await expect(page.getByText("3.19 / 5 (imported workbook)")).toBeVisible();
 });
+
+test("importing a SOC-CMM workbook asks before replacing answers entered by hand", async ({ page }) => {
+  const asked: string[] = [];
+  let accept = false;
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    void (accept ? d.accept() : d.dismiss());
+  });
+  const importWorkbook = () =>
+    page.getByTestId("soc-xlsx-input").setInputFiles({
+      name: "riverbend.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: makeSocCmmXlsx(),
+    });
+  await page.goto("./#/soc");
+  await page.getByLabel("Organisation name").fill("Riverbend Energy");
+  await next(page);
+  const answer = page.locator("article[data-soc-question]").first().getByRole("radio", { name: /^1 / });
+  await answer.click();
+
+  await importWorkbook();
+  await expect.poll(() => asked).toEqual([
+    "Import riverbend.xlsx? It will replace the 1 answer you entered for SOC maturity. Choose Cancel to keep them.",
+  ]);
+  await expect(answer).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("soc-workbook-summary")).toHaveCount(0);
+
+  accept = true;
+  await importWorkbook();
+  await expect(page.getByTestId("soc-workbook-summary")).toContainText("riverbend.xlsx");
+  // Another workbook replaces the imported one, which is still in its own file.
+  await importWorkbook();
+  await expect(page.getByText(/^Imported \d+ in-scope aspects from riverbend\.xlsx/)).toBeVisible();
+  expect(asked).toHaveLength(2);
+});

@@ -3,7 +3,7 @@ import { catalogue } from "../../content/catalogue";
 import type { SocQuestion } from "../../content/schema";
 import { isRating, levelFor, socMaturity } from "../../engine/soc";
 import { socProviders, socScaleTop, type SocAnswer, type SocProvider } from "../../format/vocab";
-import { NOTE_MAX } from "../../format/schema";
+import { NOTE_MAX, type Assessment } from "../../format/schema";
 import { confirmAction } from "../confirmAction";
 import { useStore } from "../store";
 import { modeOf } from "../flow";
@@ -11,6 +11,18 @@ import { Button, Card, FieldGroup, Progress, StepHeader, focusHeading, inputClas
 
 const fmt = (n: number | null, precise = false) => (n === null ? "–" : n.toFixed(precise ? 2 : 1));
 const halves = (from: number, to: number) => Array.from({ length: (to - from) * 2 + 1 }, (_, i) => from + i / 2);
+
+/** What importing a workbook would replace: SOC answers, notes and scope entered by hand, not from another workbook. */
+function enteredByHand({ soc }: Assessment): string | undefined {
+  if (!soc || soc.workbook) return undefined;
+  const count = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? "" : "s"}`] : []);
+  const parts = [
+    ...count(Object.keys(soc.answers).length, "answer"),
+    ...count(Object.values(soc.notes ?? {}).filter((n) => n.trim()).length, "note"),
+    ...count(soc.outOfScope.length, "out of scope choice"),
+  ];
+  return parts.length ? parts.join(", ").replace(/, ([^,]*)$/, " and $1") : undefined;
+}
 
 /** Import an official SOC-CMM Excel workbook (.xlsx) straight into the SOC maturity step. */
 function SocWorkbookImportCard({ compact = false }: { compact?: boolean }) {
@@ -39,6 +51,9 @@ function SocWorkbookImportCard({ compact = false }: { compact?: boolean }) {
         setError("Couldn't import SOC-CMM workbook: the assessment changed while reading. Choose the workbook again.");
         return;
       }
+      const replaced = enteredByHand(started);
+      if (replaced && !(await confirmAction(`Import ${file.name}? It will replace the ${replaced} you entered for SOC maturity. Choose Cancel to keep them.`))) return;
+      if (request !== generation.current) return;
       importSocWorkbook(res);
       setStatus(
         `Imported ${res.inScopeCount} in-scope aspects from ${file.name}${res.workbook.version ? ` (SOC-CMM v${res.workbook.version})` : ""}${
