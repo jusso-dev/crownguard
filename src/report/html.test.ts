@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { exampleEntries } from "../engine/aiExamples";
 import type { Assessment } from "../format/schema";
+import { answerText } from "../format/vocab";
 import { fixtureAssessment } from "./fixture";
 import { buildAiRegisterHtml, buildReportHtml } from "./html";
 import { buildAiRegisterReport, buildReport } from "./model";
 import { focusText, strengthsText, tocFor } from "./narrative";
+import { firstSentence } from "./text";
 
 const { catalogue } = loadCatalogueFromDisk();
 const at = new Date("2026-12-28T01:02:03Z");
@@ -88,7 +90,9 @@ describe("the accessible web page report", () => {
     expect(headings).toEqual(["Contents", "About this register", "Use cases", "Sources"]);
     const { entries } = buildAiRegisterReport(catalogue, a, at).aiRegister;
     expect(entries.flatMap((x) => x.gaps).length).toBeGreaterThan(0);
-    for (const { gaps } of entries) for (const g of gaps) expect(page).toContain(`${escaped(g.question.question)} Answer: `);
+    for (const { gaps } of entries)
+      for (const { question: q, answer } of gaps)
+        expect(page).toContain(`${escaped(q.question)} Answer: ${answerText(answer)}. Fix: ${escaped(firstSentence(q.remediation))} (${q.id}`);
     expect(page).not.toMatch(/undefined|\[object|NaN|crown-jewel risk ratings/);
   });
 
