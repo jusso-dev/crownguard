@@ -10,6 +10,8 @@ const next = (page: Page) => page.getByRole("button", { name: /^Next:/ }).click(
 async function startFull(page: Page) {
   await page.goto("./");
   await page.getByRole("button", { name: "Full crown-jewel assessment" }).click();
+  // Focus moves to the step heading a frame after the step opens; acting before then can lose the click or the focus.
+  await expect(page.locator("#step-heading")).toBeFocused();
   await page.getByLabel("Organisation name").fill("Riverbend Health");
 }
 

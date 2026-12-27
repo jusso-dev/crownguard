@@ -1,6 +1,6 @@
 import { severities, type Catalogue, type Question } from "../content/schema";
 import { activeQuestions, answerValue, assessAll, effectiveAnswers, impactOf, isGap, isHighRisk, overallPosture, questionPlatform, questionsForJewel, type JewelRisk } from "./risk";
-import type { Answer } from "../format/vocab";
+import { isIsoDate, localDay, type Answer } from "../format/vocab";
 import type { Assessment, CrownJewel } from "../format/schema";
 
 export const phases = ["0–30 days", "31–60 days", "61–90 days"] as const;
@@ -14,7 +14,24 @@ export interface RoadmapItem {
   priority: number;
   jewels: CrownJewel[];
   phase: Phase;
+  /** Who will close the gap, when someone is recorded. */
+  owner?: string;
+  /** The date it is due, as `YYYY-MM-DD`. An impossible date in a hand-edited file counts as no date. */
+  due?: string;
 }
+
+/** A date field reports year 0026 while someone is still typing 2026, so anything this old is not a due date yet. */
+const EARLIEST_DUE = "2000-01-01";
+
+/** The owner and due date recorded against a control, tidied for display. Either can be missing. */
+export function plannedFor(actions: Assessment["actions"], questionId: string): Pick<RoadmapItem, "owner" | "due"> {
+  const plan = actions && Object.hasOwn(actions, questionId) ? actions[questionId] : undefined;
+  const owner = plan?.owner?.trim();
+  return { ...(owner ? { owner } : {}), ...(plan?.due && plan.due >= EARLIEST_DUE && isIsoDate(plan.due) ? { due: plan.due } : {}) };
+}
+
+/** Whether a due date has passed. An action due today isn't overdue until tomorrow, where the user is. */
+export const isOverdue = (due: string | undefined, asAt: Date): boolean => due !== undefined && due < localDay(asAt);
 
 const effortCost = { S: 1, M: 2, L: 3 } as const;
 export const effortLabels = { S: "Small", M: "Medium", L: "Large" } as const satisfies Record<Question["effort"], string>;
@@ -25,6 +42,7 @@ export function buildRoadmap(
   jewels: CrownJewel[],
   answers: Record<string, Answer>,
   platformOf: (q: Question) => string | undefined,
+  actions?: Assessment["actions"],
 ): RoadmapItem[] {
   const items = questions
     .filter((q) => isGap(answers[q.id]))
@@ -34,7 +52,7 @@ export function buildRoadmap(
       const protects = jewels.filter((j) => j.platform === platformOf(question) && questionsForJewel(j, [question]).length > 0);
       const impactSum = protects.reduce((sum, j) => sum + impactOf(j), 0) || 1;
       const reduction = severities[question.severity] * shortfall * impactSum;
-      return { question, answer, reduction, priority: reduction / effortCost[question.effort], jewels: protects };
+      return { question, answer, reduction, priority: reduction / effortCost[question.effort], jewels: protects, ...plannedFor(actions, question.id) };
     })
     .sort((a, b) => b.priority - a.priority || a.question.id.localeCompare(b.question.id));
 
@@ -53,6 +71,7 @@ export function assessmentRoadmap(catalogue: Catalogue, assessment: Assessment):
     assessment.jewels.filter((j) => assessment.platforms.includes(j.platform)),
     effectiveAnswers(assessment),
     questionPlatform(catalogue, assessment.platforms),
+    assessment.actions,
   );
 }
 

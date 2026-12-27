@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { catalogue } from "../content/catalogue";
 import { questionPlatform, riskScore, type JewelRisk } from "../engine/risk";
-import { assessmentRoadmap, effortLabels, fixScopes, projectFixes, TOP_ACTIONS, type FixScopeId, type RoadmapItem } from "../engine/roadmap";
+import { assessmentRoadmap, effortLabels, fixScopes, isOverdue, projectFixes, TOP_ACTIONS, type FixScopeId, type RoadmapItem } from "../engine/roadmap";
 import { pct } from "../engine/percent";
 import { answerText } from "../format/vocab";
 import type { Assessment } from "../format/schema";
 import { firstSentence } from "../report/text";
+import { planText } from "./ActionPlan";
 import { BandBadge, Card, Field, inputClass, SeverityBadge } from "./ui";
 
 const scopeLabels: Record<FixScopeId, string> = {
@@ -24,12 +25,12 @@ function loweredText(lowered: number, stillHigh: number, total: number): string 
   const who = lowered < total ? `${lowered} of ${total} crown jewels` : total === 1 ? "Your crown jewel" : `All ${total} crown jewels`;
   if (stillHigh === 0) return `${who} would score lower.`;
   if (lowered === total && stillHigh === total) return `${who} would score lower but still be rated high or extreme.`;
-  return `${who} would score lower, but ${stillHigh} would still be rated high or extreme.`;
+  return `${who} would score lower, but ${stillHigh === total ? `all ${total}` : stillHigh} would still be rated high or extreme.`;
 }
 
 function Rating({ risk }: { risk: JewelRisk }) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
       <BandBadge band={risk.band} /> <span className="font-mono text-xs text-muted">{riskScore(risk.score)}</span>
     </span>
   );
@@ -41,7 +42,7 @@ export function FixFirstCard({
   onJumpToControl,
 }: {
   assessment: Assessment;
-  onJumpToControl: (platform: string, domain: string) => void;
+  onJumpToControl: (platform: string, domain: string, questionId: string) => void;
 }) {
   const [scopeId, setScopeId] = useState<FixScopeId>("top");
   const roadmap = assessmentRoadmap(catalogue, assessment);
@@ -56,13 +57,26 @@ export function FixFirstCard({
   const more = roadmap.length - top.length;
   const { posture, highRisks, jewels } = projection;
   const lowered = jewels.filter((j) => j.after.score < j.before.score);
+  const now = new Date();
+  const planned = roadmap.filter((i) => i.owner && i.due).length;
+  const overdue = roadmap.filter((i) => isOverdue(i.due, now)).map((i) => i.question.id);
 
   return (
     <Card className="mt-4" data-testid="fix-first">
       <h2 className="text-base font-semibold">What to fix first</h2>
       <p className="mt-1 max-w-[68ch] text-xs leading-relaxed text-muted">
         Open gaps ranked by how much risk they remove for the effort involved, in the same order as the report&apos;s
-        roadmap.
+        roadmap.{" "}
+        {planned > 0
+          ? `${planned} of ${plural(roadmap.length, "open action")} ${planned === 1 ? "has" : "have"} an owner and a due date.`
+          : "Once a control is answered, you can give it an owner and a due date in Controls."}
+        {overdue.length > 0 && (
+          <span className="font-medium text-danger">
+            {" "}
+            {plural(overdue.length, "action")} {overdue.length === 1 ? "is" : "are"} overdue: {overdue.slice(0, 3).join(", ")}
+            {overdue.length > 3 && ` and ${overdue.length - 3} more`}.
+          </span>
+        )}
       </p>
       {/* Safari with VoiceOver drops list semantics once markers are removed, so the role is stated. */}
       <ol role="list" className="mt-4 divide-y divide-rule text-sm">
@@ -78,6 +92,9 @@ export function FixFirstCard({
                   </span>
                   <span>{effortLabels[item.question.effort]} effort</span>
                   <span>{protectsText(item)}</span>
+                  {(item.owner || item.due) && (
+                    <span className={`min-w-0 break-words ${isOverdue(item.due, now) ? "font-medium text-danger" : "font-medium text-ink"}`}>{planText(item, now)}</span>
+                  )}
                 </div>
                 <p className="mt-1.5 font-medium text-ink">{firstSentence(item.question.remediation)}</p>
                 <p className="mt-1 text-xs leading-relaxed text-muted">
@@ -87,7 +104,7 @@ export function FixFirstCard({
                       type="button"
                       aria-label={`Edit in Controls: ${item.question.id}`}
                       className="min-h-6 font-medium text-accent underline decoration-accent/30 underline-offset-2"
-                      onClick={() => onJumpToControl(pid, item.question.domain)}
+                      onClick={() => onJumpToControl(pid, item.question.domain, item.question.id)}
                     >
                       Edit in Controls
                     </button>

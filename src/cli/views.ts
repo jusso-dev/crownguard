@@ -37,6 +37,8 @@ export function scoreSummary(model: ReportModel) {
       effort: r.question.effort,
       phase: r.phase,
       reduction: r.reduction,
+      ...(r.owner ? { owner: r.owner } : {}),
+      ...(r.due ? { due: r.due } : {}),
     })),
     ...(model.essentials
       ? {

@@ -26,8 +26,8 @@ however it arrives.
 
 Two rules keep data safe when an older build reads a newer file:
 
-- **Unknown fields are kept, never stripped.** The top level, the `soc` block and the `aiRegister` block (including its
-  entries) are loose objects. Opening a file with fields this build has never heard of and re-saving it leaves those
+- **Unknown fields are kept, never stripped.** The top level, each entry in `actions`, the `soc` block and the `aiRegister` block
+  (including its entries) are loose objects. Opening a file with fields this build has never heard of and re-saving it leaves those
   fields exactly as they were, and says so.
 - **Answers to questions that are gone are kept, never deleted.** If an answer names a question this build no longer
   asks, it moves to `orphans` with its note and is reported, so it survives into the next save.
@@ -70,6 +70,7 @@ top-level `ErrorBoundary` recovery screen lets you download your in-memory asses
 | `answers` | object | Question id to `yes` / `partial` / `no` / `unknown` / `na`. |
 | `notes` | object | Question id to note. At most 4000 characters each. |
 | `orphans` | object | Answers and notes whose question is no longer asked. `{ answer?, note? }` per question id. |
+| `actions` | object | Optional plan for closing open controls: `{ owner?, due? }` per question id, with `due` as `YYYY-MM-DD`. Planning only; never changes a score. |
 | `ismBaseline` | string | Optional ISM baseline shown in the report: `NON_CLASSIFIED`, `OFFICIAL_SENSITIVE` or `PROTECTED`. Annotates which findings touch controls in that baseline and adds a summary count; never changes a score. |
 | `essentials` | object | Optional ASD Essentials section in the report: `{ chapter: "enterprise-it" | "cloud" }`. Adds indicative per-domain effectiveness ratings beside the Essential Eight; never changes a score. |
 | `branding` | object | `logoDataUrl?`, `logoBackdrop?`, `primary`, `accent`, `marking`, `preparedBy`, `preparedFor`. |
@@ -86,6 +87,9 @@ Anything else in the file is allowed and is carried through unchanged.
 
 ### 7 (current)
 
+- `actions` records an owner and a due date against a control, for the roadmap in the report, workbook and CLI. Optional,
+  so no version move: a build that has never heard of it carries it through a re-save untouched. An entry stays in the
+  file after its control is answered Yes, but is only shown while the control is open.
 - Added `"soc"` to `mode` for the standalone five-step SOC maturity flow and optional `soc.workbook` for exact scores,
   targets, profile details, NIST CSF alignment and comments imported from an official SOC-CMM `.xlsx` workbook.
   The version moved because `mode` is a closed list (so schema 6 builds recognise a standalone SOC file as newer

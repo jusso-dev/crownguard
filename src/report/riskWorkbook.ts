@@ -23,7 +23,7 @@ export function buildRiskRegisterXlsx(catalogue: Catalogue, assessment: Assessme
       name: "Remediation roadmap",
       rows: [roadmap.headers, ...roadmap.rows],
       header: true,
-      widths: roadmap.headers.map((h) => (/Recommendation|Control question|Assessor note|Framework/i.test(h) ? 46 : /Protects|Domain|Platform|Licence/i.test(h) ? 26 : 15)),
+      widths: roadmap.headers.map((h) => (/Recommendation|Control question|Assessor note|Framework/i.test(h) ? 46 : /Protects|Domain|Platform|Licence|Owner/i.test(h) ? 26 : 15)),
     },
     ...(na.rows.length > 0
       ? [

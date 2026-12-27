@@ -12,7 +12,7 @@ export function CompareCard({
   onJumpToControl,
 }: {
   current: Assessment;
-  onJumpToControl?: (platform: string, domain: string) => void;
+  onJumpToControl?: (platform: string, domain: string, questionId: string) => void;
 }) {
   const [opened, setOpened] = useState(false);
 
