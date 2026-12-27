@@ -33,7 +33,9 @@ export function ReportStep() {
   const [socExportSaved, setSocExportSaved] = useState<"downloaded" | "saved">("downloaded");
   const [aiExportSaved, setAiExportSaved] = useState<"downloaded" | "saved">("downloaded");
   const [exportSaved, setExportSaved] = useState<"downloaded" | "saved">("downloaded");
+  const [pageStatus, setPageStatus] = useState<"idle" | "working" | "downloaded" | "saved" | "error">("idle");
   const [error, setError] = useState<string>();
+  const [pageError, setPageError] = useState<string>();
   const [docxError, setDocxError] = useState<string>();
   const [socExportError, setSocExportError] = useState<string>();
   const [aiExportError, setAiExportError] = useState<string>();
@@ -119,6 +121,22 @@ export function ReportStep() {
     }
   }
 
+  async function downloadPage() {
+    setPageStatus("working");
+    setPageError(undefined);
+    try {
+      await Promise.all([ensurePlatforms(assessment.platforms), ensureReportContent()]);
+      const { buildReportHtml } = await import("../../report/html");
+      const now = new Date();
+      const result = await platform.saveAs(fileNames.accessibleReport(assessment.org.name, now), buildReportHtml(catalogue, assessment, now), "text/html;charset=utf-8");
+      setPageStatus(result === "cancelled" || result === "failed" ? "idle" : result);
+    } catch (e) {
+      console.error(e);
+      setPageError((e as Error).message);
+      setPageStatus("error");
+    }
+  }
+
   async function exportAiRegister(ext: "csv" | "xlsx") {
     setAiExportKind(ext);
     setAiExportStatus("working");
@@ -194,9 +212,9 @@ export function ReportStep() {
       ) : (
         <StepHeader title="Download your report">
           The PDF is built in your browser. It includes an executive summary, your crown-jewel register, a risk register,
-          findings with recommended fixes, a 30/60/90-day roadmap, framework alignment and references. You can also
-          download the risk register as CSV, or the risk register and roadmap workbook as XLSX, for spreadsheets and
-          assistive technology.
+          findings with recommended fixes, a 30/60/90-day roadmap, framework alignment and references. The same
+          report is available as an accessible web page. For spreadsheets, download the risk register as CSV, or the
+          risk register and roadmap workbook as XLSX.
         </StepHeader>
       )}
       <Card className="max-w-xl overflow-hidden p-0!">
@@ -342,6 +360,10 @@ export function ReportStep() {
           </Button>
           {!standalone && (
             <>
+              <Button variant="secondary" className="w-full whitespace-normal!" loading={pageStatus === "working"} disabled={!model} onClick={() => void downloadPage()}>
+                {pageStatus === "working" ? "Building web page…" : "Download accessible report (web page)"}
+              </Button>
+              <p className="text-xs text-muted">The full report as one web page, for screen readers, larger text and small screens. It opens in any browser, offline.</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 <Button
                   variant="secondary"
@@ -440,6 +462,11 @@ export function ReportStep() {
             {saved === "saved" ? "Report saved." : "Report downloaded. Check your downloads folder."}
           </p>
         )}
+        {(pageStatus === "downloaded" || pageStatus === "saved") && (
+          <p className="mt-2 text-sm text-ok" role="status">
+            {pageStatus === "saved" ? "Accessible report saved." : "Accessible report downloaded. Check your downloads folder."}
+          </p>
+        )}
         {exportStatus === "done" && (
           <p className="mt-2 text-sm text-ok" role="status">
             {exportSaved === "saved"
@@ -468,6 +495,7 @@ export function ReportStep() {
         )}
         <p className="mt-3 text-xs text-muted">Each report is stamped with the date and time it was generated, and the time the answers were last changed.</p>
         {status === "error" && <p className="mt-3 text-sm text-danger" role="alert">Couldn't build the PDF: {error}</p>}
+        {pageStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the accessible report: {pageError}</p>}
         {exportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the {exportKind.toUpperCase()}: {exportError}</p>}
         {docxStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the DOCX: {docxError}</p>}
         {socExportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the SOC {socExportKind.toUpperCase()}: {socExportError}</p>}

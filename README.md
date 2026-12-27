@@ -40,8 +40,8 @@ logo and colours.
   Eight maturity, IDCF Data Security Levels, NIST CSF coverage and references. Your logo, ABN, colours and protective marking, with the
   generation time and the time answers were last changed stamped on every report. You can also export the risk register as
   CSV or download a multi-sheet XLSX workbook (risk register, 30/60/90-day remediation roadmap, scoring summary, and a
-  "Not applicable" sheet when the assessment has justified N/A controls) as an editable and accessible alternative to the
-  untagged PDF. When SOC maturity or the AI use-case register is included in a full assessment, the Report step also
+  "Not applicable" sheet when the assessment has justified N/A controls), or the full report as an accessible web page
+  for screen readers, larger text and small screens. When SOC maturity or the AI use-case register is included in a full assessment, the Report step also
   offers the SOC Word (`.docx`), CSV and XLSX downloads and the AI register CSV and XLSX downloads.
 - **Save and come back.** Progress saves automatically in your browser as you go. Return later and you pick up on the
   same step and section. **Save file** (or Ctrl/⌘ S) writes a `.crownguard.json` copy without moving you off the
@@ -515,9 +515,10 @@ benchmarks from [CIS](https://www.cisecurity.org/cis-benchmarks) for full audit 
 
 crownguard targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA. Every step is checked for it automatically:
 axe on every wizard step in Playwright, plus keyboard, focus, target size and reflow tests, and a unit test that keeps
-the palette's contrast above AA. Known limitation: the PDF report is not tagged for screen readers yet. Use the
-on-screen Review step (including plain-text and Markdown baseline comparison exports), the CSV/XLSX risk register
-export, the AI register CSV/XLSX exports, or the SOC Word (`.docx`) and CSV/XLSX exports with assistive technology. See
+the palette's contrast above AA. Known limitation: the PDF report is not tagged for screen readers. For a full
+crown-jewel assessment, use **Download accessible report (web page)** on the Report step: the same report as one web
+page with headings, lists and tables, no scripts and nothing loaded, so it works offline. The AI register has CSV/XLSX
+exports, and SOC maturity has Word (`.docx`) and CSV/XLSX exports. See
 [docs/accessibility.md](docs/accessibility.md) for the manual checklist and results. Report a problem via [SECURITY.md](SECURITY.md) or a
 [GitHub issue](https://github.com/jusso-dev/crownguard/issues).
 

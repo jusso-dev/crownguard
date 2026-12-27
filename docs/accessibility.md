@@ -15,9 +15,19 @@ crownguard targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA. Automated
 - **Completed steps announce as "Completed: Organisation"** rather than a bare "✓".
 - **Step changes are announced** in a polite live region ("Step 3 of 9, Crown jewels") as focus moves to the new step's heading.
 
+## The accessible web page report
+
+`src/report/html.ts` builds the full crown-jewel report as one web page, from the same model as the PDF and with shared wording for the summaries. It has every section the PDF has. Drawings such as the heatmap and the SOC radar become lists and tables.
+
+- One `h1`, an `h2` for each section, and headings for each crown jewel, finding, roadmap phase and use case. Findings lead with their severity.
+- Every table has a caption, column headings and a row heading that identifies the row. Wide tables scroll on their own, and can be scrolled from the keyboard.
+- No scripts and nothing loaded, enforced by the page's own content security policy.
+- `e2e/accessible-report.spec.ts` downloads it from the app, then checks it with axe at desktop width and at 320px, and checks the skip link, the contents links, sideways scrolling and that no table is cut off on A4.
+
 ## Known limitations
 
-- **The PDF report is not tagged.** Its structure isn't exposed to screen readers and it doesn't reflow. For assistive technology, use the on-screen Review step (including plain-text and Markdown baseline comparison exports) alongside the CSV/XLSX risk register export on the Report step (full crown-jewel assessments), the CSV/XLSX export on the AI register and Report steps (standalone AI use-case registers, and full assessments that include an AI register), or the editable Word (.docx) report and CSV/XLSX SOC maturity exports on the Report step (standalone SOC maturity assessments, and full assessments that include SOC maturity). PDF tagging is tracked separately.
+- **The PDF report is not tagged.** Its structure isn't exposed to screen readers and it doesn't reflow. For assistive technology, use the accessible web page report on the Report step (full crown-jewel assessments; see below), the CSV/XLSX export on the AI register and Report steps (standalone AI use-case registers, and full assessments that include an AI register), or the editable Word (.docx) report and CSV/XLSX SOC maturity exports on the Report step (standalone SOC maturity assessments, and full assessments that include SOC maturity). PDF tagging is tracked separately.
+- **The web page report hasn't been read with a real screen reader yet.** Its structure is checked on every CI run, but the VoiceOver and NVDA run-throughs below haven't been done for it either.
 - **Cover preview colours.** The branding cover preview draws the report's own colours, so if you choose brand colours with low contrast the preview text can be hard to read. The report itself darkens text to stay readable (see the note on the Branding step).
 - **A screen-reader pass is a human job.** The VoiceOver and NVDA run-throughs below have not been run yet; everything marked "automated" above is verified on every CI run instead.
 - This is a self-assessment tool, not a formal third-party audit.
@@ -103,6 +113,7 @@ SOC maturity → AI register → review → branding → report) and of the stan
 | Focused elements aren't hidden under the sticky header when tabbing backwards | Pass (automated) |
 | Radio groups (controls answers, impact ratings, SOC and AI choices) work with arrows, Home and End | Pass (automated) |
 | VoiceOver (macOS) full Microsoft journey and AI register | **NOT RUN** (needs a human) |
+| Accessible web page report with VoiceOver and NVDA | **NOT RUN** (needs a human) |
 | NVDA (Windows) full Microsoft journey and AI register | **NOT RUN** (needs a human) |
 
 Do not mark the screen-reader rows done without a real pass on real hardware.

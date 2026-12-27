@@ -17,7 +17,7 @@ export function EssentialsSection({ essentials: e }: { essentials: NonNullable<R
     <Section
       id="essentials"
       title="ASD Essentials (indicative)"
-      lead={`Indicative effectiveness ratings against ASD's ${e.framework.name}, by priority phase and domain. Shown beside the Essential Eight, not instead of it: nothing here is calculated from Essential Eight maturity levels, and this is not a formal Essentials assessment.`}
+      lead={`Indicative effectiveness ratings against ${e.framework.name}, by priority phase and domain. Shown beside the Essential Eight, not instead of it: nothing here is calculated from Essential Eight maturity levels, and this is not a formal Essentials assessment.`}
     >
       <Text style={s.h2}>Summary by phase and domain</Text>
       <Text style={{ ...s.small, marginBottom: 6 }}>

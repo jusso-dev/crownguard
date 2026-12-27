@@ -20,7 +20,7 @@ const essentialsWeights = andList(
  * The method and limitations, one paragraph each. The scoring numbers are read from the engine, so the published
  * method can't drift from the code that applies it.
  */
-export function methodParagraphs(model: ReportModel): string[] {
+export function methodParagraphs(model: ReportModel, format: "pdf" | "html" = "pdf"): string[] {
   return [
     "This is a self-assessment. Answers were provided by the organisation and have not been independently verified. Treat it as a structured starting point for a security conversation, not as an audit or certification.",
     "Questions are drawn from current Microsoft, Google and AWS security guidance and mapped to CIS Benchmarks, the ASD Essential Eight Maturity Model, NIST CSF 2.0 and the Department of Home Affairs Industry Data Classification Framework. Each question cites its sources in the references section.",
@@ -43,7 +43,7 @@ export function methodParagraphs(model: ReportModel): string[] {
       : []),
     ...(model.essentials
       ? [
-          `ASD Essentials results are indicative and use ASD's ${model.essentials.framework.name} (${model.essentials.framework.provisional ? `transcribed ${model.essentials.framework.release}` : `OSCAL release ${model.essentials.framework.release}`}). Each action is rated per domain from the questions tagged with it: any No gives not effective; fully effective needs every tagged question Yes or N/A and at least one Yes that covers the whole action; Partial, or Unknown alongside other answers, gives partially effective; Unknown or unanswered alone, or no tagged question, gives not assessed. Principles take the weakest rating of their actions. A domain's percentage counts ${essentialsWeights}, divided by the principles assessed; not assessed principles are counted and shown but left out of the percentage.`,
+          `ASD Essentials results are indicative and use ${model.essentials.framework.name} (${model.essentials.framework.provisional ? `transcribed ${model.essentials.framework.release}` : `OSCAL release ${model.essentials.framework.release}`}). Each action is rated per domain from the questions tagged with it: any No gives not effective; fully effective needs every tagged question Yes or N/A and at least one Yes that covers the whole action; Partial, or Unknown alongside other answers, gives partially effective; Unknown or unanswered alone, or no tagged question, gives not assessed. Principles take the weakest rating of their actions. A domain's percentage counts ${essentialsWeights}, divided by the principles assessed; not assessed principles are counted and shown but left out of the percentage.`,
           "Priority phases are ASD's order for doing the work. They are not a rating. Essential Eight maturity levels are not converted into Essentials ratings: ASD says previous ratings do not automatically translate, and nothing in the Essentials section is calculated from them. crownguard asks about settings, not the Indicators of Good Practice an assessor checks, so this is not a formal Essentials assessment. The gap analysis classes are ASD's transition classes, which ASD describes as gap analysis findings, not ratings.",
           ...(model.essentials.framework.provisional
             ? ["ASD has not published action ids for the cloud chapter, so the CL ids in this report are provisional and will change when ASD publishes its own."]
@@ -67,7 +67,9 @@ export function methodParagraphs(model: ReportModel): string[] {
           "Readiness is an indicative self-check, not a policy compliance finding or a DTA assessment. Risk ratings come from the agency's own AI impact assessment; crownguard records them and doesn't work them out. The register doesn't change the crown-jewel risk ratings: any exposure it suggests must be ticked on the crown jewel itself.",
         ]
       : []),
-    "This PDF is not tagged for accessibility; until react-pdf can emit a structure tree, use the crownguard app and the CSV/XLSX risk register as the accessible alternatives.",
+    ...(format === "pdf"
+      ? ["This PDF is not tagged for screen readers. For assistive technology, download the accessible web page version from crownguard's Report step."]
+      : []),
     `crownguard is independent open-source software and is not affiliated with or endorsed by Microsoft, Google, Amazon Web Services, CIS, ASD, NIST, the Department of Home Affairs, CSIRO${model.aiRegister ? ", the Digital Transformation Agency" : ""}${model.soc ? " or SOC-CMM" : ""}. Product names are trademarks of their owners.`,
     ...(model.sourcesLastChecked ? [`Sources last checked: ${model.sourcesLastChecked}.`] : []),
   ];
