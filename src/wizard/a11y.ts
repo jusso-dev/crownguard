@@ -20,3 +20,12 @@ export function afterStepChange(step: number, total: number, name: string) {
     announceStep(step + 1, total, name);
   });
 }
+
+/** After jumping to the Controls step, bring one control to the top of the page and put focus on its question. */
+export function focusQuestion(questionId: string) {
+  requestAnimationFrame(() => {
+    const card = document.querySelector(`[data-question="${CSS.escape(questionId)}"]`);
+    card?.scrollIntoView({ block: "start" });
+    card?.querySelector<HTMLElement>("h3")?.focus({ preventScroll: true });
+  });
+}

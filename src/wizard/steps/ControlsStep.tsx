@@ -3,7 +3,7 @@ import { catalogue } from "../../content/catalogue";
 import { useEnsurePlatforms } from "../../content/useCatalogue";
 import type { Question } from "../../content/schema";
 import { e8Title } from "../../engine/maturity";
-import { activeQuestions, effectiveAnswers, isGap, needsReason } from "../../engine/risk";
+import { activeQuestions, effectiveAnswers, isGap, isSatisfied, needsReason } from "../../engine/risk";
 import { answerLabels, type Answer } from "../../format/vocab";
 import type { Evidence } from "../../format/schema";
 import { showFoundApps } from "../FoundApps";
@@ -12,6 +12,7 @@ import { stepIndex } from "../flow";
 import { Button, focusHeading, Progress, SeverityBadge, StepHeader } from "../ui";
 import { AnswerButtons, AnswerState, NaReason, References, ReportNote, refChip } from "../AnswerFields";
 import { ScanImport, stamp, statusStyle } from "../ScanImport";
+import { ActionPlanFields } from "../ActionPlan";
 
 type QuestionFilter = "all" | "unanswered" | "gaps" | "needs-reason";
 
@@ -218,6 +219,10 @@ function QuestionCard({
   const answer = assessment.answers[q.id];
   const missingReason = needsReason(assessment, q.id);
   const evidence = assessment.evidence?.[q.id];
+  // Offered once a control is answered and still open. A plan already recorded stays editable while the control counts
+  // as a gap for any other reason, such as an N/A with no reason yet.
+  const planned = Object.hasOwn(assessment.actions ?? {}, q.id);
+  const showPlan = (answer !== undefined && !isSatisfied(answer)) || (planned && (answer === undefined || missingReason));
   const platform = [...catalogue.platforms.values()].find((b) => b.questions.includes(q))!.platform;
   const tierFeatures = new Set(platform.licenceTiers.find((t) => t.id === assessment.licence[platform.id])?.features ?? []);
   const missing = q.licence.filter((l) => !tierFeatures.has(l)).map((l) => platform.licenceFeatures.find((f) => f.id === l)?.name ?? l);
@@ -236,7 +241,7 @@ function QuestionCard({
         <span className="font-mono text-[0.6875rem] text-muted">{q.id}</span>
         <AnswerState answer={answer} missingReason={missingReason} />
       </div>
-      <h3 className="mt-3 font-sans text-base font-medium leading-snug tracking-normal">{q.question}</h3>
+      <h3 tabIndex={-1} className="mt-3 font-sans text-base font-medium leading-snug tracking-normal">{q.question}</h3>
       <AnswerButtons label={q.question} answer={answer} onAnswer={(a) => setAnswer(q.id, a)} />
       {evidence && <EvidencePanel evidence={evidence} answer={answer} />}
       {answer === "na" && (
@@ -249,6 +254,7 @@ function QuestionCard({
           shownIn="Shown in the report's list of controls marked not applicable."
         />
       )}
+      {showPlan && <ActionPlanFields questionId={q.id} />}
       <details className="group mt-4 border-t border-rule pt-3 text-sm">
         <summary className="text-muted transition-colors [@media(hover:hover)]:hover:text-ink">Why this matters and what good looks like</summary>
         <div className="mt-4 max-w-[72ch] space-y-3 leading-relaxed text-ink-2">

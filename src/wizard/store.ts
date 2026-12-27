@@ -4,7 +4,7 @@ import type { SocAnswer, SocProvider, Answer, Mode } from "../format/vocab";
 import type { AiKind } from "../content/schema";
 import { exampleEntries } from "../engine/aiExamples";
 import { newUseCase } from "../engine/aiRegister";
-import { NOTE_MAX, type AiUseCase, type Assessment, type Branding, type CrownJewel, type OrgProfile } from "../format/schema";
+import { NOTE_MAX, OWNER_MAX, type ActionPlan, type AiUseCase, type Assessment, type Branding, type CrownJewel, type OrgProfile } from "../format/schema";
 import { applyScan as mergeScan } from "../imports/apply";
 import { applySocWorkbook } from "../imports/applySoc";
 import type { SocCmmImportResult } from "../imports/socCmm";
@@ -79,6 +79,8 @@ interface State {
   /** Remove the imported SOC-CMM workbook while leaving manual answers editable. */
   clearSocWorkbook: () => void;
   setNote: (questionId: string, note: string) => void;
+  /** Record who will close an open control and by when. Clearing both removes the entry. */
+  setAction: (questionId: string, patch: Pick<ActionPlan, "owner" | "due">) => void;
   /** Turn the optional AI use-case register on or off. Turning it off keeps nothing. */
   setAiIncluded: (included: boolean) => void;
   /** Register-level fields: when it was created, when it was last shared with the DTA, who confirmed the dates. */
@@ -139,6 +141,16 @@ export const useStore = create<State>()(
         setBranding: (b) => update((a) => ({ branding: { ...a.branding, ...b } })),
         setAnswer: (id, answer) => update((a) => ({ answers: { ...a.answers, [id]: answer } })),
         setNote: (id, note) => update((a) => ({ notes: { ...a.notes, [id]: note.slice(0, NOTE_MAX) } })),
+        setAction: (id, patch) =>
+          update((a) => {
+            const plan: ActionPlan = { ...a.actions?.[id], ...patch };
+            if (!plan.owner) delete plan.owner;
+            else plan.owner = plan.owner.slice(0, OWNER_MAX);
+            if (!plan.due) delete plan.due;
+            const actions = { ...a.actions, [id]: plan };
+            if (!Object.keys(plan).length) delete actions[id];
+            return { actions: Object.keys(actions).length ? actions : undefined };
+          }),
         setSocIncluded: (included) => update((a) => ({ soc: included ? (a.soc ?? { answers: {}, outOfScope: [] }) : undefined })),
         setSocAnswer: (id, answer) => update((a) => ({ soc: { ...soc(a), answers: { ...a.soc?.answers, [id]: answer } } })),
         setSocNote: (id, note) => update((a) => ({ soc: { ...soc(a), notes: { ...a.soc?.notes, [id]: note.slice(0, NOTE_MAX) } } })),

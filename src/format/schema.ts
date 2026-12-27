@@ -33,6 +33,8 @@ import {
 const keys = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as [K, ...K[]];
 /** Notes are capped at NOTE_MAX when typed; longer ones in older files are shortened rather than refused. */
 export const NOTE_MAX = 4000;
+/** Longest owner name kept against an open control. */
+export const OWNER_MAX = 200;
 const note = z
   .string()
   .max(100_000)
@@ -210,6 +212,9 @@ export const assessmentSchema = z.looseObject({
   answers: z.record(z.string(), answer),
   notes: z.record(z.string(), note),
   orphans: orphans.optional(),
+  // Who will close each open control and by when, by question id. Planning only: it never changes a score. Loose, so a
+  // field a later build adds to a plan survives a re-save here.
+  actions: z.record(z.string().max(80), z.looseObject({ owner: z.string().max(OWNER_MAX).optional(), due: savedDate.optional() })).optional(),
   // Optional ISM baseline shown in the report. Annotates findings and adds a summary count; never changes a score.
   ismBaseline: z.enum(keys(ismBaselines)).optional(),
   // Optional ASD Essentials section in the report. Indicative; sits beside the Essential Eight and changes no score.
@@ -367,6 +372,8 @@ export type Evidence = NonNullable<Assessment["evidence"]>[string];
 export type ImportRecord = NonNullable<Assessment["imports"]>[number];
 /** An answer whose question is no longer in the catalogue. Kept, never deleted. */
 export type OrphanAnswer = NonNullable<Assessment["orphans"]>[string];
+/** The owner and due date recorded against one control. */
+export type ActionPlan = NonNullable<Assessment["actions"]>[string];
 export type AiUseCase = NonNullable<Assessment["aiRegister"]>["entries"][number];
 /** Per-domain overrides of the SOC model's default targets. */
 export type SocTargets = NonNullable<NonNullable<Assessment["soc"]>["targets"]>;

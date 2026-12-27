@@ -17,6 +17,8 @@ test.beforeEach(async ({ page }) => {
 async function startMicrosoft(page: Page) {
   await page.goto("./");
   await page.getByRole("button", { name: "Full crown-jewel assessment" }).click();
+  // Focus moves to the step heading a frame after the step opens; acting before then can lose the click or the focus.
+  await expect(page.locator("#step-heading")).toBeFocused();
   await page.getByLabel("Organisation name").fill("Riverbend Health");
   await page.getByRole("checkbox", { name: /Privacy Act/ }).check({ force: true });
   await next(page);
@@ -220,12 +222,76 @@ test("What to fix first ranks open gaps and its projection matches the scores on
   // Record both fixes from the card's own links; the real score then equals the projection.
   for (const id of open) {
     await card.getByRole("button", { name: `Edit in Controls: ${id}` }).click();
+    // The link lands on the control itself, with focus on its question.
+    await expect(page.locator(`article[data-question="${id}"]`).getByRole("heading")).toBeFocused();
+    await expect(page.locator(`article[data-question="${id}"]`)).toBeInViewport();
     await page.locator(`article[data-question="${id}"]`).getByRole("radio", { name: "Yes", exact: true }).click();
     await review.click();
   }
   await expect(card).toHaveCount(0);
   const scored = page.getByRole("region", { name: "Crown jewels by risk" }).getByRole("row", { name: /Primary Identity Tenant/ });
   expect((await scored.getByRole("cell").nth(3).innerText()).replace(/\s+/g, " ").trim()).toBe(projected);
+});
+
+test("an owner and due date set on a control follow it to Review, the workbook and a saved file, and clear cleanly", async ({ page }) => {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await next(page);
+
+  const cards = page.locator("article[data-question]");
+  const [first, second] = [cards.nth(0), cards.nth(1)];
+  const id = (await first.getAttribute("data-question"))!;
+
+  // Only an answered, open control asks who will fix it.
+  await expect(page.getByTestId("action-plan")).toHaveCount(0);
+  await first.getByRole("radio", { name: "Yes", exact: true }).click();
+  await expect(first.getByTestId("action-plan")).toHaveCount(0);
+  await first.getByRole("radio", { name: "No", exact: true }).click();
+  const plan = first.getByTestId("action-plan");
+  await expect(plan).toContainText("Add an owner and due date (optional)");
+  await plan.locator("summary").click();
+  await plan.getByLabel("Who will fix this").fill("Alex Chen");
+  await plan.getByLabel(/^Due date/).fill("2020-01-15");
+  await expect(plan.locator("summary")).toContainText("Owner: Alex Chen · due 15 January 2020 (overdue)");
+
+  // Switching to N/A without a reason still counts as a gap, so the plan stays editable; a reason closes the gap.
+  await first.getByRole("radio", { name: "N/A", exact: true }).click();
+  await expect(plan).toBeVisible();
+  await first.getByLabel(/Why doesn't this apply/).fill("Not used here.");
+  await expect(first.getByTestId("action-plan")).toHaveCount(0);
+  await first.getByRole("radio", { name: "No", exact: true }).click();
+
+  // A name already used is suggested on the next control.
+  await second.getByRole("radio", { name: "Partial", exact: true }).click();
+  await expect(second.locator("datalist option")).toHaveAttribute("value", "Alex Chen");
+
+  const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(axe.violations, axe.violations.map((v) => v.id).join(", ")).toEqual([]);
+
+  const saveDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save file" }).click();
+  const saved = JSON.parse(await readFile(await (await saveDl).path(), "utf8")) as { actions?: unknown };
+  expect(saved.actions).toEqual({ [id]: { owner: "Alex Chen", due: "2020-01-15" } });
+
+  const steps = page.getByRole("navigation", { name: "Steps" });
+  await steps.getByRole("button", { name: /Review/ }).click();
+  await expect(page.getByTestId("fix-first")).toContainText(/1 of \d+ open actions has an owner and a due date\. 1 action is overdue: /);
+  await expect(page.getByTestId("fix-first")).toContainText(`overdue: ${id}.`);
+
+  await steps.getByRole("button", { name: /Report/ }).click();
+  const xlsxDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download workbook (XLSX)" }).click();
+  const workbook = (await readFile(await (await xlsxDl).path())).toString("utf8");
+  expect(workbook).toContain("Alex Chen");
+  expect(workbook).toContain("2020-01-15");
+
+  // Clearing both fields leaves nothing behind.
+  await steps.getByRole("button", { name: /Controls/ }).click();
+  await plan.locator("summary").click();
+  await plan.getByLabel("Who will fix this").fill("");
+  await plan.getByLabel(/^Due date/).fill("");
+  await expect(plan.locator("summary")).toContainText("Add an owner and due date (optional)");
 });
 
 test("What to fix first widens its projection by roadmap phase", async ({ page }) => {

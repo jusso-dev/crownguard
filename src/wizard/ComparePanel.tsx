@@ -30,7 +30,7 @@ export default function ComparePanel({
   onJumpToControl,
 }: {
   current: Assessment;
-  onJumpToControl?: (platform: string, domain: string) => void;
+  onJumpToControl?: (platform: string, domain: string, questionId: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -469,7 +469,7 @@ export default function ComparePanel({
                           <button
                             type="button"
                             className="font-medium text-accent underline decoration-accent/30 underline-offset-2"
-                            onClick={() => onJumpToControl(c.platform, c.domain)}
+                            onClick={() => onJumpToControl(c.platform, c.domain, c.id)}
                           >
                             Edit in Controls
                           </button>

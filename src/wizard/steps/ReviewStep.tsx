@@ -28,6 +28,7 @@ import { levelFor, socMaturity } from "../../engine/soc";
 import { answerText } from "../../format/vocab";
 import { useStore } from "../store";
 import { modeOf, stepIndex } from "../flow";
+import { focusQuestion } from "../a11y";
 import { BandBadge, bandClasses, Card, ExampleBadge, StepHeader, Tile } from "../ui";
 import { IsmBaselineCard, useIsmSummary } from "../IsmBaseline";
 import { EssentialsCard } from "../EssentialsOption";
@@ -79,11 +80,12 @@ export function ReviewStep() {
     }
   };
 
-  const jumpToControls = (pid: string | undefined, domain: string) => {
+  const jumpToControls = (pid: string | undefined, domain: string, questionId: string) => {
     if (pid) setSection(`${pid}:${domain}`);
     setStep(stepIndex("full", "controls"));
+    focusQuestion(questionId);
   };
-  const jumpToQuestionDomain = (q: (typeof questions)[number]) => jumpToControls(platformOf(q), q.domain);
+  const jumpToQuestionDomain = (q: (typeof questions)[number]) => jumpToControls(platformOf(q), q.domain, q.id);
 
   return (
     <>

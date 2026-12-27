@@ -21,7 +21,7 @@ import {
   type JewelRisk,
   isHighRisk,
 } from "../engine/risk";
-import { buildRoadmap, phases, type RoadmapItem } from "../engine/roadmap";
+import { buildRoadmap, phases, plannedFor, type RoadmapItem } from "../engine/roadmap";
 import { socMaturity, type SocResult } from "../engine/soc";
 import { ISO_DATE, type SocProvider, type Answer } from "../format/vocab";
 import { idcfRows, jewelDsl, systemCell, type IdcfCell, type IdcfRow, type JewelDsl } from "../engine/idcf";
@@ -67,6 +67,9 @@ export interface Finding {
   /** Licence features the fix needs that the platform's chosen licence tier doesn't include. */
   licenceGap: string[];
   note?: string;
+  /** Who will close the gap and by when (`YYYY-MM-DD`), when recorded. */
+  owner?: string;
+  due?: string;
   evidence?: Evidence;
   /** Framework, Essential Eight and Essentials references, as printed. */
   refs: string[];
@@ -462,6 +465,7 @@ export function buildReport(catalogue: Catalogue, assessment: Assessment, genera
     licenceGap: licenceGap(q),
     note: assessment.notes[q.id]?.trim() || undefined,
     evidence: evidenceOf(q),
+    ...plannedFor(assessment.actions, q.id),
     refs: [
       ...q.refs.map((r) => `${frameworkName(r.framework)} ${r.ref}`),
       ...q.e8.map((t) => `E8 ${t.strategy} ML${t.level}`),
@@ -473,7 +477,7 @@ export function buildReport(catalogue: Catalogue, assessment: Assessment, genera
   });
 
   const domains = domainPosture(catalogue, assessment);
-  const roadmap = buildRoadmap(questions, jewels, answers, platformOf);
+  const roadmap = buildRoadmap(questions, jewels, answers, platformOf, assessment.actions);
   const assetTypeName = (id: string) => bundles.flatMap((x) => x.assetTypes).find((a) => a.id === id)?.name ?? id;
 
   return {

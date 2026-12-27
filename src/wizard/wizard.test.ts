@@ -141,6 +141,37 @@ describe("SOC maturity in the store", () => {
   });
 });
 
+describe("owners and due dates in the store", () => {
+  it("records, edits and clears a plan, leaving nothing behind in the file", async () => {
+    const { useStore } = await import("./store");
+    const { OWNER_MAX } = await import("../format/schema");
+    const s = useStore.getState();
+    s.reset();
+    s.setAction("MS-ID-001", { owner: "Alex Chen" });
+    s.setAction("MS-ID-001", { due: "2027-01-15" });
+    s.setAction("MS-ID-002", { owner: "y".repeat(OWNER_MAX + 20) });
+    const { actions } = useStore.getState().assessment;
+    expect(actions?.["MS-ID-001"]).toEqual({ owner: "Alex Chen", due: "2027-01-15" });
+    expect(actions?.["MS-ID-002"]?.owner).toHaveLength(OWNER_MAX);
+
+    s.setAction("MS-ID-002", { owner: "" });
+    s.setAction("MS-ID-001", { owner: "" });
+    expect(useStore.getState().assessment.actions).toEqual({ "MS-ID-001": { due: "2027-01-15" } });
+    s.setAction("MS-ID-001", { due: undefined });
+    expect(useStore.getState().assessment.actions).toBeUndefined();
+    s.reset();
+  });
+
+  it("keeps a field a later build added to a plan", async () => {
+    const { useStore } = await import("./store");
+    const s = useStore.getState();
+    s.load({ ...emptyAssessment(), actions: { "MS-ID-001": { owner: "Alex Chen", status: "started" } } } as Assessment);
+    s.setAction("MS-ID-001", { owner: "" });
+    expect(useStore.getState().assessment.actions).toEqual({ "MS-ID-001": { status: "started" } });
+    s.reset();
+  });
+});
+
 describe("AI register in the store", () => {
   it("adds, edits and removes use cases, and keeps example entries apart", async () => {
     const { useStore } = await import("./store");

@@ -1,7 +1,7 @@
 import { Link, Text, View } from "@react-pdf/renderer";
-import { exposures, stampText, classifications, dsls, regulations, andList, answerText } from "../format/vocab";
+import { dayText, exposures, stampText, classifications, dsls, regulations, andList, answerText } from "../format/vocab";
 import { answerValue, bandOf, bands, RISK_SCALE, riskScore } from "../engine/risk";
-import { phases, type RoadmapItem } from "../engine/roadmap";
+import { isOverdue, phases, type RoadmapItem } from "../engine/roadmap";
 import type { Evidence } from "../format/schema";
 import { Bullets, ReportShell, Section } from "./layout";
 import { methodParagraphs } from "./method";
@@ -12,7 +12,7 @@ import { AiRegisterSection } from "./sections/AiRegister";
 import { EssentialsSection } from "./sections/Essentials";
 import { IdcfSection } from "./sections/Idcf";
 import { SocSection } from "./sections/Soc";
-import { exceedsLength, firstSentence, safeStampText, truncateText } from "./text";
+import { exceedsLength, firstSentence, safeStampText, sentence, truncateText } from "./text";
 
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
 
@@ -29,6 +29,8 @@ const protects = (jewels: { name: string }[]) =>
  */
 const SUPPORTS_CELL_MAX = 160;
 const NA_REASON_CELL_MAX = 240;
+/** The findings section prints the owner in full. */
+const OWNER_CELL_MAX = 60;
 const EVIDENCE_CELL_MAX = 240;
 const PROFILE_CELL_MAX = 280;
 const supportsInFull = (t: string) => exceedsLength(t, SUPPORTS_CELL_MAX);
@@ -339,7 +341,7 @@ function ExecutiveSummary({ model }: { model: ReportModel }) {
               <Text style={{ width: 12, fontWeight: 700, color: theme.heading }}>{i + 1}.</Text>
               <Text style={{ flex: 1 }}>
                 <Text style={{ fontWeight: 600 }}>{firstSentence(r.question.remediation)}</Text>
-                <Text style={{ color: muted }}> Protects {protects(r.jewels)}. Effort {r.question.effort}.</Text>
+                <Text style={{ color: muted }}> Protects {protects(r.jewels)}. Effort {r.question.effort}.{planSentence(r, model.header.generatedAt)}</Text>
               </Text>
             </View>
           ))}
@@ -500,7 +502,7 @@ function Findings({ model }: { model: ReportModel }) {
           <View key={`${d.platform}:${d.domain}`}>
             <Text style={s.h2} minPresenceAhead={60}>{d.name}</Text>
             {items.map((f) => (
-              <FindingCard key={f.question.id} finding={f} ismBaseline={model.ismBaseline?.label} />
+              <FindingCard key={f.question.id} finding={f} ismBaseline={model.ismBaseline?.label} asAt={model.header.generatedAt} />
             ))}
           </View>
         ))
@@ -509,7 +511,12 @@ function Findings({ model }: { model: ReportModel }) {
   );
 }
 
-function FindingCard({ finding: f, ismBaseline }: { finding: Finding; ismBaseline?: string }) {
+/** " Owner Alex Chen. Due 15 January 2027 (overdue)." for whichever parts are recorded. */
+function planSentence({ owner, due }: { owner?: string; due?: string }, asAt: Date): string {
+  return `${owner ? ` Owner: ${sentence(owner)}` : ""}${due ? ` Due ${dayText(due)}${isOverdue(due, asAt) ? " (overdue)" : ""}.` : ""}`;
+}
+
+function FindingCard({ finding: f, ismBaseline, asAt }: { finding: Finding; ismBaseline?: string; asAt: Date }) {
   const { s } = useTheme();
   const q = f.question;
   return (
@@ -524,6 +531,7 @@ function FindingCard({ finding: f, ismBaseline }: { finding: Finding; ismBaselin
         <Text style={{ fontSize: 8.5 }}><Text style={{ fontWeight: 600 }}>Recommendation: </Text>{q.remediation}</Text>
         {f.licenceGap.length > 0 && <Text style={{ fontSize: 8, color: caution, marginTop: 2 }}>Licence: needs {f.licenceGap.join(", ")}.</Text>}
       </View>
+      {(f.owner || f.due) && <Text style={{ fontSize: 8, marginTop: 2, fontWeight: 600 }}>{planSentence(f, asAt).trim()}</Text>}
       {/* Notes can be long, so they sit outside the unbreakable block and may run across a page break. */}
       {f.note && <Text style={{ fontSize: 8, marginTop: 2, fontStyle: "italic" }}>Note: {f.note}</Text>}
       {f.evidence && (
@@ -576,6 +584,9 @@ function NotApplicable({ model }: { model: ReportModel }) {
 function Roadmap({ model }: { model: ReportModel }) {
   const { s } = useTheme();
   const byPhase = phases.map((phase) => ({ phase, items: model.roadmap.filter((r) => r.phase === phase) })).filter((p) => p.items.length > 0);
+  // The owner column only takes space once someone has planned an action.
+  const planned = model.roadmap.some((r) => r.owner || r.due);
+  const asAt = model.header.generatedAt;
   return (
     <Section id="roadmap" title="Remediation roadmap" lead="Gaps ranked by how much risk they remove, per unit of effort, across the crown jewels on each control's platform. Critical gaps that can be fixed with small or medium effort are brought into the first 30 days.">
       {byPhase.length === 0 ? (
@@ -587,7 +598,7 @@ function Roadmap({ model }: { model: ReportModel }) {
             <Table<RoadmapItem>
               rows={items}
               columns={[
-                { header: "Action", width: "56%", render: (r) => (
+                { header: "Action", width: planned ? "42%" : "56%", render: (r) => (
                   <View>
                     <Text style={{ fontWeight: 600 }}>{firstSentence(r.question.remediation)}</Text>
                     <Text style={s.small}>{r.question.id} · {r.question.question}</Text>
@@ -595,7 +606,19 @@ function Roadmap({ model }: { model: ReportModel }) {
                 ) },
                 { header: "Severity", width: "11%", render: (r) => <Text style={{ color: severityColors[r.question.severity], fontWeight: 600, textTransform: "capitalize" }}>{r.question.severity}</Text> },
                 { header: "Effort", width: "8%", render: (r) => r.question.effort },
-                { header: "Protects", width: "25%", render: (r) => protects(r.jewels) },
+                { header: "Protects", width: planned ? "19%" : "25%", render: (r) => protects(r.jewels) },
+                ...(planned
+                  ? [
+                      { header: "Owner and due", width: "20%", render: (r: RoadmapItem) => (
+                        <View>
+                          {r.owner ? <Text style={{ fontWeight: 600 }}>{truncateText(r.owner, OWNER_CELL_MAX)}</Text> : <Text style={s.small}>No owner</Text>}
+                          <Text style={isOverdue(r.due, asAt) ? { ...s.small, color: caution, fontWeight: 600 } : s.small}>
+                            {r.due ? `${dayText(r.due)}${isOverdue(r.due, asAt) ? " (overdue)" : ""}` : "No due date"}
+                          </Text>
+                        </View>
+                      ) },
+                    ]
+                  : []),
               ]}
             />
           </View>

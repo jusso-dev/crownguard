@@ -5,7 +5,7 @@ import { emptyAssessment } from "../format/empty";
 import { essentialEight } from "./maturity";
 import { activeQuestions, assessAll, assessJewel, bandOf, explainJewelRisk, gapStats, impactBreakdown, impactOf, isHighRisk, likelihoodOf, overallPosture, scoreOf } from "./risk";
 import { fixtureAssessment } from "./fixture";
-import { assessmentRoadmap, buildRoadmap, fixScopes, projectFixes } from "./roadmap";
+import { assessmentRoadmap, buildRoadmap, fixScopes, isOverdue, plannedFor, projectFixes } from "./roadmap";
 import type { Answer } from "../format/vocab";
 import type { Assessment, CrownJewel } from "../format/schema";
 
@@ -220,6 +220,37 @@ describe("roadmap", () => {
     const items = buildRoadmap([ms, aws], [tenant, account], {}, (x) => (x === ms ? "microsoft" : "aws"));
     expect(items.find((i) => i.question === ms)?.jewels).toEqual([tenant]);
     expect(items.find((i) => i.question === aws)?.jewels).toEqual([account]);
+  });
+});
+
+describe("owners and due dates", () => {
+  it("adds what is recorded to the roadmap without changing its order or any score", () => {
+    const plain = fixtureAssessment(catalogue, ["microsoft"]);
+    const before = assessmentRoadmap(catalogue, plain);
+    const [first, second] = before.map((r) => r.question.id);
+    const planned: Assessment = { ...plain, actions: { [first]: { owner: "  Alex Chen ", due: "2027-01-15" }, [second]: { due: "2027-02-01" } } };
+    const after = assessmentRoadmap(catalogue, planned);
+
+    expect(after.map((r) => r.question.id)).toEqual(before.map((r) => r.question.id));
+    expect(after[0]).toMatchObject({ owner: "Alex Chen", due: "2027-01-15" });
+    expect(after[1].owner).toBeUndefined();
+    expect(after[1].due).toBe("2027-02-01");
+    expect(assessAll(catalogue, planned)).toEqual(assessAll(catalogue, plain));
+    expect(overallPosture(catalogue, planned)).toEqual(overallPosture(catalogue, plain));
+  });
+
+  it("ignores blank owners, impossible dates and inherited keys", () => {
+    expect(plannedFor({ "MS-ID-001": { owner: "   ", due: "2027-02-31" } }, "MS-ID-001")).toEqual({});
+    expect(plannedFor({ "MS-ID-001": { due: "0026-12-01" } }, "MS-ID-001")).toEqual({});
+    expect(plannedFor({}, "constructor")).toEqual({});
+    expect(plannedFor(undefined, "MS-ID-001")).toEqual({});
+  });
+
+  it("counts an action as overdue only once its due day has passed where the user is", () => {
+    const lateOnTheDay = new Date(2027, 0, 15, 23, 59);
+    expect(isOverdue("2027-01-15", lateOnTheDay)).toBe(false);
+    expect(isOverdue("2027-01-14", new Date(2027, 0, 15, 0, 1))).toBe(true);
+    expect(isOverdue(undefined, lateOnTheDay)).toBe(false);
   });
 });
 

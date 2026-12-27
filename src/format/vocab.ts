@@ -30,6 +30,10 @@ export function isIsoDate(iso: string): boolean {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
+/** The calendar day a moment falls on where the user is, as `YYYY-MM-DD`. */
+export const localDay = (d: Date) =>
+  `${String(d.getFullYear()).padStart(4, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
 /** A YYYY-MM-DD date as "15 September 2026", read as a calendar day so the time zone never shifts it. */
 export const dayText = (iso: string) =>
   isIsoDate(iso)

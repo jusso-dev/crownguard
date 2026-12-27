@@ -284,6 +284,20 @@ describe("PDF report", () => {
     expect(text).toContain("This PDF is not tagged for accessibility");
   }, 120_000);
 
+  it("prints owners and due dates in the roadmap, findings and priority actions, and flags overdue ones", async () => {
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    expect((await render(a)).text).not.toContain("OWNER AND DUE");
+
+    const [first, second] = buildReport(catalogue, a, AT).roadmap.map((r) => r.question.id);
+    a.actions = { [first]: { owner: "Alex Chen", due: "2020-01-15" }, [second]: { owner: "Identity team ".repeat(12).trim(), due: "2099-02-01" } };
+    const { text } = await render(a);
+    expect(text).toContain("OWNER AND DUE");
+    expect(text).toContain("No owner");
+    expect(text).toContain("Owner: Alex Chen. Due 15 January 2020 (overdue).");
+    expect(text).toContain("Due 1 February 2099.");
+    expect(text).not.toContain("1 February 2099 (overdue)");
+  }, 120_000);
+
   it("keeps a short scan-evidence summary inline and lists every check in Appendix A", async () => {
     const a = fixtureAssessment(catalogue, ["microsoft"]);
     const gap = buildReport(catalogue, a, AT).findings[0].items[0].question;

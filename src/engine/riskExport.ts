@@ -123,7 +123,7 @@ export function roadmapTable(catalogue: Catalogue, assessment: Assessment): Expo
   const ismBaselineByQuestion = new Map<string, string[]>();
   for (const f of ismBaseline?.findings ?? []) ismBaselineByQuestion.set(f.question.id, f.controls);
 
-  const roadmap = buildRoadmap(questions, jewels, answers, platformOf);
+  const roadmap = buildRoadmap(questions, jewels, answers, platformOf, assessment.actions);
 
   const headers = [
     "Phase",
@@ -133,6 +133,8 @@ export function roadmapTable(catalogue: Catalogue, assessment: Assessment): Expo
     "Domain",
     "Severity",
     "Effort",
+    "Owner",
+    "Due date",
     "Answer",
     "Control question",
     "Recommendation",
@@ -162,6 +164,8 @@ export function roadmapTable(catalogue: Catalogue, assessment: Assessment): Expo
       domainName(q),
       q.severity,
       q.effort,
+      item.owner ?? "",
+      item.due ?? "",
       answerText(item.answer),
       q.question,
       q.remediation,

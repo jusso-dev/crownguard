@@ -239,6 +239,19 @@ describe("cg score", () => {
     expect(got.e8).toHaveLength(8);
   });
 
+  it("adds an action's owner and due date to the roadmap only when they are recorded", async () => {
+    const path = join(dir(), "a.crownguard.json");
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    writeAssessment(path, a);
+    const [first, second] = JSON.parse((await capture(["score", path])).stdout).roadmap as Record<string, unknown>[];
+    expect(first).not.toHaveProperty("owner");
+    a.actions = { [String(first.id)]: { owner: "Alex Chen", due: "2027-01-15" }, [String(second.id)]: { owner: "Priya Nair" } };
+    writeAssessment(path, a);
+    const planned = JSON.parse((await capture(["score", path])).stdout).roadmap as Record<string, unknown>[];
+    expect(planned[0]).toEqual({ ...first, owner: "Alex Chen", due: "2027-01-15" });
+    expect(planned[1]).toEqual({ ...second, owner: "Priya Nair" });
+  });
+
   it("adds Essentials per domain, with not assessed kept apart, only when the assessment asks for it", async () => {
     const root = dir();
     const plainPath = join(root, "plain.crownguard.json");
