@@ -48,14 +48,14 @@ describe("the accessible web page report", () => {
     a.notes = { ...a.notes, [gap]: attack, [na]: attack };
     a.actions = { [gap]: { owner: attack } };
     const page = buildReportHtml(catalogue, a, at);
-    expect(page).not.toMatch(/<script|<img|onerror=alert\(1\)>/);
+    for (const markup of ["<script", "<img", "onerror=alert(1)>"]) expect(page.toLowerCase()).not.toContain(markup);
     expect(page.split("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;").length).toBeGreaterThan(9);
   });
 
   it("loads nothing and runs nothing", () => {
     const page = buildReportHtml(catalogue, everything(), at);
     expect(page).toContain(`content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"`);
-    expect(page).not.toMatch(/<(script|link|iframe|object|form)\b|\ssrc="http|url\(|@import/);
+    for (const loads of ["<script", "<link", "<iframe", "<object", "<embed", "<form", ' src="http', "url(", "@import"]) expect(page.toLowerCase()).not.toContain(loads);
   });
 
   it("still reads as a report with no crown jewels or answers", () => {
