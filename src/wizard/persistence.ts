@@ -306,7 +306,8 @@ const read = (name: string): string | null => {
     return memory.get(name) ?? null;
   }
 };
-const write = (name: string, value: string) => {
+/** `landed` is called once the value is in storage: straight away in the browser, after SQLite answers on desktop. */
+const write = (name: string, value: string, landed = () => {}) => {
   memory.set(name, value);
   if (memoryOnly(name)) return;
   try {
@@ -314,11 +315,15 @@ const write = (name: string, value: string) => {
     const result = store?.setItem(name, value);
     if (result) {
       void result.then(
-        () => { if (name === STORAGE_KEY) setWriteFailed(false); },
+        () => {
+          landed();
+          if (name === STORAGE_KEY) setWriteFailed(false);
+        },
         () => { setWriteFailed(true); },
       );
     } else if (store && name === STORAGE_KEY) {
       seen = value;
+      landed();
       setWriteFailed(false);
     }
   } catch {
@@ -587,8 +592,10 @@ export const checkedStorage: CheckedStorage = {
     const pass = getSessionPassphrase();
     const json = JSON.stringify(value);
     if (!pass) {
-      write(name, json);
-      if (name === STORAGE_KEY && !writeFailed && disk()) kept = value.state.assessment;
+      write(name, json, () => {
+        // Not after a newer save, or a removal, has taken its place.
+        if (name === STORAGE_KEY && generation === encryptGeneration) kept = value.state.assessment;
+      });
       return;
     }
     const job = { name, json, pass, revision: protectionRevision, generation };

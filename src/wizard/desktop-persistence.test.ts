@@ -24,7 +24,7 @@ import { decrypt } from "../format/crypto";
 import { emptyAssessment } from "../format/empty";
 import { platform } from "../platform";
 import { SqliteAutosave } from "../platform/tauri";
-import { dropProgress, protectionSnapshot, recoveryDownload, rewriteProtection, setEphemeralMode, STORAGE_KEY, UNREADABLE_KEY } from "./persistence";
+import { checkedStorage, dropProgress, heldOnlyHere, protectionSnapshot, recoveryDownload, rewriteProtection, setEphemeralMode, STORAGE_KEY, UNREADABLE_KEY } from "./persistence";
 import { setSessionPassphrase } from "./sessionSecrets";
 
 beforeEach(() => {
@@ -124,6 +124,50 @@ function gate() {
 const checkpoint = async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
 
 // Use signals for actual IPC entry; always release all gates before draining the real queue.
+describe("work a desktop save didn't store", () => {
+  it("stays unsaved until SQLite answers, and after it refuses", async () => {
+    const store = new SqliteAutosave({});
+    vi.spyOn(platform, "autosave").mockReturnValue(store);
+    const { watchAutosave } = platform;
+    platform.watchAutosave = undefined; // As on desktop.
+    const normalInvoke = vi.mocked(invoke).getMockImplementation()!;
+    const save = (name: string) => {
+      const assessment = { ...emptyAssessment(), org: { ...emptyAssessment().org, name } };
+      void checkedStorage.setItem(STORAGE_KEY, { state: { assessment }, version: 4 });
+      return assessment;
+    };
+    try {
+      const first = save("Stored");
+      expect(heldOnlyHere(first)).toBe(true);
+      await store.flush();
+      expect(heldOnlyHere(first)).toBe(false);
+
+      vi.mocked(invoke).mockRejectedValue(new Error("disk full"));
+      const second = save("Refused");
+      await store.flush();
+      expect(heldOnlyHere(second)).toBe(true);
+      expect(heldOnlyHere(first)).toBe(false);
+
+      vi.mocked(invoke).mockImplementation(normalInvoke);
+      const third = save("Stored again");
+      await store.flush();
+      expect(heldOnlyHere(third)).toBe(false);
+
+      // A save overtaken by a removal doesn't count as stored.
+      const removed = save("Removed");
+      dropProgress(STORAGE_KEY);
+      await store.flush();
+      expect(heldOnlyHere(removed)).toBe(true);
+    } finally {
+      platform.watchAutosave = watchAutosave;
+      vi.mocked(invoke).mockImplementation(normalInvoke);
+      dropProgress(STORAGE_KEY);
+      await store.flush();
+      vi.restoreAllMocks();
+    }
+  });
+});
+
 describe("latest protected desktop state", () => {
   it.each(["ordinary", "explicit", "clear"])("keeps %s edits pending through backup and active acknowledgements", async (kind) => {
     const { checkedStorage } = await import("./persistence");

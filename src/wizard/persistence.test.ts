@@ -294,6 +294,37 @@ describe("another tab saving to the same browser", () => {
   });
 });
 
+it("the crash screen warns only while the work isn't stored", async () => {
+  const disk = fakeDisk();
+  const { useStore } = await import("./store");
+  const { ErrorBoundary } = await import("./ErrorBoundary");
+  await useStore.persist.rehydrate();
+  let leave: ((e: BeforeUnloadEvent) => void) | undefined;
+  vi.stubGlobal("window", {
+    addEventListener: (type: string, f: typeof leave) => { if (type === "beforeunload") leave = f; },
+    removeEventListener: () => { leave = undefined; },
+  });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const warns = () => {
+    const preventDefault = vi.fn();
+    leave!({ preventDefault } as unknown as BeforeUnloadEvent);
+    return preventDefault.mock.calls.length > 0;
+  };
+  disk.full = true;
+  useStore.getState().setOrg({ name: "Riverbend Health" });
+  const boundary = new ErrorBoundary({ children: null });
+  boundary.state = { ...boundary.state, error: new Error("render failed") };
+  boundary.componentDidCatch(boundary.state.error!, { componentStack: "" });
+  expect(warns()).toBe(true);
+  // A later save gets through while the crash screen is still up.
+  disk.full = false;
+  useStore.getState().setOrg({ name: "Riverbend Health" });
+  expect(warns()).toBe(false);
+  boundary.componentWillUnmount();
+  expect(leave).toBeUndefined();
+  useStore.getState().reset();
+});
+
 describe("progress from a newer crownguard", () => {
   it("opens read-only when this build can read it, and writes nothing back", async () => {
     const ahead = { ...named("Future Co"), schemaVersion: 99 };
