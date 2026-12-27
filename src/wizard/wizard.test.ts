@@ -162,6 +162,21 @@ describe("owners and due dates in the store", () => {
     s.reset();
   });
 
+  it("changes several plans at once without touching the rest", async () => {
+    const { useStore } = await import("./store");
+    const s = useStore.getState();
+    s.reset();
+    s.setAction("MS-ID-001", { owner: "Alex Chen" });
+    s.setAction("MS-ID-003", { owner: "Priya Nair", due: "2027-03-01" });
+    s.setActions(["MS-ID-001", "MS-ID-002"], { due: "2027-01-26" });
+    expect(useStore.getState().assessment.actions).toEqual({
+      "MS-ID-001": { owner: "Alex Chen", due: "2027-01-26" },
+      "MS-ID-002": { due: "2027-01-26" },
+      "MS-ID-003": { owner: "Priya Nair", due: "2027-03-01" },
+    });
+    s.reset();
+  });
+
   it("keeps a field a later build added to a plan", async () => {
     const { useStore } = await import("./store");
     const s = useStore.getState();

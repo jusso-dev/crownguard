@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { catalogue } from "../content/catalogue";
 import { questionPlatform, riskScore, type JewelRisk } from "../engine/risk";
 import { assessmentRoadmap, effortLabels, fixScopes, isOverdue, projectFixes, TOP_ACTIONS, type FixScopeId, type RoadmapItem } from "../engine/roadmap";
@@ -8,6 +8,8 @@ import type { Assessment } from "../format/schema";
 import { firstSentence } from "../report/text";
 import { planText } from "./ActionPlan";
 import { BandBadge, Card, Field, inputClass, SeverityBadge } from "./ui";
+
+const PlanPanel = lazy(() => import("./PlanPanel"));
 
 const scopeLabels: Record<FixScopeId, string> = {
   top: "The actions listed above",
@@ -45,6 +47,7 @@ export function FixFirstCard({
   onJumpToControl: (platform: string, domain: string, questionId: string) => void;
 }) {
   const [scopeId, setScopeId] = useState<FixScopeId>("top");
+  const [planning, setPlanning] = useState(false);
   const roadmap = assessmentRoadmap(catalogue, assessment);
   const options = fixScopes(roadmap);
   const scope = options.find((s) => s.id === scopeId) ?? options[0];
@@ -69,7 +72,7 @@ export function FixFirstCard({
         roadmap.{" "}
         {planned > 0
           ? `${planned} of ${plural(roadmap.length, "open action")} ${planned === 1 ? "has" : "have"} an owner and a due date.`
-          : "Once a control is answered, you can give it an owner and a due date in Controls."}
+          : "Give each action an owner and a due date below."}
         {overdue.length > 0 && (
           <span className="font-medium text-danger">
             {" "}
@@ -120,6 +123,21 @@ export function FixFirstCard({
           + {plural(more, "further action")} in the report&apos;s roadmap and the XLSX workbook.
         </p>
       )}
+
+      <details
+        className="mt-3 border-t border-rule pt-2 text-sm"
+        data-testid="plan-roadmap"
+        onToggle={(e) => {
+          if (e.currentTarget.open) setPlanning(true);
+        }}
+      >
+        <summary className="py-1 font-medium text-ink">Assign owners and due dates</summary>
+        {planning && (
+          <Suspense fallback={<p className="mt-3 text-xs text-muted">Loading the plan…</p>}>
+            <PlanPanel roadmap={roadmap} onJumpToControl={onJumpToControl} platformOf={platformOf} />
+          </Suspense>
+        )}
+      </details>
 
       <div className="mt-4 rounded-[var(--radius-control)] border border-rule bg-paper p-4">
         <div className="max-w-md">

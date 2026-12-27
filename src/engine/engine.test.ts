@@ -5,7 +5,7 @@ import { emptyAssessment } from "../format/empty";
 import { essentialEight } from "./maturity";
 import { activeQuestions, assessAll, assessJewel, bandOf, explainJewelRisk, gapStats, impactBreakdown, impactOf, isHighRisk, likelihoodOf, overallPosture, scoreOf } from "./risk";
 import { fixtureAssessment } from "./fixture";
-import { assessmentRoadmap, buildRoadmap, fixScopes, isOverdue, plannedFor, projectFixes } from "./roadmap";
+import { assessmentRoadmap, buildRoadmap, fixScopes, isOverdue, phaseDue, phases, plannedFor, projectFixes } from "./roadmap";
 import type { Answer } from "../format/vocab";
 import type { Assessment, CrownJewel } from "../format/schema";
 
@@ -244,6 +244,11 @@ describe("owners and due dates", () => {
     expect(plannedFor({ "MS-ID-001": { due: "0026-12-01" } }, "MS-ID-001")).toEqual({});
     expect(plannedFor({}, "constructor")).toEqual({});
     expect(plannedFor(undefined, "MS-ID-001")).toEqual({});
+  });
+
+  it("works out each phase's last day from the user's own calendar day", () => {
+    const lateEvening = new Date(2026, 11, 27, 23, 30);
+    expect(phases.map((p) => phaseDue(p, lateEvening))).toEqual(["2027-01-26", "2027-02-25", "2027-03-27"]);
   });
 
   it("counts an action as overdue only once its due day has passed where the user is", () => {

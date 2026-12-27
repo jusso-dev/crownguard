@@ -1,5 +1,5 @@
 import { isOverdue, plannedFor } from "../engine/roadmap";
-import { OWNER_MAX } from "../format/schema";
+import { OWNER_MAX, type Assessment } from "../format/schema";
 import { dayText } from "../format/vocab";
 import { useStore } from "./store";
 import { Field, inputClass } from "./ui";
@@ -11,14 +11,17 @@ export function planText({ owner, due }: { owner?: string; due?: string }, asAt:
   return owner ? `Owner: ${owner} · due ${when}` : `Due ${when}`;
 }
 
+/** Owner names already used, other than on `exceptId`, so the same person isn't typed three different ways. */
+export const usedOwners = (actions: Assessment["actions"], exceptId?: string): string[] =>
+  [...new Set(Object.entries(actions ?? {}).flatMap(([id, a]) => (id !== exceptId && a.owner?.trim() ? [a.owner.trim()] : [])))].sort((a, b) => a.localeCompare(b));
+
 /** Who will close an open control and by when. Planning only: it changes no score. */
 export function ActionPlanFields({ questionId }: { questionId: string }) {
   const actions = useStore((s) => s.assessment.actions);
   const setAction = useStore((s) => s.setAction);
   const plan = actions && Object.hasOwn(actions, questionId) ? actions[questionId] : undefined;
   const summary = planText(plannedFor(actions, questionId), new Date());
-  // Names already used on other controls, so the same person isn't typed three different ways.
-  const owners = [...new Set(Object.entries(actions ?? {}).flatMap(([id, a]) => (id !== questionId && a.owner?.trim() ? [a.owner.trim()] : [])))].sort((a, b) => a.localeCompare(b));
+  const owners = usedOwners(actions, questionId);
   const listId = `${questionId}-owners`;
   return (
     <details className="mt-4 border-t border-rule pt-2 text-sm" data-testid="action-plan">

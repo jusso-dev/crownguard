@@ -30,6 +30,12 @@ export function plannedFor(actions: Assessment["actions"], questionId: string): 
   return { ...(owner ? { owner } : {}), ...(plan?.due && plan.due >= EARLIEST_DUE && isIsoDate(plan.due) ? { due: plan.due } : {}) };
 }
 
+/** The last day of a roadmap phase counted from `asAt`, as `YYYY-MM-DD` where the user is: 30, 60 or 90 days on. */
+export function phaseDue(phase: Phase, asAt: Date): string {
+  const days = 30 * (phases.indexOf(phase) + 1);
+  return localDay(new Date(asAt.getFullYear(), asAt.getMonth(), asAt.getDate() + days));
+}
+
 /** Whether a due date has passed. An action due today isn't overdue until tomorrow, where the user is. */
 export const isOverdue = (due: string | undefined, asAt: Date): boolean => due !== undefined && due < localDay(asAt);
 

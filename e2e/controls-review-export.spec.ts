@@ -294,6 +294,72 @@ test("an owner and due date set on a control follow it to Review, the workbook a
   await expect(plan.locator("summary")).toContainText("Add an owner and due date (optional)");
 });
 
+test("the whole roadmap can be planned from Review, and a phase's missing due dates filled in one go", async ({ page }) => {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await next(page);
+  const cards = page.locator("article[data-question]");
+  const ids: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    ids.push((await cards.nth(i).getAttribute("data-question"))!);
+    await cards.nth(i).getByRole("radio", { name: "No", exact: true }).click();
+  }
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+
+  const panel = page.getByTestId("plan-roadmap");
+  await panel.locator("summary").click();
+  await expect(panel.getByRole("listitem")).toHaveCount(4);
+  await expect(panel).toContainText(/\d+ unanswered controls aren't listed: answer them first/);
+
+  // On a phone the longest control, the fill button, stays inside the card.
+  await page.setViewportSize({ width: 375, height: 800 });
+  const card = (await page.getByTestId("fix-first").boundingBox())!;
+  for (const button of await panel.getByRole("button", { name: /^Set \d+ missing due date/ }).all()) {
+    const box = (await button.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // One owner and one date by hand; filling the rest of that phase leaves the date set by hand alone.
+  await panel.getByLabel(`Owner for ${ids[0]}`).fill("Alex Chen");
+  await panel.getByLabel(`Due date for ${ids[0]}`).fill("2020-01-15");
+  await expect(panel.getByText("Overdue", { exact: true })).toBeVisible();
+  while (await panel.getByRole("button", { name: /^Set \d+ missing due date/ }).count()) {
+    const phase = panel.getByRole("region").filter({ has: page.getByRole("button", { name: /^Set \d+ missing due date/ }) }).first();
+    const name = (await phase.getAttribute("aria-label"))!;
+    await phase.getByRole("button", { name: /^Set \d+ missing due date/ }).click();
+    await expect(panel.getByRole("region", { name }).getByRole("heading")).toBeFocused();
+  }
+  await expect(panel.getByRole("region").first()).toContainText(/needs? an owner/);
+
+  // Undo clears the dates the button set, and nothing else.
+  const filledCount = await panel.getByLabel(/^Due date for/).evaluateAll((els) => els.filter((e) => (e as HTMLInputElement).value !== "2020-01-15").length);
+  expect(filledCount).toBe(3);
+  const undoPhase = panel.getByRole("region").filter({ has: page.getByRole("button", { name: "Undo" }) });
+  await undoPhase.getByRole("button", { name: "Undo" }).click();
+  await expect(panel.getByRole("status")).toContainText(/^Cleared \d+ due dates?\.$/);
+  await expect(panel.getByLabel(`Due date for ${ids[0]}`)).toHaveValue("2020-01-15");
+  await panel.getByRole("button", { name: /^Set \d+ missing due date/ }).click();
+  await expect(panel.getByRole("status")).toContainText(/^Set \d+ due dates? to \d+ \w+ 20\d\d\.$/);
+  await expect(panel.getByLabel(`Due date for ${ids[0]}`)).toHaveValue("2020-01-15");
+  for (const id of ids.slice(1)) await expect(panel.getByLabel(`Due date for ${id}`)).toHaveValue(/^20\d\d-\d\d-\d\d$/);
+
+  // Enter moves down the owner column, and Shift+Enter back up.
+  const ownerFields = panel.getByLabel(/^Owner for/);
+  await ownerFields.nth(0).press("Enter");
+  await expect(ownerFields.nth(1)).toBeFocused();
+  await ownerFields.nth(1).press("Shift+Enter");
+  await expect(ownerFields.nth(0)).toBeFocused();
+
+  const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(axe.violations, axe.violations.map((v) => v.id).join(", ")).toEqual([]);
+
+  // The same plan is on the control's own card.
+  await panel.getByRole("button", { name: `Edit in Controls: ${ids[0]}` }).click();
+  await expect(page.locator(`article[data-question="${ids[0]}"]`).getByTestId("action-plan")).toContainText("Owner: Alex Chen · due 15 January 2020 (overdue)");
+});
+
 test("What to fix first widens its projection by roadmap phase", async ({ page }) => {
   await startMicrosoft(page);
   await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
