@@ -43,6 +43,8 @@ async function downloadReport(page: Page): Promise<Uint8Array> {
 export async function runJourney(page: Page, platformName: string, { jewelCount = 4, soc = false, dsl, ai = false, ismBaseline, essentials, generatePdf = downloadReport }: JourneyOptions = {}): Promise<string[]> {
   await page.goto("./");
   await page.getByRole("button", { name: "Full crown-jewel assessment" }).click();
+  // Focus moves to the step heading a frame after the step opens; acting before then can lose the click or the focus.
+  await expect(page.locator("#step-heading")).toBeFocused();
   await page.getByLabel("Organisation name").fill(ORG);
   await page.getByLabel(/^ABN/).fill("51824753556");
   await page.getByLabel("Sector").selectOption("Health");
