@@ -181,10 +181,11 @@ register summaries when included. **What to fix first** lists the top five actio
 projects your posture and each crown jewel's risk if you complete them, the first 30 or 60 days, or every open action.
 Give any open control an owner and a due date on the Controls step, or open **Assign owners and due dates** to plan
 the whole roadmap in one list and fill in the missing dates for a phase at once. They appear here, in the PDF roadmap
-and findings, and in the XLSX workbook, with overdue actions flagged. The optional "Show ASD Essentials" picker adds
-indicative Essentials ratings for the enterprise IT or cloud chapter to the report, beside the Essential Eight. Expand
-**Compare with an earlier assessment** to diff against a saved `.crownguard.json` baseline (plain or
-passphrase-protected, decrypted in memory only) and export the comparison summary as `.txt` or `.md`.
+and findings, and in the XLSX workbook, with overdue actions flagged. You can also download the due dates as an `.ics`
+file for Outlook, Google Calendar or Apple Calendar. The optional "Show ASD Essentials" picker adds indicative
+Essentials ratings for the enterprise IT or cloud chapter to the report, beside the Essential Eight. Expand **Compare
+with an earlier assessment** to diff against a saved `.crownguard.json` baseline (plain or passphrase-protected,
+decrypted in memory only) and export the comparison summary as `.txt` or `.md`.
 
 <table>
   <tr>
