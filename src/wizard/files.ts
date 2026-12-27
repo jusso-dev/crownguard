@@ -24,6 +24,7 @@ export const fileNames = {
   socScores: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-soc-maturity-${fileDate(at)}.${ext}`,
   riskRegister: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-risk-register-${fileDate(at)}.${ext}`,
   register: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-ai-use-case-register-${fileDate(at)}.${ext}`,
+  comparison: (org: string, at: Date) => `${slug(org)}-comparison-${fileDate(at)}.txt`,
 };
 
 /**

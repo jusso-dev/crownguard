@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { encrypt } from "../src/format/crypto";
 
 const next = (page: Page) => page.getByRole("button", { name: /^Next:/ }).click();
 const axeTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -284,6 +285,73 @@ test("Review step compares against an earlier saved baseline locally with access
   const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
   expect(axe.violations).toEqual([]);
 
+  const summaryDl = page.waitForEvent("download");
+  await results.getByRole("button", { name: "Download summary (.txt)" }).click();
+  const summaryFile = await summaryDl;
+  expect(summaryFile.suggestedFilename()).toMatch(/^riverbend-health-comparison-\d{4}-\d{2}-\d{2}\.txt$/);
+  const summaryText = await readFile((await summaryFile.path())!, "utf8");
+  expect(summaryText).toContain("Riverbend Health comparison");
+  expect(summaryText).toContain("Regressed controls:");
+
   await results.getByRole("button", { name: "Edit in Controls" }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "How well are they protected?" })).toBeVisible();
+});
+
+test("Review step decrypts a passphrase-protected baseline in memory without changing the active assessment", async ({ page }) => {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await next(page);
+
+  const cards = page.locator("article[data-question]");
+  await cards.nth(0).getByRole("radio", { name: "No", exact: true }).click();
+
+  // Save baseline snapshot and wrap it in a standard passphrase-encrypted envelope.
+  const saveDl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save file" }).click();
+  const baselineText = await readFile((await (await saveDl).path())!, "utf8");
+  const encryptedEnvelope = JSON.stringify(await encrypt(baselineText, "baseline-secret-pass"));
+  expect(encryptedEnvelope).toContain("crownguardEncrypted");
+
+  // Close the gap in the active assessment, then compare against the encrypted baseline.
+  await cards.nth(0).getByRole("radio", { name: "Yes", exact: true }).click();
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+
+  const compare = page.getByTestId("compare-baseline");
+  await compare.locator("summary").click();
+  await compare.getByTestId("compare-baseline-input").setInputFiles({
+    name: "encrypted-q1.crownguard.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(encryptedEnvelope, "utf8"),
+  });
+
+  const unlockForm = compare.getByTestId("compare-baseline-unlock");
+  await expect(unlockForm).toBeVisible();
+  const passField = unlockForm.getByLabel("Baseline passphrase");
+  await expect(passField).toBeFocused();
+
+  // Wrong passphrase shows an accessible error and keeps focus on the field.
+  await passField.fill("wrong-passphrase");
+  await unlockForm.getByRole("button", { name: "Unlock and compare" }).click();
+  await expect(unlockForm.getByRole("alert")).toContainText(/Wrong passphrase/);
+  await expect(passField).toHaveAttribute("aria-invalid", "true");
+  await expect(passField).toBeFocused();
+
+  // Correct passphrase decrypts in memory and shows closed gap.
+  await passField.fill("baseline-secret-pass");
+  await expect(passField).toHaveAttribute("aria-invalid", "false");
+  await unlockForm.getByRole("button", { name: "Unlock and compare" }).click();
+
+  const results = page.getByTestId("compare-results");
+  await expect(results).toBeVisible();
+  await expect(results).toContainText("encrypted-q1.crownguard.json");
+  await expect(results).toContainText("Closed gaps (1)");
+
+  const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(axe.violations).toEqual([]);
+
+  // Clear comparison returns focus to the baseline picker trigger.
+  await compare.getByRole("button", { name: "Clear comparison" }).click();
+  await expect(results).toHaveCount(0);
+  await expect(compare.getByRole("button", { name: "Choose baseline file" })).toBeFocused();
 });
