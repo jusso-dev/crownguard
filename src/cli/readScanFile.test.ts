@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { ImportLimitError } from "../imports/limits";
-import { readScanFile, readXlsxFile } from "./readScanFile";
+import { readScanFile, readXlsxFile, writeTextAtomically } from "./readScanFile";
 
 vi.mock("node:fs", async (original) => ({ ...await original<typeof import("node:fs")>() }));
 vi.mock("../imports/limits", async (original) => {
@@ -108,4 +108,28 @@ it("readXlsxFile reads bounded regular files and rejects non-regular or oversize
 
   vi.spyOn(fs, "fstatSync").mockReturnValueOnce({ size: 2, isFile: () => true } as fs.Stats);
   expect(() => readXlsxFile(bigPath)).toThrow(/too large/);
+});
+
+it("writeTextAtomically enforces exclusive creation and preserves existing content on rename or write failure", () => {
+  const existing = file("original content");
+  const dir = fs.mkdtempSync(join(tmpdir(), "cg-atomic-write-"));
+  dirs.push(dir);
+  const fresh = join(dir, "fresh.json");
+
+  writeTextAtomically(fresh, "created", false);
+  expect(fs.readFileSync(fresh, "utf8")).toBe("created");
+  expect(() => writeTextAtomically(fresh, "clobber", false)).toThrow(/EEXIST/);
+  expect(fs.readFileSync(fresh, "utf8")).toBe("created");
+
+  writeTextAtomically(existing, "updated content", true);
+  expect(fs.readFileSync(existing, "utf8")).toBe("updated content");
+
+  vi.spyOn(fs, "renameSync").mockImplementationOnce(() => {
+    throw new Error("EXDEV simulated failure");
+  });
+  expect(() => writeTextAtomically(existing, "partial", true)).toThrow(/EXDEV/);
+  expect(fs.readFileSync(existing, "utf8")).toBe("updated content");
+  // Temporary sibling file is cleaned up on failure.
+  const siblings = fs.readdirSync(join(existing, "..")).filter((name) => name.endsWith(".tmp"));
+  expect(siblings).toEqual([]);
 });

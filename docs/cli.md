@@ -89,7 +89,7 @@ pnpm cg ai-register export riverbend.crownguard.json --format csv --out register
 pnpm cg ai-register export riverbend.crownguard.json --format xlsx --out register.xlsx
 ```
 
-Classify a Microsoft Graph OAuth consent export (1 or 2 JSON files) or Google Workspace OAuth log CSV offline (user identities are counted and dropped). Run without `--into` or `--out` to inspect the classified inventory as JSON, or pass `--out` / `--into` to add matched apps (`--include known` by default, or `high-reach` / `all`) as third-party AI connectors:
+Classify a Microsoft Graph OAuth consent export (1 or 2 JSON files) or Google Workspace OAuth log CSV offline (user identities are counted and dropped). Run without `--into` or `--out` to inspect the classified inventory as JSON, or pass `--out` / `--into` to add matched apps (`--include known` by default, or `high-reach` / `all`) as third-party AI connectors. An `--out` path naming the same file as `--into` is updated in place; other existing `--out` files need `--force`:
 
 ```sh
 pnpm cg ai-register import-consent grants.json service-principals.json
@@ -99,7 +99,7 @@ pnpm cg ai-register import-consent grants.json --org "Riverbend Health" --includ
 
 ### SOC workbook import and report exports
 
-Import an official SOC-CMM Excel workbook (`.xlsx`, up to 25 MB, regular file only) into a standalone SOC assessment (`--out`) or merge it into an existing assessment (`--into`, updated in place unless `--out` is also given). Refuses to rewrite a newer-schema file or replace an existing `--out` file without `--force`:
+Import an official SOC-CMM Excel workbook (`.xlsx`, up to 25 MB, regular file only) into a standalone SOC assessment (`--out`) or merge it into an existing assessment (`--into`, updated in place unless a different `--out` is given; an `--out` path naming the same file as `--into` is updated in place). Refuses to rewrite a newer-schema file or replace another existing `--out` file without `--force`:
 
 ```sh
 pnpm cg soc import soc-cmm.xlsx --org "Riverbend Health" --out soc-assessment.crownguard.json

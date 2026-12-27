@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { assertImportBytes, ImportLimitError } from "../imports/limits";
-import { readScanFile, readXlsxFile } from "./readScanFile";
+import { readScanFile, readXlsxFile, writeTextAtomically } from "./readScanFile";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -86,11 +86,13 @@ const helpFor: Record<string, string> = {
 cg ai-register import-consent <file> [file2] [--into <assessment> | --out <file>] [--org "Name"] [--include known|high-reach|all] [--force]
   Classify a Microsoft Graph JSON consent export (1 or 2 files) or Google Workspace OAuth log CSV offline.
   Without --into or --out, prints the classified inventory as JSON (user identities are counted and dropped).
-  With --into or --out, adds matched apps (--include known by default) as third-party AI connectors.`,
+  With --into or --out, adds matched apps (--include known by default) as third-party AI connectors.
+  An --out path pointing to the same file as --into is updated in place; other existing --out files need --force.`,
   soc: `cg soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]
   Import an official SOC-CMM Excel workbook (.xlsx) into a standalone SOC assessment (--out) or an existing
-  assessment (--into, updated in place unless --out is also given). Refuses to rewrite a newer-schema file
-  or replace an existing --out file without --force.
+  assessment (--into, updated in place unless a different --out is given; an --out path naming the same file as
+  --into is updated in place). Refuses to rewrite a newer-schema file or replace another existing --out file
+  without --force.
 
 cg soc export <assessment> --format docx|csv|xlsx --out file
   Export the executive SOC maturity Word (.docx) report, aspect profile CSV or multi-sheet XLSX workbook.`,
@@ -306,7 +308,7 @@ function cmdNew(argv: string[]): number {
   }
   const path = values.out!;
   try {
-    writeFileSync(path, toSaveFile(a, { contentHash }), { flag: values.force ? "w" : "wx" });
+    writeTextAtomically(path, toSaveFile(a, { contentHash }), Boolean(values.force));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
     err(`${path} already exists; pass --force to replace it`);
@@ -360,7 +362,7 @@ function cmdImport(argv: string[]): number {
     overwrite: !!values.overwrite,
     licence: !!values.licence,
   });
-  writeFileSync(assessmentPath, toSaveFile(next, { contentHash }));
+  writeTextAtomically(assessmentPath, toSaveFile(next, { contentHash }), true);
   out({
     tool: scan.tool,
     importer: importer.id,
@@ -653,7 +655,7 @@ function cmdAiRegisterImportConsent(argv: string[]): number {
   }
 
   try {
-    writeFileSync(target, toSaveFile(next, { contentHash, now }), { flag: inPlace || values.force ? "w" : "wx" });
+    writeTextAtomically(target, toSaveFile(next, { contentHash, now }), inPlace || Boolean(values.force));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
     err(`${target} already exists; pass --force to replace it`);
@@ -735,7 +737,7 @@ async function cmdSocImport(argv: string[]): Promise<number> {
   }
 
   try {
-    writeFileSync(target, toSaveFile(next, { contentHash, now }), { flag: inPlace || values.force ? "w" : "wx" });
+    writeTextAtomically(target, toSaveFile(next, { contentHash, now }), inPlace || Boolean(values.force));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
     err(`${target} already exists; pass --force to replace it`);
@@ -841,7 +843,7 @@ function cmdMigrate(argv: string[]): number {
   if (!assessment) return EXIT.INVALID;
   const text = toSaveFile(assessment, { contentHash: catalogueOrThrow().contentHash });
   if (values.out) {
-    writeFileSync(values.out, text);
+    writeTextAtomically(values.out, text, true);
     err(`Wrote ${values.out}`);
   } else {
     console.log(text);
