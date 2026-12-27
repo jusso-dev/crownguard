@@ -7,8 +7,7 @@ import {
   consentText,
   groupApps,
   importedUseCase,
-  readGoogleConsent,
-  readGraphConsent,
+  readConsentExport,
   type FoundApp,
   type FoundInventory,
 } from "../imports/consent";
@@ -89,11 +88,7 @@ export function FoundApps({ state, setState }: { state: FoundAppsState; setState
       if (started !== useStore.getState().assessment) throw new Error("the assessment changed while reading. Choose the export again");
       const known = catalogue.aiRegister?.knownApps ?? [];
       const scopes = catalogue.aiRegister?.scopes ?? [];
-      const json = texts.every((t) => /^\s*[[{]/.test(t));
-      const csv = texts.length === 1 && /^\s*[^[{]/.test(texts[0]);
-      if (!json && !csv) throw new Error("pick either the Microsoft Graph export (one or two JSON files) or the Google OAuth log export (one CSV file)");
-      const result = json ? readGraphConsent(texts, known, scopes) : readGoogleConsent(texts[0], known, scopes);
-      if (!result.apps.length) throw new Error("no apps with consent grants were found in that file");
+      const result = readConsentExport(texts, known, scopes);
       setState((s) => ({ ...s, preview: result }));
     } catch (e) {
       if (request !== generation.current) return;

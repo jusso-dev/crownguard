@@ -361,6 +361,61 @@ describe("cg ai-register export", () => {
   });
 });
 
+describe("cg ai-register import-consent", () => {
+  it("classifies a Google OAuth consent CSV offline without keeping user identities", async () => {
+    const csv = join(process.cwd(), "e2e/fixtures/consent-google-oauth.csv");
+    const r = await capture(["ai-register", "import-consent", csv]);
+    expect(r.code).toBe(EXIT.OK);
+    expect(r.stdout).not.toContain("ana.ivanovic");
+    expect(r.stdout).not.toContain("bo.chen");
+    expect(r.stdout).not.toContain("chi.nguyen");
+    const got = JSON.parse(r.stdout);
+    expect(got.source).toBe("google");
+    expect(got.users).toBe(3);
+    expect(got.summary).toEqual({ known: 1, highReach: 1, other: 1 });
+    expect(got.groups.known[0].name).toBe("Fathom Meeting Assistant");
+  });
+
+  it("imports a Microsoft Graph export into a standalone AI register and merges with deduplication via --into", async () => {
+    const root = dir();
+    const graph = join(process.cwd(), "e2e/fixtures/consent-graph.json");
+    const google = join(process.cwd(), "e2e/fixtures/consent-google-oauth.csv");
+    const outPath = join(root, "ai.crownguard.json");
+
+    const standalone = await capture(["ai-register", "import-consent", graph, "--org", "Riverbend Health", "--out", outPath]);
+    expect(standalone.code).toBe(EXIT.OK);
+    const created = JSON.parse(standalone.stdout);
+    expect(created.mode).toBe("ai-register");
+    expect(created.added).toBeGreaterThan(0);
+
+    const clash = await capture(["ai-register", "import-consent", graph, "--out", outPath]);
+    expect(clash.code).toBe(EXIT.INVALID);
+    expect(clash.stderr).toMatch(/already exists/);
+
+    const validated = await capture(["validate", outPath]);
+    expect(validated.code).toBe(EXIT.OK);
+
+    const existing = join(root, "full.crownguard.json");
+    writeAssessment(existing);
+    const merged = await capture(["ai-register", "import-consent", google, "--into", existing, "--include", "high-reach"]);
+    expect(merged.code).toBe(EXIT.OK);
+    expect(JSON.parse(merged.stdout)).toMatchObject({ mode: "full", added: 2, skipped: 0, totalEntries: 2 });
+    const savedText = readFileSync(existing, "utf8");
+    expect(savedText).toContain("Fathom Meeting Assistant");
+    expect(savedText).toContain("Contoso Backup Tool");
+    expect(savedText).not.toContain("ana.ivanovic");
+
+    // Re-running the same import skips already imported connectors instead of duplicating them.
+    const again = await capture(["ai-register", "import-consent", google, "--into", existing, "--include", "high-reach"]);
+    expect(again.code).toBe(EXIT.OK);
+    expect(JSON.parse(again.stdout)).toMatchObject({ added: 0, skipped: 2, totalEntries: 2 });
+
+    const badInclude = await capture(["ai-register", "import-consent", google, "--include", "unknown"]);
+    expect(badInclude.code).toBe(EXIT.INVALID);
+    expect(badInclude.stderr).toMatch(/unknown --include/);
+  }, 15_000);
+});
+
 describe("cg soc export", () => {
   it("writes an executive SOC Word (.docx) report", async () => {
     const root = dir();

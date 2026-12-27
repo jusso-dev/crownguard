@@ -4,7 +4,8 @@
  * JSON on stdout, human messages on stderr.
  * Exit codes: 0 ok, 1 invalid input, 2 content error, 3 unexpected.
  */
-import { ImportLimitError } from "../imports/limits";
+import { randomUUID } from "node:crypto";
+import { assertImportBytes, ImportLimitError } from "../imports/limits";
 import { readScanFile, readXlsxFile } from "./readScanFile";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
@@ -21,6 +22,7 @@ import { toSaveFile } from "../format/saveFile";
 import { assessmentSchema, formatIssues, SCHEMA_VERSION, type Assessment } from "../format/schema";
 import { applyScan } from "../imports/apply";
 import { applySocWorkbook } from "../imports/applySoc";
+import { groupApps, importedUseCase, readConsentExport } from "../imports/consent";
 import { importSocCmmWorkbook } from "../imports/socCmm";
 import { readScan, resolveImporter, toolChoices } from "../imports";
 import { buildReport } from "../report/model";
@@ -53,6 +55,7 @@ Commands:
   render <assessment> <out.pdf> [--kind full|ai-register|soc]
   risk-register export <assessment> --format csv|xlsx --out file
   ai-register export <assessment> --format csv|xlsx --out file
+  ai-register import-consent <file> [file2] [--into <assessment> | --out <file>] [--org "Name"] [--include known|high-reach|all] [--force]
   soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]
   soc export <assessment> --format docx|csv|xlsx --out file
   migrate <assessment> [--out file]
@@ -78,7 +81,12 @@ const helpFor: Record<string, string> = {
   "risk-register": `cg risk-register export <assessment> --format csv|xlsx --out file
   Export the crown-jewel risk register (CSV) or full risk register and roadmap workbook (XLSX).`,
   "ai-register": `cg ai-register export <assessment> --format csv|xlsx --out file
-  Export the AI use-case register.`,
+  Export the AI use-case register.
+
+cg ai-register import-consent <file> [file2] [--into <assessment> | --out <file>] [--org "Name"] [--include known|high-reach|all] [--force]
+  Classify a Microsoft Graph JSON consent export (1 or 2 files) or Google Workspace OAuth log CSV offline.
+  Without --into or --out, prints the classified inventory as JSON (user identities are counted and dropped).
+  With --into or --out, adds matched apps (--include known by default) as third-party AI connectors.`,
   soc: `cg soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]
   Import an official SOC-CMM Excel workbook (.xlsx) into a standalone SOC assessment (--out) or an existing
   assessment (--into, updated in place unless --out is also given). Refuses to rewrite a newer-schema file
@@ -190,12 +198,11 @@ export async function run(argv: string[]): Promise<number> {
         err(helpFor["ai-register"]);
         return EXIT.OK;
       }
-      if (rest[0] !== "export") {
-        err(`unknown ai-register subcommand '${rest[0]}'`);
-        err(helpFor["ai-register"]);
-        return EXIT.INVALID;
-      }
-      return cmdAiRegisterExport(rest.slice(1));
+      if (rest[0] === "export") return cmdAiRegisterExport(rest.slice(1));
+      if (rest[0] === "import-consent") return cmdAiRegisterImportConsent(rest.slice(1));
+      err(`unknown ai-register subcommand '${rest[0]}'`);
+      err(helpFor["ai-register"]);
+      return EXIT.INVALID;
     }
 
     if (command === "soc") {
@@ -514,6 +521,157 @@ function cmdAiRegisterExport(argv: string[]): number {
   }
   err(`Wrote ${values.out}`);
   out({ out: values.out, format: values.format, rows: table.rows.length });
+  return EXIT.OK;
+}
+
+function cmdAiRegisterImportConsent(argv: string[]): number {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: {
+      into: { type: "string" },
+      out: { type: "string" },
+      org: { type: "string" },
+      include: { type: "string", default: "known" },
+      force: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h" },
+    },
+    allowPositionals: true,
+  });
+  if (values.help) {
+    err(helpFor["ai-register"]);
+    return EXIT.OK;
+  }
+  if (positionals.length < 1 || positionals.length > 2) {
+    err('usage: cg ai-register import-consent <file> [file2] [--into <assessment> | --out <file>] [--org "Name"] [--include known|high-reach|all] [--force]');
+    return EXIT.INVALID;
+  }
+  const include = values.include ?? "known";
+  if (include !== "known" && include !== "high-reach" && include !== "all") {
+    err(`unknown --include '${include}' (expected known, high-reach or all)`);
+    return EXIT.INVALID;
+  }
+  const { catalogue, contentHash } = catalogueOrThrow();
+  if (!catalogue.aiRegister) {
+    err("this build's catalogue does not include the AI register module");
+    return EXIT.CONTENT;
+  }
+
+  const texts: string[] = [];
+  let combinedBytes = 0;
+  for (const filePath of positionals) {
+    try {
+      const text = readScanFile(filePath);
+      combinedBytes += Buffer.byteLength(text, "utf8");
+      assertImportBytes(combinedBytes, "consent export selection");
+      texts.push(text);
+    } catch (e) {
+      err(`cannot read ${filePath}: ${(e as Error).message}`);
+      return EXIT.INVALID;
+    }
+  }
+
+  let inventory;
+  try {
+    inventory = readConsentExport(texts, catalogue.aiRegister.knownApps, catalogue.aiRegister.scopes);
+  } catch (e) {
+    err(`cannot read consent export: ${(e as Error).message}`);
+    return EXIT.INVALID;
+  }
+  for (const w of inventory.warnings) err(`warn: ${w}`);
+  const groups = groupApps(inventory.apps);
+
+  if (!values.into && !values.out) {
+    err(`Classified ${inventory.apps.length} app(s) (${groups.known.length} known AI, ${groups.highReach.length} high-reach, ${groups.other.length} other) from ${inventory.label}`);
+    out({
+      source: inventory.source,
+      label: inventory.label,
+      grants: inventory.grants,
+      users: inventory.users,
+      warnings: inventory.warnings,
+      summary: { known: groups.known.length, highReach: groups.highReach.length, other: groups.other.length },
+      groups,
+    });
+    return EXIT.OK;
+  }
+
+  const kind = catalogue.aiRegister.model.kinds.find((k) => k.id === "ai-connector");
+  if (!kind) {
+    err("AI register catalogue is missing the ai-connector kind");
+    return EXIT.CONTENT;
+  }
+  const selected =
+    include === "all"
+      ? [...groups.known, ...groups.highReach, ...groups.other]
+      : include === "high-reach"
+        ? [...groups.known, ...groups.highReach]
+        : groups.known;
+
+  const target = values.out ?? values.into!;
+  const inPlace = Boolean(values.into && (!values.out || resolve(values.out) === resolve(values.into)));
+  const base = values.into
+    ? loadAssessment(values.into, new Set(answerableQuestionIds(catalogue)), { writesBack: true })
+    : {
+        ...emptyAssessment(),
+        mode: "ai-register" as const,
+        ...(values.org?.trim() ? { org: { ...emptyAssessment().org, name: values.org.trim().slice(0, 200) } } : {}),
+      };
+  const existingEntries = base.aiRegister?.entries ?? [];
+  const existingNames = new Set(existingEntries.filter((e) => e.foundBy).map((e) => e.name.trim().toLowerCase()));
+
+  const additions = [];
+  let skipped = 0;
+  for (const app of selected) {
+    const key = app.name.trim().toLowerCase();
+    if (existingNames.has(key)) {
+      skipped++;
+      continue;
+    }
+    existingNames.add(key);
+    additions.push(importedUseCase(kind, randomUUID(), app, inventory.source));
+  }
+
+  const entries = [...existingEntries, ...additions];
+  if (entries.length > 200) {
+    err(`importing ${additions.length} app(s) would bring the AI register to ${entries.length} entries (limit is 200)`);
+    return EXIT.INVALID;
+  }
+
+  const now = new Date();
+  const next: Assessment = {
+    ...base,
+    ...(values.org?.trim() && values.into ? { org: { ...base.org, name: values.org.trim().slice(0, 200) } } : {}),
+    aiRegister: {
+      ...base.aiRegister,
+      entries,
+    },
+    updatedAt: now.toISOString(),
+  };
+  const checked = assessmentSchema.safeParse(next);
+  if (!checked.success) {
+    err(`invalid assessment: ${formatIssues(checked.error.issues).join("; ")}`);
+    return EXIT.INVALID;
+  }
+
+  try {
+    writeFileSync(target, toSaveFile(next, { contentHash, now }), { flag: inPlace || values.force ? "w" : "wx" });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    err(`${target} already exists; pass --force to replace it`);
+    return EXIT.INVALID;
+  }
+  err(`Added ${additions.length} app(s) (${skipped} duplicate skipped) from ${inventory.label} into ${target}`);
+  out({
+    out: target,
+    mode: next.mode ?? "full",
+    source: inventory.source,
+    grants: inventory.grants,
+    users: inventory.users,
+    include,
+    added: additions.length,
+    skipped,
+    totalEntries: entries.length,
+    warnings: inventory.warnings,
+  });
   return EXIT.OK;
 }
 

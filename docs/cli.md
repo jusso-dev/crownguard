@@ -80,11 +80,21 @@ pnpm cg risk-register export populated.crownguard.json --format csv --out risk-r
 pnpm cg risk-register export populated.crownguard.json --format xlsx --out risk-register.xlsx
 ```
 
-### AI register export
+### AI register export and consent import
+
+Export an assessment's AI use-case register as CSV or XLSX:
 
 ```sh
 pnpm cg ai-register export riverbend.crownguard.json --format csv --out register.csv
 pnpm cg ai-register export riverbend.crownguard.json --format xlsx --out register.xlsx
+```
+
+Classify a Microsoft Graph OAuth consent export (1 or 2 JSON files) or Google Workspace OAuth log CSV offline (user identities are counted and dropped). Run without `--into` or `--out` to inspect the classified inventory as JSON, or pass `--out` / `--into` to add matched apps (`--include known` by default, or `high-reach` / `all`) as third-party AI connectors:
+
+```sh
+pnpm cg ai-register import-consent grants.json service-principals.json
+pnpm cg ai-register import-consent oauth-log.csv --into riverbend.crownguard.json
+pnpm cg ai-register import-consent grants.json --org "Riverbend Health" --include high-reach --out ai-register.crownguard.json
 ```
 
 ### SOC workbook import and report exports

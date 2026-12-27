@@ -384,6 +384,20 @@ export function readGoogleConsent(text: string, known: KnownAiApp[], scopes: OAu
   return assemble({ source: "google", label: "Google OAuth log export", byApp, people, grants, warnings, agentColumn }, known, scopes);
 }
 
+/** Parse one or two Microsoft Graph JSON exports, or one Google OAuth log CSV export, into a classified inventory. */
+export function readConsentExport(texts: string[], known: KnownAiApp[], scopes: OAuthScope[]): FoundInventory {
+  if (!texts.length) throw new Error("choose at least one consent export file");
+  const sniffed = texts.map(stripBom);
+  const json = sniffed.every((t) => /^\s*[[{]/.test(t));
+  const csv = sniffed.length === 1 && /^\s*[^[{]/.test(sniffed[0]);
+  if (!json && !csv) {
+    throw new Error("pick either the Microsoft Graph export (one or two JSON files) or the Google OAuth log export (one CSV file)");
+  }
+  const result = json ? readGraphConsent(texts, known, scopes) : readGoogleConsent(texts[0], known, scopes);
+  if (!result.apps.length) throw new Error("no apps with consent grants were found in that file");
+  return result;
+}
+
 /** What a register entry created from the panel carries. Never a readiness answer, never a user identity. */
 export function importedUseCase(kind: AiKind, id: string, app: FoundApp, source: ConsentSource): AiUseCase {
   const who =

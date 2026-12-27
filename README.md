@@ -347,7 +347,7 @@ The PDF, scan import, SOC maturity and the AI register stay in the web app. See 
 
 ### Headless use
 
-For consulting workflows, CI, or agents, validate, import scans or SOC-CMM `.xlsx` workbooks, score, render PDFs and export the risk register, AI register or SOC reports (Word `.docx`, CSV and XLSX) from
+For consulting workflows, CI, or agents, validate, import scans, OAuth consent exports or SOC-CMM `.xlsx` workbooks, score, render PDFs and export the risk register, AI register or SOC reports (Word `.docx`, CSV and XLSX) from
 Node with no browser and no network:
 
 ```sh
