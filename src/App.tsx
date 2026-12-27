@@ -748,7 +748,8 @@ export function App() {
             text: `Saved without your changes to ${leftOut}. To include them, press Save crown jewel, then Save file again.`,
             leftOut: true,
           }
-        : current?.leftOut
+        : // The form for an encrypted file's passphrase shows with the message, so leave it up while one is waiting.
+          current?.leftOut && !pendingFile.current
           ? undefined
           : current,
     );

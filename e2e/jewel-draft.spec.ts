@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { encrypt } from "../src/format/crypto";
 
 const description = (page: Page) => page.getByLabel("What is it and why does it matter?");
 const steps = (page: Page) => page.getByRole("navigation", { name: "Steps" });
@@ -142,24 +143,38 @@ test("closing one form leaves another protected when a file gave both crown jewe
   await expect(description(page)).toHaveValue("Second");
 });
 
-test("Save file says when it leaves out a crown jewel being written, until a complete save", async ({ page }) => {
+/** Save as a plain download, not through Chrome's file picker, and read what was saved. */
+async function saveFile(page: Page) {
   await page.evaluate(() => {
-    // Save as a plain download, not through Chrome's file picker.
     delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker;
   });
-  const saveFile = async () => {
-    const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Save file" }).click();
-    return readFileSync((await (await download).path())!, "utf8");
-  };
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save file" }).click();
+  return readFileSync((await (await download).path())!, "utf8");
+}
+
+test("Save file says when it leaves out a crown jewel being written, until a complete save", async ({ page }) => {
   const notice = page.getByText(/^Saved without your changes to “.+”\. To include them/);
 
   await description(page).fill("Holds patient records");
-  expect(await saveFile()).not.toContain("Holds patient records");
+  expect(await saveFile(page)).not.toContain("Holds patient records");
   await expect(notice).toBeVisible();
   await expect(description(page)).toHaveValue("Holds patient records");
 
   await page.getByRole("button", { name: "Save crown jewel" }).click();
-  expect(await saveFile()).toContain("Holds patient records");
+  expect(await saveFile(page)).toContain("Holds patient records");
   await expect(notice).toHaveCount(0);
+});
+
+test("saving twice while an encrypted file waits keeps its passphrase form", async ({ page }) => {
+  await description(page).fill("Holds patient records");
+  const buffer = Buffer.from(JSON.stringify(await encrypt("{}", "a-passphrase")));
+  await page.getByTestId("import-input").setInputFiles({ name: "locked.crownguard.json", mimeType: "application/json", buffer });
+  const passphrase = page.getByLabel("Passphrase for this file");
+  await expect(passphrase).toBeVisible();
+  await saveFile(page);
+  await expect(page.getByText(/^Saved without your changes to/)).toBeVisible();
+  await page.getByRole("button", { name: "Save crown jewel" }).click();
+  await saveFile(page);
+  await expect(passphrase).toBeVisible();
 });
