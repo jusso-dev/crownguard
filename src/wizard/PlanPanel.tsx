@@ -1,10 +1,14 @@
 import { useRef, useState, type KeyboardEvent } from "react";
+import { catalogue } from "../content/catalogue";
 import type { Question } from "../content/schema";
 import { isOverdue, phaseDue, phases, type Phase, type RoadmapItem } from "../engine/roadmap";
 import { OWNER_MAX } from "../format/schema";
 import { dayText } from "../format/vocab";
+import { platform } from "../platform";
+import { planCalendar } from "../report/planCalendar";
 import { firstSentence } from "../report/text";
 import { usedOwners } from "./ActionPlan";
+import { fileNames } from "./files";
 import { useStore } from "./store";
 import { useToday } from "./useNow";
 import { Button, inputClass, SeverityBadge } from "./ui";
@@ -22,13 +26,15 @@ export default function PlanPanel({
   platformOf: (q: Question) => string | undefined;
   onJumpToControl: (platform: string, domain: string, questionId: string) => void;
 }) {
-  const actions = useStore((s) => s.assessment.actions);
+  const assessment = useStore((s) => s.assessment);
+  const { actions } = assessment;
   const setAction = useStore((s) => s.setAction);
   const setActions = useStore((s) => s.setActions);
   const [activeId, setActiveId] = useState<string>();
   /** Each phase's bulk-filled dates, by question id, with what was there before, so Undo restores exactly that. */
   const [filled, setFilled] = useState<Partial<Record<Phase, Record<string, string | undefined>>>>({});
   const [status, setStatus] = useState("");
+  const [calendar, setCalendar] = useState<{ text: string; failed?: boolean }>();
   const panel = useRef<HTMLDivElement>(null);
   const today = useToday();
 
@@ -68,6 +74,20 @@ export default function PlanPanel({
     });
   };
 
+  const dated = roadmap.filter((i) => i.due).length;
+  const downloadCalendar = async () => {
+    setCalendar(undefined);
+    try {
+      const now = new Date();
+      const { ics, events } = planCalendar(catalogue, assessment, now);
+      const filename = fileNames.dueDates(assessment.org.name, now);
+      const result = await platform.saveAs(filename, ics, "text/calendar;charset=utf-8");
+      if (result === "saved" || result === "downloaded") setCalendar({ text: `Saved ${plural(events, "due date")} as ${filename}. Import the file into your calendar.` });
+    } catch (e) {
+      setCalendar({ text: `Couldn't save the calendar file: ${e instanceof Error ? e.message : String(e)}`, failed: true });
+    }
+  };
+
   /** Enter moves down the owner column and Shift+Enter back up, as in a spreadsheet. */
   const moveBetweenOwners = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
@@ -85,6 +105,22 @@ export default function PlanPanel({
         {unanswered > 0 && ` ${unanswered} unanswered control${unanswered === 1 ? " isn't" : "s aren't"} listed: answer ${unanswered === 1 ? "it" : "them"} first.`}
       </p>
       <p className="sr-only" role="status">{status}</p>
+      {dated > 0 && (
+        <div className="mt-3">
+          <Button variant="secondary" className="text-left whitespace-normal!" onClick={() => void downloadCalendar()}>
+            Download {plural(dated, "due date")} for your calendar (.ics)
+          </Button>
+          <p className="mt-1.5 max-w-[68ch] text-xs leading-relaxed text-muted">
+            Each entry describes a gap that is still open, so check who can see the calendar first. Titles show only the
+            control ID. It&apos;s a copy, so download it again after changing dates.
+          </p>
+          {calendar && (
+            <p role={calendar.failed ? "alert" : "status"} className={`mt-1.5 text-xs ${calendar.failed ? "text-danger" : "text-ok"}`}>
+              {calendar.text}
+            </p>
+          )}
+        </div>
+      )}
       {phases.map((phase) => {
         const items = listed.filter((i) => i.phase === phase);
         if (!items.length) return null;

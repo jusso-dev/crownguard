@@ -23,6 +23,7 @@ export const fileNames = {
   socDocx: (org: string) => `${slug(org)}-soc-maturity-executive-report.docx`,
   socScores: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-soc-maturity-${fileDate(at)}.${ext}`,
   riskRegister: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-risk-register-${fileDate(at)}.${ext}`,
+  dueDates: (org: string, at: Date) => `${slug(org)}-remediation-due-dates-${fileDate(at)}.ics`,
   register: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-ai-use-case-register-${fileDate(at)}.${ext}`,
   comparison: (org: string, at: Date, ext: "txt" | "md" = "txt") => `${slug(org)}-comparison-${fileDate(at)}.${ext}`,
 };

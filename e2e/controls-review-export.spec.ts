@@ -431,6 +431,31 @@ test("a filled date can't be undone in another assessment, and unanswered contro
   await expect(fills).toHaveCount(0);
 });
 
+test("due dates download as a private calendar file that says little in its titles", async ({ page }) => {
+  const panel = await openPlanner(page);
+  const button = panel.getByRole("button", { name: /for your calendar \(\.ics\)$/ });
+  await expect(button).toHaveCount(0);
+
+  const id = (await panel.getByLabel(/^Owner for/).first().getAttribute("aria-describedby"))!.replace(/-action$/, "");
+  await panel.getByLabel(`Owner for ${id}`).fill("Alex Chen");
+  await panel.getByLabel(`Due date for ${id}`).fill("2027-02-28");
+  await expect(button).toHaveText("Download 1 due date for your calendar (.ics)");
+  const dl = page.waitForEvent("download");
+  await button.click();
+  const file = await dl;
+  expect(file.suggestedFilename()).toMatch(/^riverbend-health-remediation-due-dates-\d{4}-\d{2}-\d{2}\.ics$/);
+  const ics = (await readFile(await file.path(), "utf8")).replace(/\r\n /g, "");
+  expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+  expect(ics).toContain("DTSTART;VALUE=DATE:20270228\r\n");
+  expect(ics).toContain(`SUMMARY:Security action due: ${id}\r\n`);
+  expect(ics).toContain("CLASS:PRIVATE\r\n");
+  expect(ics).toContain("Owner: Alex Chen");
+  await expect(panel.getByText(/^Saved 1 due date as .*\.ics\. Import the file into your calendar\.$/)).toBeVisible();
+
+  const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(axe.violations, axe.violations.map((v) => v.id).join(", ")).toEqual([]);
+});
+
 test("due dates offered by the planner move on when the day changes", async ({ page }) => {
   await page.clock.install({ time: new Date(2027, 0, 15, 23, 58) });
   const panel = await openPlanner(page);
