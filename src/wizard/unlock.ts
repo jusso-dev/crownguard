@@ -2,7 +2,7 @@ import { allQuestionIds } from "../content/catalogue";
 import type { Assessment } from "../format/schema";
 import { decryptJson, isEncryptedEnvelope } from "../format/crypto";
 import { parseAssessment } from "../format/parse";
-import { backupIsEncrypted, dropProgress, readProgress, STORAGE_KEY } from "./persistence";
+import { backupIsEncrypted, dropProgress, markStored, readProgress, STORAGE_KEY } from "./persistence";
 import { getLockedEnvelope, setLockedEnvelope, setSessionPassphrase } from "./sessionSecrets";
 import { useStore } from "./store";
 import { HERE } from "./where";
@@ -51,6 +51,7 @@ export async function unlockProgress(passphrase: string): Promise<UnlockResult> 
     return { ok: false, error: "Encrypted progress was saved by a newer crownguard and can't be unlocked here. Reload to update, then try again." };
   }
 
+  if (now === raw) markStored(result.assessment);
   setSessionPassphrase(passphrase);
   setLockedEnvelope(null);
   useStore.getState().load(result.assessment);
