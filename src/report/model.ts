@@ -133,7 +133,7 @@ export interface ReportModel {
     assessed: number;
     /** Controls answered Yes, most severe first. */
     passes: Question[];
-    /** Domains at 70 % or better, strongest first. */
+    /** Domains at 70 % or better with enough definite answers to say so, strongest first. */
     strongDomains: DomainPosture[];
     /** Essential Eight strategies at indicative Maturity Level 1 or above. */
     e8Reached: TitledE8[];
@@ -310,6 +310,9 @@ function aiRegisterOf(catalogue: Catalogue, assessment: Assessment, model: AiReg
   };
 }
 
+/** One good answer doesn't make an area strong, and the executive summary names strong areas to leadership. */
+const STRONG_DOMAIN_ANSWERS = 3;
+
 const CSF = "nist-csf-2";
 const E8 = E8_FRAMEWORK;
 const ISM = "ism";
@@ -476,6 +479,8 @@ export function buildReport(catalogue: Catalogue, assessment: Assessment, genera
   });
 
   const domains = domainPosture(catalogue, assessment);
+  const definiteAnswers = (d: DomainPosture) =>
+    questions.filter((q) => q.domain === d.domain && platformOf(q) === d.platform && ["yes", "partial", "no"].includes(answers[q.id] ?? "")).length;
   const roadmap = buildRoadmap(questions, jewels, answers, platformOf, assessment.actions);
   const assetTypeName = (id: string) => bundles.flatMap((x) => x.assetTypes).find((a) => a.id === id)?.name ?? id;
 
@@ -488,7 +493,9 @@ export function buildReport(catalogue: Catalogue, assessment: Assessment, genera
       partial: questions.filter((q) => answers[q.id] === "partial").length,
       assessed: questions.filter((q) => answers[q.id] && answers[q.id] !== "na").length,
       passes: questions.filter((q) => answers[q.id] === "yes").sort(bySeverity),
-      strongDomains: domains.filter((d) => d.score !== null && d.score >= 0.7).sort((x, y) => (y.score ?? 0) - (x.score ?? 0)),
+      strongDomains: domains
+        .filter((d) => d.score !== null && d.score >= 0.7 && definiteAnswers(d) >= STRONG_DOMAIN_ANSWERS)
+        .sort((x, y) => (y.score ?? 0) - (x.score ?? 0)),
       e8Reached: e8.filter((r) => (r.level ?? 0) >= 1),
     },
     focus: {

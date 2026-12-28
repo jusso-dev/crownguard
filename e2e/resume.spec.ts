@@ -102,8 +102,18 @@ test("a bad file is rejected and the current assessment is untouched", async ({ 
   await page.goto("./");
   await page.getByRole("button", { name: "Full crown-jewel assessment" }).click();
   await page.getByLabel("Organisation name").fill("Keep Me Pty Ltd");
-  await page.getByTestId("import-input").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from('{"version":2}') });
-  await expect(page.getByText(/Couldn't open that file/)).toBeVisible();
+  const open = (name: string, contents: string | Buffer) =>
+    page.getByTestId("import-input").setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(contents) });
+  const says = (text: string) => expect(page.getByRole("alert")).toHaveText(text);
+  // Each message says what the file is, as far as the app can tell, and what to do instead.
+  await open("bad.json", '{"version":2}');
+  await says("bad.json isn't a saved crownguard assessment. Choose a file ending in .crownguard.json.");
+  await open("notes.txt", "Call the MSP about backups");
+  await says("notes.txt isn't a saved crownguard assessment. Choose a file ending in .crownguard.json.");
+  await open("cut-off.crownguard.json", '{"schemaVersion":7,"org":{"name":"Keep');
+  await says("cut-off.crownguard.json is damaged or incomplete, so it can't be opened. Try another saved copy.");
+  await open("ScubaResults.json", await readFile("e2e/fixtures/ScubaResults.json"));
+  await says("ScubaResults.json is a scan result, not a saved assessment. To use it, choose Import scan results on the Controls step.");
   await expect(page.getByLabel("Organisation name")).toHaveValue("Keep Me Pty Ltd");
 });
 

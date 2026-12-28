@@ -21,6 +21,15 @@ export function afterStepChange(step: number, total: number, name: string) {
   });
 }
 
+/** After jumping to the Crown jewels step, bring one crown jewel into view and put focus on its Edit button. */
+export function focusJewel(jewelId: string) {
+  requestAnimationFrame(() => {
+    const edit = document.querySelector<HTMLElement>(`[data-edit-jewel="${CSS.escape(jewelId)}"]`);
+    edit?.scrollIntoView({ block: "center" });
+    edit?.focus({ preventScroll: true });
+  });
+}
+
 /** After jumping to the Controls step, bring one control to the top of the page and put focus on its question. */
 export function focusQuestion(questionId: string) {
   requestAnimationFrame(() => {

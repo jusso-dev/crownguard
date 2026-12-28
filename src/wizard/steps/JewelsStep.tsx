@@ -141,7 +141,7 @@ function AssetCard({ platform, asset }: { platform: string; asset: AssetType }) 
                 {j.dsl ? ` · ${dsls[j.dsl]}` : ""}
               </span>
               <span className="ml-auto flex gap-1">
-                <Button variant="ghost" aria-label={`Edit ${j.name}`} onClick={() => void edit(j)}>Edit</Button>
+                <Button variant="ghost" data-edit-jewel={j.id} aria-label={`Edit ${j.name}`} onClick={() => void edit(j)}>Edit</Button>
                 <Button
                   variant="ghost"
                   aria-label={`Remove ${j.name}`}

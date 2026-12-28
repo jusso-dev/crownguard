@@ -128,3 +128,21 @@ it("says a fix's licence isn't compared with anything when no tier is chosen, he
   expect(cells).toHaveLength(gaps.length);
   for (const cell of cells) expect(cell).toMatch(/ \(licence tier not specified\)$/);
 });
+
+it("calls an area strong only once three of its controls have a definite answer", () => {
+  const a: Assessment = { ...fixtureAssessment(catalogue, ["microsoft"]), notes: {} };
+  const platformOf = questionPlatform(catalogue, a.platforms);
+  const domains = new Map<string, ReturnType<typeof activeQuestions>>();
+  for (const q of activeQuestions(catalogue, a)) if (platformOf(q) === "microsoft") domains.set(q.domain, [...(domains.get(q.domain) ?? []), q]);
+  const [domain, questions] = [...domains].find(([, qs]) => qs.length >= 4)!;
+  const strong = (answers: Answer[]) => {
+    const given = Object.fromEntries(questions.map((q, i) => [q.id, answers[i] ?? "na"]));
+    // N/A needs a reason to count as an answer.
+    const notes = Object.fromEntries(questions.map((q) => [q.id, "Not used here."]));
+    return buildReport(catalogue, { ...a, answers: given, notes }).strengths.strongDomains.map((d) => d.domain);
+  };
+  expect(strong(["yes"])).toEqual([]);
+  expect(strong(["yes", "yes", "na"])).toEqual([]);
+  expect(strong(["yes", "yes", "yes"])).toEqual([domain]);
+  expect(strong(["yes", "no", "no"])).toEqual([]);
+});
