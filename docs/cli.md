@@ -22,6 +22,8 @@ Machine-readable JSON goes to **stdout**. Human messages go to **stderr**. Asses
 
 All file-writing commands except `cg render` (`catalogue --out`, `new`, `import`, `diff --out`, `risk-register export`, `ai-register export`, `ai-register import-consent`, `soc import`, `soc export` and `migrate --out`) use atomic, restrictive (`0600`) writes (`src/cli/readScanFile.ts`). When overwriting is not allowed (for example `new`, `diff --out`, `soc import --out` or `ai-register import-consent --out` without `--force`), files are created exclusively (`wx`, mode `0600`) so existing files are never clobbered. When overwriting or updating in place, output is written to a `0600` sibling temporary file, the existing destination's permissions are preserved on POSIX when present, and the file is atomically renamed into place so a mid-write error leaves the existing file intact without widening access. (`cg render` writes PDFs through `@react-pdf/renderer`'s file writer. Its `.html` output uses the same atomic write as the other commands, replacing an existing file as it does for a PDF.)
 
+`diff --out`, `render`, `risk-register export`, `ai-register export` and `soc export` never write over a file they are reading, whatever flags are passed. The exports and `render` also refuse a name that ends in another file type, such as `render a.crownguard.json report.docx`. A name with no extension is accepted.
+
 ## Commands
 
 ### Catalogue
@@ -51,6 +53,8 @@ Use a smaller scoped scanner export or a compact equivalent export if refused. T
 pnpm cg import riverbend.crownguard.json ./scan.json --tool auto --licence
 pnpm cg import riverbend.crownguard.json ./prowler.csv --tool prowler --overwrite
 ```
+
+The JSON result counts what was `applied` and lists what the scan left open: `needReview` has the questions its checks couldn't settle, and `unmappedFailing` has the failing checks no question covers. A summary on stderr says the same, and how many answers aren't scored yet because the assessment has no crown jewel for them.
 
 ### Score
 
