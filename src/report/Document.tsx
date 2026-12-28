@@ -67,6 +67,9 @@ export function AiRegisterDocument({ model }: { model: AiRegisterReportModel }) 
     <ReportShell header={model.header} title="AI use-case register" coverLine={`${r.entries.length} use case${plural(r.entries.length, "", "s")} in the register`}>
       <AboutRegister model={model} />
       <AiRegisterSection register={r} />
+      <Section id="sources" title="Sources">
+        <SourceList sources={model.sources} />
+      </Section>
     </ReportShell>
   );
 }
@@ -672,8 +675,6 @@ function AboutRegister({ model }: { model: AiRegisterReportModel }) {
           <Text style={s.p}>{text}</Text>
         </View>
       ))}
-      <Text style={s.h2}>Sources</Text>
-      <SourceList sources={model.sources} />
     </Section>
   );
 }

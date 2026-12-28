@@ -495,6 +495,8 @@ describe("standalone AI register report", () => {
       "Answers as at:",
     ])
       expect(text, phrase).toContain(phrase);
+    // The register comes before the list of what it was written from.
+    expect(text.indexOf("digital.gov.au")).toBeGreaterThan(text.indexOf("Where the sources are unclear"));
     // The generation stamp carries the local time, so only its shape is asserted here.
     expect(text).toMatch(/Generated: \d{1,2} \w+ \d{4}/);
     for (const absent of ["Risk register", "Remediation roadmap", "Essential Eight", "Crown-jewel register", "Executive summary", "Framework alignment", "SOC maturity"])

@@ -1,5 +1,5 @@
 import { Text, View } from "@react-pdf/renderer";
-import { aiAccess, aiAutonomy, aiData, aiLifecycles, aiRiskRatings } from "../../format/aiOptions";
+import { aiAccess, aiAutonomy, aiCriteria, aiData, aiLifecycles, aiRiskRatings } from "../../format/aiOptions";
 import { basisLabel, recordedFields } from "../../engine/aiExport";
 import { aiFieldLabels, KILL_SWITCH_QUESTION, type AiField } from "../../engine/aiRegister";
 import { pct } from "../../engine/percent";
@@ -114,7 +114,7 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
               .map(({ field, label, value }) => (
                 <View key={field} wrap={false} style={{ flexDirection: "row", gap: 8, marginBottom: 1.5 }}>
                   <Text style={{ width: 170, fontSize: 8, color: muted }}>{label}</Text>
-                  <Text style={{ flex: 1, fontSize: 8 }}>{dateFields.has(field) ? safeDayText(value) : value}</Text>
+                  <Text style={{ flex: 1, fontSize: 8 }}>{field === "criteria" ? x.entry.criteria.map((c) => aiCriteria[c]).join("; ") : dateFields.has(field) ? safeDayText(value) : value}</Text>
                 </View>
               ))}
           </View>
