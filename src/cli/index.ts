@@ -13,6 +13,7 @@ import { parseArgs } from "node:util";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { answerableQuestionIds } from "../content/schema";
 import { aboutRows, registerTable, toCsv } from "../engine/aiExport";
+import { activeQuestions } from "../engine/risk";
 import { diffAssessments, formatDiffMarkdown, formatDiffText } from "../engine/diff";
 import { hasEncryptedMarker, isEncryptedEnvelope } from "../format/crypto";
 import { emptyAssessment } from "../format/empty";
@@ -24,7 +25,8 @@ import { applyScan } from "../imports/apply";
 import { applySocWorkbook } from "../imports/applySoc";
 import { groupApps, importedUseCase, readConsentExport } from "../imports/consent";
 import { importSocCmmWorkbook } from "../imports/socCmm";
-import { readScan, resolveImporter, toolChoices } from "../imports";
+import { detectImporter, readScan, resolveImporter, toolChoices } from "../imports";
+import { scanLeftovers } from "../imports/aggregate";
 import { buildReport } from "../report/model";
 import { buildAiRegisterHtml, buildReportHtml } from "../report/html";
 import { renderPdfToFile } from "../report/nodePdf";
@@ -34,6 +36,7 @@ import { buildSocDocx } from "../report/socDocx";
 import { buildSocXlsx, socAspectsCsv } from "../report/socWorkbook";
 import { socAspectsTable } from "../engine/socExport";
 import { buildXlsx } from "../lib/xlsx";
+import { badOutput } from "./outputPath";
 import { catalogueView, scoreSummary, scoreText } from "./views";
 
 export const EXIT = { OK: 0, INVALID: 1, CONTENT: 2, UNEXPECTED: 3 } as const;
@@ -109,11 +112,28 @@ cg soc export <assessment> --format docx|csv|xlsx --out file
   List every Zod issue and path. Exit 1 on failure.`,
 };
 
+/** What went wrong reading a file, without Node's error codes or a quote from the file. */
+function readProblem(e: unknown): string {
+  const code = (e as NodeJS.ErrnoException).code;
+  if (code === "ENOENT") return "there's no file there";
+  if (code === "EISDIR") return "it's a folder";
+  return e instanceof SyntaxError ? "it isn't a saved assessment (not JSON)" : (e as Error).message;
+}
+
+/** The scanner that wrote this JSON, when someone passes a scan where a saved assessment belongs. */
+function scannerOf(raw: unknown): string | undefined {
+  try {
+    return detectImporter(JSON.stringify(raw))?.label;
+  } catch {
+    return undefined;
+  }
+}
+
 function readJson(path: string): unknown {
   try {
     return JSON.parse(readAssessmentFile(path));
   } catch (e) {
-    throw Object.assign(new Error(`cannot read ${path}: ${(e as Error).message}`), { code: EXIT.INVALID });
+    throw Object.assign(new Error(`cannot read ${path}: ${readProblem(e)}`), { code: EXIT.INVALID });
   }
 }
 
@@ -128,6 +148,9 @@ function loadAssessment(path: string, questionIds?: ReadonlySet<string>, { write
   if (isEncryptedEnvelope(raw) || hasEncryptedMarker(raw)) throw Object.assign(new Error(ENCRYPTED_MSG), { code: EXIT.INVALID });
   const result = parseAssessment(raw, { questionIds });
   if (result.kind === "error") {
+    const scanner = detectSchemaVersion(raw) === undefined ? scannerOf(raw) : undefined;
+    if (scanner)
+      throw Object.assign(new Error(`${path} is a ${scanner} scan, not a saved assessment. To use it: cg import <assessment> ${path}`), { code: EXIT.INVALID });
     for (const i of result.issues) err(i);
     throw Object.assign(new Error(result.message), { code: EXIT.INVALID, issues: result.issues });
   }
@@ -298,6 +321,7 @@ function cmdNew(argv: string[]): number {
   });
   if (!values.org?.trim()) {
     err("missing --org");
+    err(helpFor.new);
     return EXIT.INVALID;
   }
   if (!values.platforms?.trim()) {
@@ -316,7 +340,7 @@ function cmdNew(argv: string[]): number {
   }
   for (const p of platforms) {
     if (!catalogue.platforms.has(p)) {
-      err(`unknown platform '${p}'`);
+      err(`unknown platform '${p}' (want aws, microsoft or google; Azure is part of microsoft)`);
       return EXIT.INVALID;
     }
   }
@@ -367,7 +391,7 @@ function cmdImport(argv: string[]): number {
   try {
     text = readScanFile(scanPath);
   } catch (e) {
-    err(`cannot read ${scanPath}: ${(e as Error).message}`);
+    err(`cannot read ${scanPath}: ${readProblem(e)}`);
     return EXIT.INVALID;
   }
   let importer: ReturnType<typeof resolveImporter>;
@@ -385,13 +409,23 @@ function cmdImport(argv: string[]): number {
     licence: !!values.licence,
   });
   writeTextAtomically(assessmentPath, toSaveFile(next, { contentHash }), true);
+  const decisive = scan.suggestions.filter((s) => s.evidence.suggested);
+  const kept = decisive.length - applied;
+  const active = new Set(activeQuestions(catalogue, next).map((q) => q.id));
+  const waiting = decisive.filter((s) => !active.has(s.question) && next.answers[s.question] === s.evidence.suggested).length;
+  err(`Imported ${applied} ${applied === 1 ? "answer" : "answers"} from ${scan.tool} (${scan.tenant}).`);
+  if (kept) err(`${kept} ${kept === 1 ? "question was" : "questions were"} already answered and left alone. Pass --overwrite to use the scan's answers.`);
+  if (waiting) err(`${waiting} ${waiting === 1 ? "answer isn't" : "answers aren't"} scored yet: ${waiting === 1 ? "it's" : "they're"} for crown jewels this assessment doesn't have. Add those in the web or desktop app.`);
+  for (const line of scanLeftovers(scan, "The full list is in unmappedFailing")) err(line);
   out({
     tool: scan.tool,
     importer: importer.id,
     tenant: scan.tenant,
     mapped: scan.suggestions.length,
     applied,
+    needReview: scan.suggestions.filter((s) => !s.evidence.suggested).map((s) => s.question),
     unmappedChecks: scan.unmapped,
+    unmappedFailing: scan.unmappedFailing,
     licence: scan.licence ?? null,
     warnings: scan.warnings ?? [],
   });
@@ -448,6 +482,11 @@ function cmdDiff(argv: string[]): number {
     err("invalid --out path");
     return EXIT.INVALID;
   }
+  const refused = badOutput(values.out ?? "", [beforePath, afterPath]);
+  if (refused) {
+    err(refused);
+    return EXIT.INVALID;
+  }
   const { catalogue } = catalogueOrThrow();
   const ids = new Set(answerableQuestionIds(catalogue));
   const before = loadAssessment(beforePath, ids);
@@ -487,6 +526,12 @@ async function cmdRender(argv: string[]): Promise<number> {
   const kind = values.kind ?? "full";
   if (kind !== "full" && kind !== "ai-register" && kind !== "soc") {
     err(`unknown --kind '${kind}'`);
+    return EXIT.INVALID;
+  }
+  const refused = badOutput(outPath, [assessmentPath], [".pdf", ".html", ".htm"]);
+  if (refused) {
+    err(refused);
+    if (/\.docx?$/i.test(outPath.trim())) err("For Word, use cg soc export --format docx (SOC maturity only).");
     return EXIT.INVALID;
   }
   const webPage = /\.html?$/i.test(outPath.trim());
@@ -535,6 +580,11 @@ function cmdRiskRegisterExport(argv: string[]): number {
     err(`unknown --format '${values.format}'`);
     return EXIT.INVALID;
   }
+  const refused = badOutput(values.out, [assessmentPath], [`.${values.format}`]);
+  if (refused) {
+    err(refused);
+    return EXIT.INVALID;
+  }
   const { catalogue } = catalogueOrThrow();
   const assessment = loadAssessment(assessmentPath, new Set(answerableQuestionIds(catalogue)));
   const inScopeJewels = assessment.jewels.filter((j) => assessment.platforms.includes(j.platform));
@@ -573,6 +623,11 @@ function cmdAiRegisterExport(argv: string[]): number {
   }
   if (values.format !== "csv" && values.format !== "xlsx") {
     err(`unknown --format '${values.format}'`);
+    return EXIT.INVALID;
+  }
+  const refused = badOutput(values.out, [assessmentPath], [`.${values.format}`]);
+  if (refused) {
+    err(refused);
     return EXIT.INVALID;
   }
   const { catalogue } = catalogueOrThrow();
@@ -875,6 +930,11 @@ function cmdSocExport(argv: string[]): number {
   }
   if (values.format !== "docx" && values.format !== "csv" && values.format !== "xlsx") {
     err(`unknown --format '${values.format}'`);
+    return EXIT.INVALID;
+  }
+  const refused = badOutput(values.out, [assessmentPath], [`.${values.format}`]);
+  if (refused) {
+    err(refused);
     return EXIT.INVALID;
   }
   const { catalogue } = catalogueOrThrow();

@@ -128,8 +128,8 @@ export function scoreText(model: ReportModel): string {
   const lines = [
     `${model.assessment.org.name || "(unnamed)"}: posture ${posture} (confidence ${percent(s.posture.confidence)}%)`,
     `${s.inPlace} in place, ${s.partial} partial, ${s.assessed} assessed of ${s.inScope} in scope`,
-    `Risks: ${s.risks.map((r) => `${r.jewel} ${r.band} (${r.score})`).join("; ") || "none"}`,
-    `Essential Eight: ${s.e8.map((e) => `${e.strategy}=ML${e.level ?? "–"}`).join(", ") || "n/a"}`,
+    `Risks: ${s.risks.map((r) => `${r.jewel} ${r.band} (${r.score})`).join("; ") || "no crown jewels are recorded, so none are scored. Add them in the web or desktop app."}`,
+    `Essential Eight: ${s.e8.map((e) => `${e.strategy}=${e.level === null ? "not assessed" : `ML${e.level}`}`).join(", ") || "n/a"}`,
   ];
   if (s.essentials)
     lines.push(
@@ -139,7 +139,10 @@ export function scoreText(model: ReportModel): string {
     );
   if (s.soc) lines.push(`SOC overall ${s.soc.overall ?? "n/a"} (target ${s.soc.overallTarget})`);
   if (s.aiRegister) lines.push(`AI register: ${s.aiRegister.entries} entries, ${s.aiRegister.openGaps} open gaps`);
-  if (s.idcf) lines.push(`IDCF: ${s.idcf.jewels.length} jewel DSL checks across ${s.idcf.platforms.length} platform(s)`);
+  if (s.idcf?.jewels.length) {
+    const open = s.idcf.jewels.filter((j) => j.gaps.length).length;
+    lines.push(`IDCF (indicative): ${open} of ${s.idcf.jewels.length} labelled crown ${s.idcf.jewels.length === 1 ? "jewel" : "jewels"} ${open === 1 ? "has" : "have"} open gaps for the Data Security Level recorded`);
+  }
   return lines.join("\n");
 }
 

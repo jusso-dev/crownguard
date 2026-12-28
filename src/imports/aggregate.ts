@@ -186,8 +186,8 @@ export function buildScanResult(mapping: ImportMapping, rows: CheckRow[], facts:
 /** Failing check ids named in a message before the rest are counted. */
 const NAMED = 6;
 
-/** What a scan left for the assessor, for a screen that imports without the preview that lists it. */
-export function scanLeftovers(result: ScanResult): string[] {
+/** What a scan left for the assessor, where it was imported without the preview that lists it. `fullList` says where the rest is. */
+export function scanLeftovers(result: ScanResult, fullList = "To copy the full list, choose the scan again on the Controls step"): string[] {
   const review = result.suggestions.filter((s) => !s.evidence.suggested).length;
   const failing = result.unmappedFailing;
   const more = failing.length - NAMED;
@@ -195,7 +195,7 @@ export function scanLeftovers(result: ScanResult): string[] {
     ...(review ? [`${review} ${review === 1 ? "question needs" : "questions need"} your review: the scan checked ${review === 1 ? "it" : "them"} but couldn't settle an answer.`] : []),
     ...(failing.length
       ? [
-          `${failing.length} failing ${failing.length === 1 ? "check has" : "checks have"} no question in crownguard, so ${failing.length === 1 ? "it isn't" : "they aren't"} in this assessment or its reports: ${failing.slice(0, NAMED).join(", ")}${more > 0 ? ` and ${more} more. To copy the full list, choose the scan again on the Controls step` : ""}.`,
+          `${failing.length} failing ${failing.length === 1 ? "check has" : "checks have"} no question in crownguard, so ${failing.length === 1 ? "it isn't" : "they aren't"} in this assessment or its reports: ${failing.slice(0, NAMED).join(", ")}${more > 0 ? ` and ${more} more. ${fullList}` : ""}.`,
         ]
       : []),
   ];
