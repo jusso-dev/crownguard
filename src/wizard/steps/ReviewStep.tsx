@@ -25,10 +25,10 @@ import {
 import { e8Title, essentialEight } from "../../engine/maturity";
 import { pct } from "../../engine/percent";
 import { levelFor, socMaturity } from "../../engine/soc";
-import { answerText } from "../../format/vocab";
+import { answerText, exposures } from "../../format/vocab";
 import { useStore } from "../store";
 import { modeOf, stepIndex } from "../flow";
-import { focusQuestion } from "../a11y";
+import { focusJewel, focusQuestion } from "../a11y";
 import { BandBadge, bandClasses, Card, ExampleBadge, StepHeader, Tile } from "../ui";
 import { IsmBaselineCard, useIsmSummary } from "../IsmBaseline";
 import { EssentialsCard } from "../EssentialsOption";
@@ -139,7 +139,7 @@ export function ReviewStep() {
       {/* The page's one dark beat: the headline numbers. */}
       <div className="grid overflow-hidden rounded-[var(--radius-card)] bg-graphite text-on-graphite sm:grid-cols-3">
         <Stat label="Control posture" value={pct(posture.score)} hint="Severity-weighted controls in place" />
-        <Stat label="Answer confidence" value={pct(posture.confidence)} hint="Share of answers that aren't Unknown" />
+        <Stat label="Answer confidence" value={pct(posture.confidence)} hint="Definite answers, weighted by severity" />
         <Stat label="High or extreme risks" value={String(risks.filter((r) => isHighRisk(r.band)).length)} hint={`of ${risks.length} crown jewels`} />
       </div>
 
@@ -233,7 +233,7 @@ export function ReviewStep() {
               <dd className="mt-1">
                 Base 1 + {selectedBreakdown.gapContribution.toFixed(2)} from control gaps ({Math.round(selectedBreakdown.weightedGapRatio * 100)}% weighted shortfall across {selectedBreakdown.applicableQuestions} controls)
                 {selectedBreakdown.exposureCount > 0
-                  ? ` + ${selectedBreakdown.exposureContribution.toFixed(2)} from ${selectedBreakdown.exposureCount} exposure${selectedBreakdown.exposureCount === 1 ? "" : "s"}`
+                  ? ` + ${selectedBreakdown.exposureContribution.toFixed(2)} from ${selectedBreakdown.exposureCount} exposure${selectedBreakdown.exposureCount === 1 ? "" : "s"} (${selectedRisk.jewel.exposures.map((x) => exposures[x]).join("; ")})`
                   : ""}
                 {selectedBreakdown.criticalFloorApplied
                   ? `, floored to ${likelihoodRule.criticalFloor} because ${selectedBreakdown.criticalGapCount} critical control${selectedBreakdown.criticalGapCount === 1 ? " is" : "s are"} open`
@@ -250,6 +250,16 @@ export function ReviewStep() {
               </dd>
             </div>
           </dl>
+          <button
+            type="button"
+            className="mt-2 min-h-6 text-xs font-medium text-accent underline decoration-accent/30 underline-offset-2"
+            onClick={() => {
+              setStep(stepIndex("full", "jewels"));
+              focusJewel(selectedRisk.jewel.id);
+            }}
+          >
+            Change its impact ratings or exposures
+          </button>
           {selectedRisk.gaps.length === 0 ? (
             <p className="mt-4 text-sm text-ok">All controls applicable to this crown jewel are fully in place or justified N/A.</p>
           ) : (

@@ -3,7 +3,9 @@ import { catalogue } from "../content/catalogue";
 import { emptyAssessment } from "../format/empty";
 import type { Assessment } from "../format/schema";
 import type { Answer } from "../format/vocab";
+import { fixtureAssessment } from "../engine/fixture";
 import { activeQuestions, questionPlatform } from "../engine/risk";
+import { roadmapTable } from "../engine/riskExport";
 import { buildAiRegisterReport, buildReport, buildSocReport } from "./model";
 import { safeDayText, safeStampText } from "./text";
 
@@ -112,4 +114,35 @@ describe("report model guards and SOC capability targets", () => {
     expect(safeStampText("2026-10-08T04:00:00.000Z")).not.toContain("Invalid Date");
     expect(safeStampText("")).toBe("");
   });
+});
+
+it("says a fix's licence isn't compared with anything when no tier is chosen, here and in the workbook", () => {
+  const a = { ...fixtureAssessment(catalogue, ["microsoft"]), licence: {} };
+  const report = buildReport(catalogue, a);
+  expect(report.licenceNames).toEqual([`${catalogue.platforms.get("microsoft")!.platform.name}: not specified`]);
+  const gaps = report.findings.flatMap((f) => f.items).map((f) => f.licenceGap).filter(Boolean);
+  expect(gaps.length).toBeGreaterThan(0);
+  for (const gap of gaps) expect(gap).toMatch(/ \(licence tier not specified\)$/);
+  const { headers, rows } = roadmapTable(catalogue, a);
+  const cells = rows.map((r) => r[headers.indexOf("Licence needed")]).filter(Boolean);
+  expect(cells).toHaveLength(gaps.length);
+  for (const cell of cells) expect(cell).toMatch(/ \(licence tier not specified\)$/);
+});
+
+it("calls an area strong only once three of its controls have a definite answer", () => {
+  const a: Assessment = { ...fixtureAssessment(catalogue, ["microsoft"]), notes: {} };
+  const platformOf = questionPlatform(catalogue, a.platforms);
+  const domains = new Map<string, ReturnType<typeof activeQuestions>>();
+  for (const q of activeQuestions(catalogue, a)) if (platformOf(q) === "microsoft") domains.set(q.domain, [...(domains.get(q.domain) ?? []), q]);
+  const [domain, questions] = [...domains].find(([, qs]) => qs.length >= 4)!;
+  const strong = (answers: Answer[]) => {
+    const given = Object.fromEntries(questions.map((q, i) => [q.id, answers[i] ?? "na"]));
+    // N/A needs a reason to count as an answer.
+    const notes = Object.fromEntries(questions.map((q) => [q.id, "Not used here."]));
+    return buildReport(catalogue, { ...a, answers: given, notes }).strengths.strongDomains.map((d) => d.domain);
+  };
+  expect(strong(["yes"])).toEqual([]);
+  expect(strong(["yes", "yes", "na"])).toEqual([]);
+  expect(strong(["yes", "yes", "yes"])).toEqual([domain]);
+  expect(strong(["yes", "no", "no"])).toEqual([]);
 });

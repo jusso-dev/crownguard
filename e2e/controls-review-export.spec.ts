@@ -717,3 +717,21 @@ test("Review step decrypts a passphrase-protected baseline in memory without cha
   await expect(results).toHaveCount(0);
   await expect(compare.getByRole("button", { name: "Choose baseline file" })).toBeFocused();
 });
+
+test("the breakdown names the exposures behind a rating and leads to the crown jewel to change them", async ({ page }) => {
+  await startMicrosoft(page);
+  await page.getByRole("button", { name: /^Add crown jewel:/ }).first().click();
+  const form = page.locator("form").first();
+  await form.getByLabel("Name").fill("Identity plane");
+  const exposure = form.getByRole("group", { name: "Exposure" }).getByRole("checkbox").first();
+  const name = (await exposure.evaluate((el) => el.closest("label")!.textContent!)).replace("✓", "").trim();
+  await exposure.check({ force: true });
+  await form.getByRole("button", { name: "Save crown jewel" }).click();
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
+
+  const breakdown = page.getByTestId("jewel-breakdown");
+  await expect(breakdown).toContainText(`from 1 exposure (${name})`);
+  await breakdown.getByRole("button", { name: "Change its impact ratings or exposures" }).click();
+  await expect(page).toHaveTitle(/Crown jewels/);
+  await expect(page.getByRole("button", { name: "Edit Identity plane" })).toBeFocused();
+});

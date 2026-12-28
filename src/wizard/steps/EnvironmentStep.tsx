@@ -1,5 +1,6 @@
 import { catalogue, ensurePlatforms, platformQuestionIds } from "../../content/catalogue";
 import { useEnsurePlatforms } from "../../content/useCatalogue";
+import { onlyLicence } from "../../engine/licence";
 import { useStore } from "../store";
 import { Card, Field, inputClass, StepHeader } from "../ui";
 
@@ -12,7 +13,7 @@ export function EnvironmentStep() {
     if (on) void ensurePlatforms([id]);
     update((a) => ({
       platforms: on ? [...a.platforms, id] : a.platforms.filter((p) => p !== id),
-      licence: on && !a.licence[id] ? { ...a.licence, [id]: catalogue.platforms.get(id)!.platform.licenceTiers[0].id } : a.licence,
+      licence: on && !a.licence[id] ? { ...a.licence, ...onlyLicence(catalogue.platforms.get(id)?.platform) } : a.licence,
     }));
   };
   const toggleModule = (pid: string, mid: string, on: boolean) =>
@@ -59,12 +60,26 @@ export function EnvironmentStep() {
               {on && (platform.licenceTiers.length > 1 || platform.modules.some((m) => m.optional)) && (
                 <div className="mt-5 space-y-4 border-t border-rule pt-4">
                   {platform.licenceTiers.length > 1 && (
-                    <Field label="Licence tier">
+                    <Field
+                      label="Licence tier"
+                      hint={
+                        assessment.licence[platform.id]
+                          ? undefined
+                          : "Until you choose one, the report lists the licence each fix needs without saying whether you have it."
+                      }
+                    >
                       <select
                         className={inputClass}
                         value={assessment.licence[platform.id] ?? ""}
-                        onChange={(e) => update((a) => ({ licence: { ...a.licence, [platform.id]: e.target.value } }))}
+                        onChange={(e) =>
+                          update((a) => {
+                            const { [platform.id]: _previous, ...others } = a.licence;
+                            void _previous;
+                            return { licence: e.target.value ? { ...others, [platform.id]: e.target.value } : others };
+                          })
+                        }
                       >
+                        <option value="">Select your licence tier…</option>
                         {platform.licenceTiers.map((t) => (
                           <option key={t.id} value={t.id}>
                             {t.name}

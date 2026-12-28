@@ -412,7 +412,7 @@ function FindingCard({ finding: f, ismBaseline, asAt }: { finding: Finding; ismB
         <Text style={{ fontWeight: 600, marginBottom: 2 }}>{q.question}</Text>
         <Text style={{ fontSize: 8.5, color: muted, marginBottom: 2 }}>{q.why}</Text>
         <Text style={{ fontSize: 8.5 }}><Text style={{ fontWeight: 600 }}>Recommendation: </Text>{q.remediation}</Text>
-        {f.licenceGap.length > 0 && <Text style={{ fontSize: 8, color: caution, marginTop: 2 }}>Licence: needs {f.licenceGap.join(", ")}.</Text>}
+        {f.licenceGap && <Text style={{ fontSize: 8, color: caution, marginTop: 2 }}>Licence: needs {f.licenceGap}.</Text>}
       </View>
       {(f.owner || f.due) && <Text style={{ fontSize: 8, marginTop: 2, fontWeight: 600 }}>{planSentence(f, asAt).trim()}</Text>}
       {/* Notes can be long, so they sit outside the unbreakable block and may run across a page break. */}

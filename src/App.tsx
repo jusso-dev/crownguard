@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useStat
 import { catalogue, contentHash, ensurePlatforms, allQuestionIds } from "./content/catalogue";
 import { useEnsurePlatforms } from "./content/useCatalogue";
 import { activeQuestions, effectiveAnswers } from "./engine/risk";
+import { onlyLicence } from "./engine/licence";
 import { socMaturity } from "./engine/soc";
 import type { Mode } from "./format/vocab";
 import { emptyAssessment } from "./format/empty";
@@ -87,11 +88,10 @@ function startQuick(choice: QuickStart) {
   const s = useStore.getState();
   s.reset();
   s.setMode("full", 0);
-  const tier = catalogue.platforms.get(choice.platform)?.platform.licenceTiers[0]?.id;
   s.update(() => ({
     platforms: [choice.platform],
     modules: choice.modules?.length ? { [choice.platform]: choice.modules } : {},
-    licence: tier ? { [choice.platform]: tier } : {},
+    licence: onlyLicence(catalogue.platforms.get(choice.platform)?.platform),
   }));
   void ensurePlatforms([choice.platform]);
 }
@@ -875,7 +875,29 @@ export function App() {
     });
   }
 
+  /** Say what a file that isn't a saved assessment looks like, and what to choose instead. */
+  function notAnAssessment({ name, text }: OpenedFile) {
+    let scan = false;
+    try {
+      scan = detectImporter(text) !== undefined;
+    } catch {
+      // Too big to be a scan crownguard reads.
+    }
+    setNotice({
+      kind: "error",
+      text: scan
+        ? `${name} is a scan result, not a saved assessment. To use it, choose Import scan results on the Controls step.`
+        : /\.crownguard\.json$/i.test(name)
+          ? `${name} is damaged or incomplete, so it can't be opened. Try another saved copy.`
+          : `${name} isn't a saved crownguard assessment. Choose a file ending in .crownguard.json.`,
+    });
+  }
+
   function openAssessmentJson(raw: unknown, opened?: OpenedFile, passphrase?: string) {
+    if (opened && detectSchemaVersion(raw) === undefined) {
+      notAnAssessment(opened);
+      return;
+    }
     const parsed = parseAssessment(raw, { questionIds: allQuestionIds });
     if (parsed.kind === "error") {
       setNotice({ kind: "error", text: `Couldn't open that file: ${parsed.message}`, details: parsed.issues });
@@ -939,7 +961,7 @@ export function App() {
       raw = JSON.parse(stripBom(file.text));
     } catch {
       unlockReturnFocus.current = null;
-      setNotice({ kind: "error", text: "Couldn't open that file: it isn't valid JSON." });
+      notAnAssessment(file);
       return;
     }
 
@@ -1109,13 +1131,13 @@ export function App() {
       }
       await ensurePlatforms([found.platform]);
       if (seq !== openSeq.current) return;
-      const tier = catalogue.platforms.get(found.platform)?.platform.licenceTiers[0]?.id;
+      const licence = onlyLicence(catalogue.platforms.get(found.platform)?.platform);
       const modules = found.requiresModule ? { [found.platform]: [found.requiresModule] } : {};
       const draft: Assessment = {
         ...emptyAssessment(),
         platforms: [found.platform],
         modules,
-        licence: tier ? { [found.platform]: tier } : {},
+        licence,
       };
       const result = readScan(catalogue, found, text, draft);
       const orgName = (result.tenant || result.domain || "").trim().slice(0, 200);
@@ -1126,7 +1148,7 @@ export function App() {
         org: { ...a.org, name: orgName },
         platforms: [found.platform],
         modules,
-        licence: tier ? { [found.platform]: tier } : {},
+        licence,
       }));
       const applied = s.applyScan(result, { platform: found.platform, overwrite: true, licence: !!result.licence });
       const land = orgName ? stepIndex("full", "jewels") : 0;

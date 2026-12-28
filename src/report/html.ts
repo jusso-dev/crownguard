@@ -199,7 +199,7 @@ ${details([
   ["Why it matters", f.question.why],
   ["Recommendation", f.question.remediation],
   ["Effort", effortLabels[f.question.effort]],
-  ...(f.licenceGap.length ? [["Licence needed", f.licenceGap.join(", ")] satisfies [string, Part]] : []),
+  ...(f.licenceGap ? [["Licence needed", f.licenceGap] satisfies [string, Part]] : []),
   ...(f.owner || f.due ? [["Plan", planSentence(f, m.header.generatedAt).trim()] satisfies [string, Part]] : []),
   ...(f.note ? [["Note", f.note] satisfies [string, Part]] : []),
   ...(f.evidence ? [["Scan evidence", html`${evidenceHeader(f.evidence)}. Listed in <a href="#appendix-a">Appendix A</a>.`] satisfies [string, Part]] : []),

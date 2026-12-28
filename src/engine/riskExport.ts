@@ -18,6 +18,7 @@ import {
   RISK_SCALE,
   riskScore,
 } from "./risk";
+import { licenceNeed, licenceNeedText } from "./licence";
 import { buildRoadmap } from "./roadmap";
 import type { Assessment } from "../format/schema";
 import { andList, answerText, classifications, dsls, exposures, regulations, stampText } from "../format/vocab";
@@ -111,9 +112,7 @@ export function roadmapTable(catalogue: Catalogue, assessment: Assessment): Expo
   };
   const licenceGap = (q: Question) => {
     const bundle = bundles.find((x) => x.questions.includes(q));
-    if (!bundle) return [];
-    const have = new Set(bundle.platform.licenceTiers.find((t) => t.id === assessment.licence[bundle.platform.id])?.features ?? []);
-    return q.licence.filter((l) => !have.has(l)).map((l) => bundle.platform.licenceFeatures.find((f) => f.id === l)?.name ?? l);
+    return bundle ? licenceNeedText(licenceNeed(bundle.platform, assessment.licence[bundle.platform.id], q), "; ") : "";
   };
 
   const chapterFramework = assessment.essentials ? essentialsFramework(catalogue, assessment.essentials.chapter) : undefined;
@@ -170,7 +169,7 @@ export function roadmapTable(catalogue: Catalogue, assessment: Assessment): Expo
       q.question,
       q.remediation,
       protectsText(item.jewels),
-      list(licenceGap(q)),
+      licenceGap(q),
       assessment.notes[q.id]?.trim() ?? "",
       list(refs),
     ];
