@@ -1,5 +1,5 @@
 import { Circle, Line, Link, Polygon, Svg, Text, View } from "@react-pdf/renderer";
-import { levelFor, type SocResult } from "../../engine/soc";
+import { FIND_OUT_FIRST, levelFor, type SocResult } from "../../engine/soc";
 import { displayGap, socAspectStatus } from "../../engine/socExport";
 import type { SocProvider } from "../../format/vocab";
 import { Section } from "../layout";
@@ -112,10 +112,11 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
                 <Text style={{ width: 12, fontWeight: 700, color: theme.heading }}>{i + 1}.</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontWeight: 600 }}>
-                    {p.aspect.name} <Text style={{ fontWeight: 400, color: muted }}>({p.domain}) · now {one(p.score)} {maturityName(p.score)}, target {one(p.target)}{p.rating === "unknown" ? " · answered Unknown" : ""}</Text>
+                    {p.aspect.name} <Text style={{ fontWeight: 400, color: muted }}>({p.domain}) · {p.rating === "unknown" ? "answered Unknown, scored 0" : `now ${one(p.score)} ${maturityName(p.score)}`}, target {one(p.target)}</Text>
                   </Text>
                   {p.next && (
                     <Text style={{ fontSize: 8.5, marginTop: 1, lineHeight: 1.35 }}>
+                      {p.rating === "unknown" && `${FIND_OUT_FIRST} `}
                       <Text style={{ fontWeight: 600 }}>Next level ({p.next.level} {p.next.name}): </Text>
                       {p.next.description}
                     </Text>
@@ -140,7 +141,8 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
             <View key={p.aspect.id} style={{ marginBottom: 4 }}>
               <Text wrap={false} style={{ fontSize: 8.5, lineHeight: 1.35 }}>
                 <Text style={{ fontWeight: 600 }}>{p.aspect.name}</Text>
-                <Text style={{ color: muted }}> ({p.domain}) · capability {one(p.score)} of 3, target {one(p.target)}. </Text>
+                <Text style={{ color: muted }}> ({p.domain}) · capability {p.rating === "unknown" ? "answered Unknown, scored 0" : `${one(p.score)} of 3`}, target {one(p.target)}. </Text>
+                {p.rating === "unknown" && `${FIND_OUT_FIRST} `}
                 {p.next && `Next: ${p.next.description}`}
               </Text>
               <Note text={p.question ? notes[p.question.id] : undefined} />
