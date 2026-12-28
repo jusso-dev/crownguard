@@ -364,7 +364,8 @@ function readAspectSheetExtras(sheet: XlsxSheet): { completeness?: number; comme
       const cleaned = trimmed?.replace(/%$/, "").trim().replace(",", ".");
       const n = cleaned ? Number(cleaned) : NaN;
       if (Number.isFinite(n)) {
-        completeness = two(clamp(hasPct || n > 1 ? n / 100 : n, 0, 1));
+        // The workbook rounds this to whole percent, so a bare 1 is 1%. Only a part of 1 can be a fraction.
+        completeness = two(clamp(hasPct || n >= 1 ? n / 100 : n, 0, 1));
       }
       continue;
     }

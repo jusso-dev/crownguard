@@ -13,6 +13,11 @@ export const XLSX_LIMITS = {
   maxEntryBytes: 15 * 1024 * 1024,
   /** Max total decompressed bytes read across one workbook (40 MB). */
   maxTotalReadBytes: 40 * 1024 * 1024,
+  /**
+   * Rows read from the top of a sheet; the rest is never inflated. The official SOC-CMM 2.4.3 workbooks format all
+   * 1,048,576 rows of "Technology - END" (83 MB of XML) though its content ends within the first 200.
+   */
+  maxSheetRows: 10_000,
 } as const;
 
 interface ZipEntry {
@@ -116,10 +121,27 @@ function readZipDirectory(bytes: Uint8Array): Map<string, ZipEntry> {
   return entries;
 }
 
+/** Answers true once the worksheet XML fed to it holds more than `max` rows. A tag split between chunks counts once. */
+function rowCounter(max: number): (chunk: Uint8Array) => boolean {
+  const latin1 = new TextDecoder("latin1");
+  let rows = 0;
+  let carry = "";
+  return (chunk) => {
+    const text = carry + latin1.decode(chunk);
+    const cut = Math.max(0, text.lastIndexOf("<"));
+    rows += text.slice(0, cut).match(/<(?:[A-Za-z0-9_]+:)?row\b/g)?.length ?? 0;
+    // Only the start of a tag matters, so a long value with no tags in it isn't kept.
+    carry = text.slice(cut, cut + 200);
+    return rows > max;
+  };
+}
+
+/** `enough`, when given, sees each chunk and ends the read early by answering true. */
 async function inflateRawBounded(
   compressed: Uint8Array,
   entryLimit: number,
   chargeTotal: (delta: number) => void,
+  enough?: (chunk: Uint8Array) => boolean,
 ): Promise<Uint8Array> {
   if (typeof DecompressionStream === "undefined") {
     throw new Error("this browser doesn't support DecompressionStream to read .xlsx files");
@@ -163,6 +185,11 @@ async function inflateRawBounded(
         throw err;
       }
       chunks.push(value);
+      if (enough?.(value)) {
+        aborted = true;
+        await reader.cancel();
+        break;
+      }
     }
   } finally {
     aborted = true;
@@ -332,10 +359,11 @@ export async function readXlsxWorkbook(bytes: Uint8Array): Promise<XlsxWorkbook>
     }
   };
 
-  async function readEntryText(path: string): Promise<string | undefined> {
+  async function readEntryText(path: string, isSheet = false): Promise<string | undefined> {
     const entry = entries.get(path);
     if (!entry) return undefined;
-    if (entry.uncompressedSize > XLSX_LIMITS.maxEntryBytes) {
+    // A sheet can be far bigger than the rows read from it. What's inflated is bounded either way.
+    if (!isSheet && entry.uncompressedSize > XLSX_LIMITS.maxEntryBytes) {
       throw new Error(`workbook part '${path}' exceeds the safety limit`);
     }
     const off = entry.localHeaderOffset;
@@ -355,7 +383,7 @@ export async function readXlsxWorkbook(bytes: Uint8Array): Promise<XlsxWorkbook>
       chargeTotal(slice.byteLength);
       inflated = slice;
     } else if (entry.method === 8) {
-      inflated = await inflateRawBounded(slice, XLSX_LIMITS.maxEntryBytes, chargeTotal);
+      inflated = await inflateRawBounded(slice, XLSX_LIMITS.maxEntryBytes, chargeTotal, isSheet ? rowCounter(XLSX_LIMITS.maxSheetRows) : undefined);
     } else {
       throw new Error(`workbook uses unsupported zip compression method ${entry.method}`);
     }
@@ -407,7 +435,7 @@ export async function readXlsxWorkbook(bytes: Uint8Array): Promise<XlsxWorkbook>
       let cached = sheetCache.get(name);
       if (!cached) {
         cached = (async () => {
-          const [xml, sst] = await Promise.all([readEntryText(target), getSharedStrings()]);
+          const [xml, sst] = await Promise.all([readEntryText(target, true), getSharedStrings()]);
           return xml ? parseWorksheet(name, xml, sst) : undefined;
         })();
         sheetCache.set(name, cached);
