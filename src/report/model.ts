@@ -22,7 +22,7 @@ import {
   isHighRisk,
 } from "../engine/risk";
 import { licenceNeed, licenceNeedText } from "../engine/licence";
-import { buildRoadmap, phases, plannedFor, topActions, type RoadmapItem } from "../engine/roadmap";
+import { buildRoadmap, overdueActions, phases, plannedFor, topActions, type RoadmapItem } from "../engine/roadmap";
 import { scanReason } from "../engine/scanReason";
 import { socMaturity, type SocResult } from "../engine/soc";
 import { ISO_DATE, type SocProvider, type Answer } from "../format/vocab";
@@ -144,6 +144,8 @@ export interface ReportModel {
     highOrExtreme: number;
     /** Controls still Unknown or unanswered. */
     unknown: number;
+    /** Planned actions past their due date when the report was generated, longest overdue first. */
+    overdue: RoadmapItem[];
     /** The first few actions in the first roadmap phase, leaving out questions not answered yet. */
     quickWins: RoadmapItem[];
   };
@@ -512,6 +514,7 @@ export function buildReport(catalogue: Catalogue, assessment: Assessment, genera
     focus: {
       highOrExtreme: risks.filter((r) => isHighRisk(r.band)).length,
       unknown: questions.filter((q) => (answers[q.id] ?? "unknown") === "unknown").length,
+      overdue: overdueActions(roadmap, generatedAt),
       quickWins: topActions(roadmap.filter((r) => r.phase === phases[0])),
     },
     frameworksUsed,

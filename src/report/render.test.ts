@@ -399,6 +399,16 @@ describe("PDF report", () => {
     expect(text).not.toContain("SOC maturity (indicative)");
   }, 120_000);
 
+  it("names overdue actions in the executive summary, before the priority actions", async () => {
+    const a = fixtureAssessment(catalogue, ["microsoft"]);
+    const late = buildReport(catalogue, a).roadmap.at(-1)!.question;
+    a.actions = { [late.id]: { owner: "Priya Nair", due: "2020-02-03" } };
+    const text = await pdfText(a);
+    expect(text).toContain("Overdue actions (1)");
+    expect(text).toContain(`${late.id}. Owner: Priya Nair. Due 3 February 2020.`);
+    expect(text.indexOf("Overdue actions (1)")).toBeLessThan(text.indexOf("Priority actions (next 30 days)"));
+  }, 120_000);
+
   it("renders clean empty states when all controls are in place and no crown jewels are recorded", async () => {
     const a = emptyAssessment();
     a.org = { name: "Riverbend Health", sector: "Health", size: "200–999 staff", jurisdiction: "Australia", regulations: [] };

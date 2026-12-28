@@ -127,14 +127,16 @@ test("an older saved file can be reopened to add a logo and ABN, then regenerate
 test("Save file asks before replacing a file something else changed", async ({ page }) => {
   await page.addInitScript(() => {
     const files = new Map<string, string>();
-    const w = window as unknown as { __files: Map<string, string>; showSaveFilePicker: unknown };
+    const w = window as unknown as { __files: Map<string, string>; __saves: number; showSaveFilePicker: unknown };
     w.__files = files;
+    w.__saves = 0;
     w.showSaveFilePicker = async ({ suggestedName: name }: { suggestedName: string }) => ({
       name,
       getFile: async () => new Blob([files.get(name) ?? ""]),
-      createWritable: async () => ({ write: async (d: string) => void files.set(name, d), close: async () => {} }),
+      createWritable: async () => ({ write: async (d: string) => void files.set(name, d), close: async () => void w.__saves++ }),
     });
   });
+  const saves = () => page.evaluate(() => (window as unknown as { __saves: number }).__saves);
   const inFile = (name: string) => page.evaluate((n) => (window as unknown as { __files: Map<string, string> }).__files.get(n), name);
   const file = "save-health.crownguard.json";
   const copy = "save-health-copy.crownguard.json";
@@ -147,6 +149,8 @@ test("Save file asks before replacing a file something else changed", async ({ p
   await save.click();
   await expect.poll(() => inFile(file)).toContain("Save Health");
   await save.click();
+  // Wait for that save to finish, or it could land on top of the change made next.
+  await expect.poll(saves).toBe(2);
   await expect(warning).toHaveCount(0);
 
   await changeElsewhere(file);
@@ -157,7 +161,8 @@ test("Save file asks before replacing a file something else changed", async ({ p
 
   // A copy keeps both, clears the message, and is where later saves go.
   await page.getByRole("button", { name: "Save a copy" }).click();
-  await expect.poll(() => inFile(copy)).toContain("Save Health");
+  await expect.poll(saves).toBe(3);
+  expect(await inFile(copy)).toContain("Save Health");
   await expect(warning).toHaveCount(0);
   expect(await inFile(file)).toBe("from elsewhere");
 

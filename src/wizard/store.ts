@@ -138,6 +138,8 @@ interface State {
   setReadOnly: (readOnly: boolean) => void;
   readOnly: boolean;
   reset: () => void;
+  /** When this tab last had something to keep, including moves between steps. Undefined until then. Never saved. */
+  keptAt?: string;
   /** Goes up each time a different assessment replaces this one, so a screen can drop what it held about the last. */
   session: number;
 }
@@ -158,11 +160,22 @@ function withPlans(current: Assessment["actions"], patches: Record<string, PlanP
   return Object.keys(actions).length ? actions : undefined;
 }
 
+/**
+ * Fields that say nothing about how things stand: where the user is, how the report looks and who it's for. Reports date
+ * the answers by `updatedAt`, so opening an old file to read it, or to add a logo, must leave that date alone.
+ */
+const NOT_ANSWERS: ReadonlySet<string> = new Set<keyof Assessment>(["progress", "mode", "org", "branding", "ismBaseline", "essentials"]);
+const changesAnswers = (patch: Partial<Assessment>) => Object.keys(patch).some((key) => !NOT_ANSWERS.has(key));
+
 export const useStore = create<State>()(
   persist(
     (set) => {
       const update: State["update"] = (fn) =>
-        set((s) => ({ assessment: { ...s.assessment, ...fn(s.assessment), updatedAt: new Date().toISOString() } }));
+        set((s) => {
+          const patch = fn(s.assessment);
+          const now = new Date().toISOString();
+          return { assessment: { ...s.assessment, ...patch, ...(changesAnswers(patch) && { updatedAt: now }) }, keptAt: now };
+        });
       return {
         assessment: blank(),
         readOnly: false,
@@ -256,7 +269,7 @@ export const useStore = create<State>()(
           set((s) => {
             const merged = mergeScan(s.assessment, scan, opts);
             applied = merged.applied;
-            return { assessment: merged.assessment };
+            return { assessment: merged.assessment, keptAt: merged.assessment.updatedAt };
           });
           return applied;
         },
@@ -264,13 +277,13 @@ export const useStore = create<State>()(
           const mode = modeOf(assessment);
           const progress = migrateProgress(assessment.progress ?? { step: 0 }, mode)!;
           // A file can say it was on Report with no organisation or crown jewels: open it no further than it can reach.
-          set((s) => ({ session: s.session + 1, assessment: { ...assessment, progress: { ...progress, step: currentStep({ ...assessment, progress }) } } }));
+          set((s) => ({ session: s.session + 1, keptAt: new Date().toISOString(), assessment: { ...assessment, progress: { ...progress, step: currentStep({ ...assessment, progress }) } } }));
         },
         // A fresh assessment is the user's own, so it is never read-only, even after a newer file or newer progress.
         reset: () => {
           invalidateProtection();
           setStorageReadOnly(false);
-          set((s) => ({ session: s.session + 1, assessment: blank(), readOnly: false }));
+          set((s) => ({ session: s.session + 1, assessment: blank(), readOnly: false, keptAt: undefined }));
         },
       };
     },

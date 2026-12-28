@@ -143,7 +143,8 @@ function SaveStatus({
   const protection = useSyncExternalStore(subscribeProtection, protectionSnapshot);
   const writeFailed = useSyncExternalStore(subscribeProtection, storageWriteFailed);
   const otherTab = useSyncExternalStore(subscribeProtection, otherTabSnapshot);
-  const updatedAt = useStore((s) => s.assessment.updatedAt);
+  // Not known after a reload. The date of the answers isn't a stand-in: branding, for one, is kept without changing it.
+  const keptAt = useStore((s) => s.keptAt);
   const now = useNow(fileSave ? 5_000 : 30_000);
   // A failed autosave comes first: a file saved a minute ago doesn't hold the edits made since. The desktop store reports
   // its own error; the browser's quota failure is only known to persistence.
@@ -179,7 +180,8 @@ function SaveStatus({
   return (
     <span role="status" className="inline-flex items-center gap-1.5 font-mono text-[0.6875rem] text-muted" title={`Progress saves automatically ${HERE} as you go`}>
       <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-ok" />
-      Saved {HERE} · {relativeTime(updatedAt, now)}
+      Saved {HERE}
+      {keptAt && ` · ${relativeTime(keptAt, now)}`}
       {protection === "protected" ? " · encrypted" : ""}
     </span>
   );
@@ -284,7 +286,7 @@ function ResumeCard({
               </dd>
             </>
           )}
-          <dt className="text-muted">Last saved</dt>
+          <dt className="text-muted">Answers last changed</dt>
           <dd className="text-ink">{relativeTime(a.updatedAt, now)}</dd>
         </dl>
         {progressRatio !== null && (

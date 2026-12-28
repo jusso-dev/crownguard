@@ -14,6 +14,29 @@ describe("save and resume", () => {
     expect(relativeTime("2026-10-01T07:00:00Z", now)).toMatch(/1 Oct 2026/);
   });
 
+  it("changes the date of the answers only when an answer changes, not when an old file is read or its report restyled", async () => {
+    const { useStore } = await import("./store");
+    const september = "2026-09-21T01:00:00.000Z";
+    useStore.getState().load({ ...emptyAssessment(), org: { ...emptyAssessment().org, name: "Acme" }, platforms: ["microsoft"], updatedAt: september });
+    const s = useStore.getState();
+    const date = () => useStore.getState().assessment.updatedAt;
+    s.setStep(1);
+    s.setSection("identity");
+    s.setBranding({ preparedFor: "The board" });
+    s.setOrg({ abn: "51824753556" });
+    s.update(() => ({ essentials: { chapter: "cloud" } }));
+    expect(date()).toBe(september);
+    // Those are still kept, and the header says when.
+    expect(useStore.getState().keptAt! > september).toBe(true);
+
+    for (const change of [() => s.setAnswer("MS-ID-001", "yes"), () => s.setNote("MS-ID-001", "Checked"), () => s.setAction("MS-ID-002", { owner: "Priya" }), () => s.removeJewel("none"), () => s.setSocIncluded(true)]) {
+      useStore.setState((x) => ({ assessment: { ...x.assessment, updatedAt: september } }));
+      change();
+      expect(date() > september).toBe(true);
+    }
+    s.reset();
+  });
+
   it("only offers to resume a started assessment", () => {
     const a = emptyAssessment();
     expect(hasProgress(a)).toBe(false);

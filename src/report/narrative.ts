@@ -77,6 +77,7 @@ export function focusText(model: ReportModel) {
         ? ` ${focus.highOrExtreme} ${plural(focus.highOrExtreme, "is", "are")} rated high or extreme risk${top ? `, led by “${top.jewel.name}” (${top.band.toLowerCase()}, ${riskScore(top.score)})` : ""}${focus.quickWins.length ? ". The priority actions below start with the most serious open gaps" : ""}.`
         : " None is currently rated high or extreme risk.",
     focus.unknown > 0 ? ` ${focus.unknown} control${plural(focus.unknown, " is", "s are")} still unknown and treated as gaps until confirmed.` : "",
+    focus.overdue.length > 0 ? ` ${focus.overdue.length} planned ${plural(focus.overdue.length, "action is", "actions are")} overdue.` : "",
   ].join("");
 }
 
@@ -102,10 +103,17 @@ export function aiSummaryText(r: NonNullable<ReportModel["aiRegister"]>) {
   }${r.examples ? ` ${r.examples} ${plural(r.examples, "entry is", "entries are")} example data, not real use cases.` : ""}`;
 }
 
-/** " Owner Alex Chen. Due 15 January 2027 (overdue)." for whichever parts are recorded. */
-export function planSentence({ owner, due }: { owner?: string; due?: string }, asAt: Date): string {
-  return `${owner ? ` Owner: ${sentence(owner)}` : ""}${due ? ` Due ${dayText(due)}${isOverdue(due, asAt) ? " (overdue)" : ""}.` : ""}`;
+/** " Owner: Alex Chen. Due 15 January 2027 (overdue)." for whichever parts are recorded. Leave `asAt` out where a heading already says it's overdue. */
+export function planSentence({ owner, due }: { owner?: string; due?: string }, asAt?: Date): string {
+  return `${owner ? ` Owner: ${sentence(owner)}` : ""}${due ? ` Due ${dayText(due)}${asAt && isOverdue(due, asAt) ? " (overdue)" : ""}.` : ""}`;
 }
+
+/** Overdue actions named in the executive summary before the rest are left to the roadmap. */
+export const OVERDUE_SHOWN = 5;
+
+/** What the summary says after the overdue actions it names, or an empty string when it names them all. */
+export const moreOverdue = (total: number) =>
+  total > OVERDUE_SHOWN ? `${total - OVERDUE_SHOWN} more ${plural(total - OVERDUE_SHOWN, "action is", "actions are")} overdue. The remediation roadmap marks each one.` : "";
 
 /** What the assessment covered, one line each. */
 export function scopeItems(model: ReportModel): string[] {

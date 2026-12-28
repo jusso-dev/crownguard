@@ -124,6 +124,24 @@ describe("the accessible web page report", () => {
     expect(buildReportHtml(catalogue, a, at)).not.toContain("although the scan suggested");
   });
 
+  it("puts overdue actions in the summary, longest overdue first, and says how many it leaves to the roadmap", () => {
+    const a = everything();
+    const gaps = buildReport(catalogue, { ...a, actions: undefined }, at).roadmap.map((r) => r.question.id);
+    const past = (days: number) => new Date(at.getTime() - days * 86_400_000).toISOString().slice(0, 10);
+    const summary = (page: string) => page.slice(page.indexOf('id="executive-summary"'), page.indexOf('id="crown-jewel-register"'));
+    a.actions = { [gaps[0]]: { owner: "Sam Lee", due: past(10) }, [gaps[1]]: { owner: "Priya Nair", due: past(40) }, [gaps[2]]: { due: "2099-01-01" } };
+    const page = summary(buildReportHtml(catalogue, a, at));
+    expect(page).toContain("<h3>Overdue actions (2)</h3>");
+    expect(page).toContain(" 2 planned actions are overdue.");
+    expect(page.indexOf(`${gaps[1]}. Owner: Priya Nair.`)).toBeGreaterThan(0);
+    expect(page.indexOf(`${gaps[0]}. Owner: Sam Lee.`)).toBeGreaterThan(page.indexOf(`${gaps[1]}. Owner`));
+
+    a.actions = Object.fromEntries(gaps.slice(0, 7).map((id, i) => [id, { due: past(i + 2) }]));
+    expect(summary(buildReportHtml(catalogue, a, at))).toContain("2 more actions are overdue. The remediation roadmap marks each one.");
+    a.actions = {};
+    expect(summary(buildReportHtml(catalogue, a, at))).not.toMatch(/overdue/i);
+  });
+
   it("loads nothing and runs nothing", () => {
     const page = buildReportHtml(catalogue, everything(), at);
     expect(page).toContain(`content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"`);
