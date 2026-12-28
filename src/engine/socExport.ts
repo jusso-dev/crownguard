@@ -5,7 +5,7 @@ import { formatAbn, isValidAbn } from "./abn";
 import { toCsv } from "./aiExport";
 import { pct } from "./percent";
 import type { ExportTable } from "./riskExport";
-import { levelFor, socMaturity } from "./soc";
+import { FIND_OUT_FIRST, unknownAspects, levelFor, socMaturity } from "./soc";
 
 const fmt = (n: number | null, decimals = 2) => (n === null ? "" : n.toFixed(decimals));
 const mean2 = (ns: number[]) => (ns.length ? Math.round((ns.reduce((a, b) => a + b, 0) / ns.length + Number.EPSILON) * 100) / 100 : null);
@@ -35,10 +35,15 @@ function safeUpdatedStamp(raw: string): string {
 
 /** Status label for one SOC aspect, shared by the PDF, DOCX, CSV and XLSX exports. */
 export function socAspectStatus(
-  aspect: { inScope: boolean; maturity: number | null; capability: number | null },
+  aspect: { inScope: boolean; maturity: number | null; capability: number | null; unknown?: number },
   target: { maturity: number; capability?: number },
 ): string {
   if (!aspect.inScope) return "Out of scope";
+  const status = ratedStatus(aspect, target);
+  return aspect.unknown ? `${status} (includes an Unknown answer)` : status;
+}
+
+function ratedStatus(aspect: { maturity: number | null; capability: number | null }, target: { maturity: number; capability?: number }): string {
   if (aspect.maturity === null && aspect.capability === null) return "Not assessed";
   if (aspect.maturity !== null && aspect.maturity < target.maturity) return "Below target";
   if (target.capability !== undefined && aspect.capability !== null && aspect.capability < target.capability) return "Capability below target";
@@ -57,6 +62,8 @@ function requireSoc(catalogue: Catalogue, assessment: Assessment) {
 /** One row per SOC aspect across all domains, ready for CSV or XLSX export. */
 export function socAspectsTable(catalogue: Catalogue, assessment: Assessment): ExportTable {
   const { model, questions, soc, result } = requireSoc(catalogue, assessment);
+  const noMaturity = soc.workbook ? new Set<string>() : unknownAspects(questions, soc.answers);
+  const noCapability = soc.workbook ? new Set<string>() : unknownAspects(questions, soc.answers, "capability");
   const wb = soc.workbook;
   const decimals = wb ? 2 : 1;
 
@@ -123,11 +130,11 @@ export function socAspectsTable(catalogue: Catalogue, assessment: Assessment): E
         aspect.name,
         aspect.inScope ? "In scope" : "Out of scope",
         aspect.inScope ? fmt(aspect.maturity, decimals) : "",
-        aspect.inScope && aspect.maturity !== null ? levelFor(model.scales.maturity, aspect.maturity).name : "",
+        aspect.inScope && aspect.maturity !== null ? (noMaturity.has(aspect.id) ? "Unknown, scored 0" : levelFor(model.scales.maturity, aspect.maturity).name) : "",
         aspect.inScope ? fmt(domain.target.maturity, decimals) : "",
         matGap !== null ? fmt(matGap, decimals) : "",
         aspect.inScope ? fmt(aspect.capability, decimals) : "",
-        aspect.inScope && aspect.capability !== null ? levelFor(model.scales.capability, aspect.capability).name : "",
+        aspect.inScope && aspect.capability !== null ? (noCapability.has(aspect.id) ? "Unknown, scored 0" : levelFor(model.scales.capability, aspect.capability).name) : "",
         aspect.inScope && domain.target.capability !== undefined ? fmt(domain.target.capability, decimals) : "",
         capGap !== null ? fmt(capGap, decimals) : "",
         status,
@@ -191,7 +198,7 @@ export function socPrioritiesTable(catalogue: Catalogue, assessment: Assessment)
     p.target.toFixed(decimals),
     displayGap(p.target, p.score, decimals).toFixed(decimals),
     p.next ? `${p.next.level} (${p.next.name})` : "",
-    p.next?.description ?? "",
+    [p.rating === "unknown" && FIND_OUT_FIRST, p.next?.description].filter(Boolean).join(" "),
   ]);
   return { headers, rows };
 }

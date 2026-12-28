@@ -3,7 +3,7 @@ import { isOverdue } from "../engine/roadmap";
 import { pct } from "../engine/percent";
 import { riskScore } from "../engine/risk";
 import type { Evidence } from "../format/schema";
-import { andList, dayText, stampText } from "../format/vocab";
+import { andList, answerText, dayText, stampText } from "../format/vocab";
 import type { AiRegisterReportModel, ReportModel } from "./model";
 import { safeStampText, sentence } from "./text";
 
@@ -57,7 +57,7 @@ export function strengthsText(model: ReportModel) {
         : `${h.org} assessed ${st.assessed} ${plural(st.assessed, "control")}`,
     st.partial > 0 ? `, with a further ${st.partial} partly in place` : "",
     ".",
-    st.strongDomains.length > 0 ? ` Its strongest areas are ${andList(st.strongDomains.slice(0, 3).map((d) => `${d.name} (${pct(d.score)})`))}.` : "",
+    st.strongDomains.length > 0 ? ` Its strongest ${plural(st.strongDomains.length, "area is", "areas are")} ${andList(st.strongDomains.slice(0, 3).map((d) => `${d.name} (${pct(d.score)})`))}.` : "",
     st.e8Reached.length > 0 ? ` It reaches indicative Essential Eight Maturity Level 1 or above for ${andList(st.e8Reached.map((r) => `${r.title.charAt(0).toLowerCase()}${r.title.slice(1)} (ML${r.level})`))}.` : "",
     phase1.length ? ` In ASD's Essentials, the priority phase 1 domains show indicative effectiveness of ${andList(phase1)}.` : "",
     notApplicable.length > 0 ? ` ${notApplicable.length} control${plural(notApplicable.length, " was", "s were")} confirmed not applicable, each with a documented reason.` : "",
@@ -127,8 +127,11 @@ export function scopeItems(model: ReportModel): string[] {
       : []),
     ...model.imports.map((imp) => {
       const scanned = safeStampText(imp.scannedAt);
-      return `${imp.applied} answer${plural(imp.applied, "", "s")} pre-filled from an automated ${imp.source}${imp.toolVersion ? ` ${imp.toolVersion}` : ""} scan of ${imp.tenant}${scanned ? ` run ${scanned}` : ""}, then reviewed by the assessor`;
+      return `${imp.applied} answer${plural(imp.applied, "", "s")} pre-filled from an automated ${imp.source}${imp.toolVersion ? ` ${imp.toolVersion}` : ""} scan of ${imp.tenant}${scanned ? ` run ${scanned}` : ""}`;
     }),
+    ...(Object.keys(model.changedFromScan).length
+      ? [`${Object.keys(model.changedFromScan).length} ${plural(Object.keys(model.changedFromScan).length, "answer differs", "answers differ")} from what a scan suggested. Appendix A shows which`]
+      : []),
     ...(ismBaseline ? [`ISM baseline shown: ${ismBaseline.label} (${ismBaseline.findings.length} of ${ismBaseline.totalFindings} ${plural(ismBaseline.totalFindings, "finding")} ${ismBaseline.findings.length === 1 ? "touches" : "touch"} controls it includes)`] : []),
   ];
 }
@@ -185,3 +188,18 @@ export function noPassesText({ focus, roadmap }: ReportModel): string {
       : "";
   return `No controls are fully in place yet.${next}`;
 }
+
+/**
+ * One control in place, as it was answered. It repeats the question rather than what a good answer looks like, which is
+ * more than anyone said, and doesn't hide a scan that found otherwise.
+ */
+export function passText({ changedFromScan }: ReportModel, q: { id: string; question: string }): string {
+  const scan = changedFromScan[q.id];
+  return `${q.question} Answered Yes${scan ? `, although a scan suggested ${answerText(scan)}` : ""}.`;
+}
+
+/** For the scan evidence: the answer in this report, where it isn't the one the scan suggested. */
+export const answerAgainstScan = ({ changedFromScan, answers }: ReportModel, questionId: string): string | undefined =>
+  Object.hasOwn(changedFromScan, questionId)
+    ? `Answered ${answerText(answers[questionId])} in this assessment, although the scan suggested ${answerText(changedFromScan[questionId])}.`
+    : undefined;

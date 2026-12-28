@@ -58,8 +58,7 @@ caveats:
   - sources: [dta-ai-accountability]
     text: >-
       The Standard lists the accountable use case owner as one field, "name and email address". The export splits it
-      into two columns so it's easier to sort and check, or writes it as one column matching the Standard's wording:
-      tick "Owner as one column (name and email)" when you export.
+      into two columns, so it's easier to sort and check.
 themes:
   - { id: accountability, name: Accountability, description: "A named person owns the use case and answers for what the AI decides and does." }
   - { id: oversight, name: Human oversight, description: "People review outputs and can approve, stop or override actions." }

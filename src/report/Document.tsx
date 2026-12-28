@@ -12,7 +12,7 @@ import { AiRegisterSection } from "./sections/AiRegister";
 import { EssentialsSection } from "./sections/Essentials";
 import { IdcfSection } from "./sections/Idcf";
 import { SocSection } from "./sections/Soc";
-import { aboutRegister, aiSummaryText, checkExamples, checkSetting, evidenceHeader, focusText, noPassesText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
+import { aboutRegister, aiSummaryText, checkExamples, checkSetting, evidenceHeader, answerAgainstScan, focusText, noPassesText, passText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
 import { exceedsLength, firstSentence, truncateText } from "./text";
 
 /**
@@ -187,7 +187,7 @@ function ExecutiveSummary({ model }: { model: ReportModel }) {
             <View key={q.id} wrap={false} style={{ flexDirection: "row", gap: 6, marginBottom: 4 }}>
               <Text style={{ width: 10, color: good, fontWeight: 700 }}>✓</Text>
               <Text style={{ flex: 1, fontSize: 9, lineHeight: 1.4 }}>
-                {firstSentence(q.yesLooksLike)} <Text style={{ color: muted, fontSize: 7.5 }}>{q.id}</Text>
+                {passText(model, q)} <Text style={{ color: muted, fontSize: 7.5 }}>{q.id}</Text>
               </Text>
             </View>
           ))}
@@ -610,6 +610,7 @@ function ScanEvidenceAppendix({ model }: { model: ReportModel }) {
               {q.id}: {q.question}
             </Text>
             <Text style={{ ...s.small, marginBottom: 4 }}>{evidenceHeader(ev)}</Text>
+            {answerAgainstScan(model, q.id) && <Text style={{ ...s.small, color: caution, fontWeight: 600, marginBottom: 4 }}>{answerAgainstScan(model, q.id)}</Text>}
             <Table<Evidence["checks"][number]>
               repeatHeader
               rows={ev.checks}

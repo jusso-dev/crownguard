@@ -23,7 +23,7 @@ import {
 } from "../engine/risk";
 import { licenceNeed, licenceNeedText } from "../engine/licence";
 import { buildRoadmap, phases, plannedFor, topActions, type RoadmapItem } from "../engine/roadmap";
-import { socMaturity, type SocResult } from "../engine/soc";
+import { socMaturity, unknownAspects, type SocResult } from "../engine/soc";
 import { ISO_DATE, type SocProvider, type Answer } from "../format/vocab";
 import { idcfRows, jewelDsl, systemCell, type IdcfCell, type IdcfRow, type JewelDsl } from "../engine/idcf";
 import { ismBaselineReport, type IsmBaselineSummary } from "../engine/ism";
@@ -103,6 +103,8 @@ export interface SocSlice {
   unsure: number;
   /** Each question's note, trimmed, when it has one. */
   notes: Record<string, string>;
+  /** Aspects whose maturity question was answered Unknown: scored 0, but nobody said they don't exist. */
+  unknownMaturity: Set<string>;
   /** Notes not already shown beside a printed priority or capability gap, in question order. */
   otherNotes: { id: string; aspect: string; kind: SocQuestion["kind"]; note: string }[];
   /** Official SOC-CMM workbook metadata, exact NIST CSF scores and comments, when imported from `.xlsx`. */
@@ -131,7 +133,7 @@ export interface ReportModel {
     inPlace: number;
     partial: number;
     assessed: number;
-    /** Controls answered Yes, most severe first. */
+    /** Controls answered Yes, most severe first, with any a scan disagreed with at the end. */
     passes: Question[];
     /** Domains at 70 % or better with enough definite answers to say so, strongest first. */
     strongDomains: DomainPosture[];
@@ -191,6 +193,8 @@ export interface ReportModel {
     /** Technical domains ASD puts in priority phase 1. */
     priorityDomains: DomainResult[];
   };
+  /** The answer a scan suggested, by question id, where the assessment now says something else. */
+  changedFromScan: Record<string, Answer>;
   /** Scans imported into the assessment. */
   imports: ImportRecord[];
   /** Questions that carry at least one mapped scan check, in catalogue order. */
@@ -285,6 +289,7 @@ function socSliceOf(catalogue: Catalogue, model: SocModel, socQuestions: SocQues
     assessed: assessed.length,
     onTarget: assessed.filter((d) => d.maturity! >= d.target.maturity).length,
     unsure: result.total - result.answered + result.unknown,
+    unknownMaturity: workbook ? new Set() : unknownAspects(socQuestions, input.answers),
     notes,
     otherNotes: workbook
       ? []
@@ -478,6 +483,12 @@ export function buildReport(catalogue: Catalogue, assessment: Assessment, genera
     ismBaseline: ismBaseline?.findings.find((f) => f.question.id === q.id)?.controls ?? [],
   });
 
+  const changedFromScan: Record<string, Answer> = Object.fromEntries(
+    questions.flatMap((q) => {
+      const suggested = evidenceOf(q)?.suggested;
+      return suggested && suggested !== answers[q.id] ? [[q.id, suggested]] : [];
+    }),
+  );
   const domains = domainPosture(catalogue, assessment);
   const definiteAnswers = (d: DomainPosture) =>
     questions.filter((q) => q.domain === d.domain && platformOf(q) === d.platform && ["yes", "partial", "no"].includes(answers[q.id] ?? "")).length;
@@ -492,7 +503,9 @@ export function buildReport(catalogue: Catalogue, assessment: Assessment, genera
       inPlace: questions.filter((q) => answers[q.id] === "yes").length,
       partial: questions.filter((q) => answers[q.id] === "partial").length,
       assessed: questions.filter((q) => answers[q.id] && answers[q.id] !== "na").length,
-      passes: questions.filter((q) => answers[q.id] === "yes").sort(bySeverity),
+      passes: questions
+        .filter((q) => answers[q.id] === "yes")
+        .sort((x, y) => Number(Object.hasOwn(changedFromScan, x.id)) - Number(Object.hasOwn(changedFromScan, y.id)) || bySeverity(x, y)),
       strongDomains: domains
         .filter((d) => d.score !== null && d.score >= 0.7 && definiteAnswers(d) >= STRONG_DOMAIN_ANSWERS)
         .sort((x, y) => (y.score ?? 0) - (x.score ?? 0)),
@@ -532,6 +545,7 @@ export function buildReport(catalogue: Catalogue, assessment: Assessment, genera
     ismName: frameworkName(ISM),
     ismBaseline,
     essentials,
+    changedFromScan,
     imports: assessment.imports ?? [],
     scanEvidence: questions.flatMap((question) => {
       const evidence = evidenceOf(question);

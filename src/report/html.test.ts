@@ -7,7 +7,7 @@ import { answerText } from "../format/vocab";
 import { fixtureAssessment } from "./fixture";
 import { buildAiRegisterHtml, buildReportHtml } from "./html";
 import { buildAiRegisterReport, buildReport } from "./model";
-import { focusText, noPassesText, strengthsText, tocFor } from "./narrative";
+import { focusText, noPassesText, passText, strengthsText, tocFor } from "./narrative";
 import { firstSentence } from "./text";
 
 const { catalogue } = loadCatalogueFromDisk();
@@ -94,6 +94,24 @@ describe("the accessible web page report", () => {
       for (const { question: q, answer } of gaps)
         expect(page).toContain(`${escaped(q.question)} Answer: ${answerText(answer)}. Fix: ${escaped(firstSentence(q.remediation))} (${q.id}`);
     expect(page).not.toMatch(/undefined|\[object|NaN|crown-jewel risk ratings/);
+  });
+
+  it("says what was answered, not what a good answer looks like, and where a scan found otherwise", () => {
+    const a = everything();
+    const [plain, disputed] = catalogue.platforms.get("microsoft")!.questions.filter((q) => a.answers[q.id] === "yes" && q.severity === "critical");
+    a.evidence = {
+      [disputed.id]: { source: "Prowler", scannedAt: "2026-12-01", suggested: "no", checks: [{ id: "c1", status: "fail", setting: "Public access" }] },
+    } as unknown as Assessment["evidence"];
+    const model = buildReport(catalogue, a, at);
+    expect(model.changedFromScan).toEqual({ [disputed.id]: "no" });
+    // Disputed answers never lead the list of what's working.
+    expect(model.strengths.passes.at(-1)!.id).toBe(disputed.id);
+    expect(passText(model, plain)).toBe(`${plain.question} Answered Yes.`);
+    expect(passText(model, disputed)).toBe(`${disputed.question} Answered Yes, although a scan suggested No.`);
+    const page = buildReportHtml(catalogue, a, at);
+    expect(page).toContain("Answered Yes in this assessment, although the scan suggested No.");
+    expect(page).toContain("1 answer differs from what a scan suggested. Appendix A shows which");
+    expect(page).not.toContain("reviewed by the assessor");
   });
 
   it("loads nothing and runs nothing", () => {

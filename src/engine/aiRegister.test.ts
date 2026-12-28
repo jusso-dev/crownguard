@@ -216,6 +216,10 @@ describe("register export", () => {
     ]);
     // crownguard's additions come after the Standard's fields.
     expect(t.headers.indexOf("Agent (takes actions)")).toBe(t.standardColumns);
+    // Not knowing is treated as an agent when choosing questions, but never recorded as a Yes.
+    const agent = (autonomy: "hitl" | "assists" | "unknown" | undefined) =>
+      registerTable(catalogue, { ...a, aiRegister: { entries: [{ ...a.aiRegister!.entries[0], autonomy }] } }, { asAt }).rows[0][t.standardColumns];
+    expect([agent("hitl"), agent("assists"), agent("unknown"), agent(undefined)]).toEqual(["Yes", "No", "Not sure", "Not recorded"]);
     expect(t.rows).toHaveLength(3);
     for (const r of t.rows) expect(r).toHaveLength(t.headers.length);
     const example = t.headers.indexOf("Example data");

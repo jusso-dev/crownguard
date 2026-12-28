@@ -88,6 +88,10 @@ describe("PDF report", () => {
       "Privacy impact assessment due in March.",
     ])
       expect(withSoc.text).toContain(phrase);
+    // Unknown scores 0, but isn't the same as the level called Non-existent.
+    expect(withSoc.text).toContain("answered Unknown, scored 0, target 3.0");
+    expect(withSoc.text).toContain("Find out first: this was answered Unknown.");
+    expect(withSoc.text).not.toMatch(/Non-existent, target [\d.]+ · answered Unknown/);
     expect(withSoc.outline).toContain("SOC maturity (indicative)");
     const without = await render({ ...a, soc: undefined });
     expect(without.text).not.toContain("SOC maturity (indicative)");
