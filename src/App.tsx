@@ -15,6 +15,7 @@ import { useNow } from "./wizard/useNow";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
 import { detectImporter, readScan } from "./imports";
+import { scanLeftovers } from "./imports/aggregate";
 import { assertAssessmentBytes, assertAssessmentText, assertImportBytes, stripBom } from "./imports/limits";
 import { backupIsEncrypted, heldOnlyHere, isEphemeralMode, otherTabSnapshot, protectionSnapshot, recoveryDownload, rehydrateNotices, storageWriteFailed, subscribeProtection, unreadableBackup } from "./wizard/persistence";
 import { alsoRemovesOtherTab, OtherTabNotice } from "./wizard/OtherTabNotice";
@@ -886,7 +887,7 @@ export function App() {
     setNotice({
       kind: "error",
       text: scan
-        ? `${name} is a scan result, not a saved assessment. To use it, choose ${screen === "start" ? "Import scan file on this screen" : "Import scan results on the Controls step"}.`
+        ? `${name} is a scan result, not a saved assessment. To use it, choose Import scan file on the start screen, or Import scan results on the Controls step.`
         : /\.crownguard\.json$/i.test(name)
           ? `${name} is damaged or incomplete, so it can't be opened. Try another saved copy.`
           : `${name} isn't a saved crownguard assessment. Choose a file ending in .crownguard.json.`,
@@ -1164,7 +1165,7 @@ export function App() {
             ? "Add your crown jewels to score risk, or go back to edit Organisation and Environment."
             : "Name your organisation to continue."
         }`,
-        details: result.warnings,
+        details: [...scanLeftovers(result), ...(result.warnings ?? [])],
       });
     } catch (e) {
       if (seq !== openSeq.current) return;

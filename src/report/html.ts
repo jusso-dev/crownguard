@@ -5,7 +5,7 @@ import { essentialsScopeNote, gapLabels, ratingLabels } from "../engine/essentia
 import { pct } from "../engine/percent";
 import { RISK_SCALE, riskScore } from "../engine/risk";
 import { effortLabels, phases } from "../engine/roadmap";
-import { levelFor } from "../engine/soc";
+import { aspectLevel, firstStep, levelName, unratedText } from "../engine/soc";
 import { socAspectStatus } from "../engine/socExport";
 import type { Assessment } from "../format/schema";
 import { andList, answerText, classifications, dsls, exposures, regulations, socProviders, stampText } from "../format/vocab";
@@ -279,19 +279,19 @@ function soc(s: NonNullable<ReportModel["soc"]>): Part {
   const { model, result, workbook } = s;
   const digits = workbook ? 2 : 1;
   const one = (n: number) => n.toFixed(digits);
-  const level = (n: number) => levelFor(model.scales.maturity, n).name;
-  const maturity = (n: number | null) => (n === null ? "Not assessed" : `${one(n)} of 5, ${level(n)}`);
+  type Aspects = typeof result.domains[number]["aspects"];
+  const maturity = (n: number | null, aspects: Aspects) => (n === null ? "Not assessed" : `${one(n)} of 5, ${levelName(model, "maturity", n, aspects)}`);
   const capability = (n: number | null, target: number | undefined) =>
     target === undefined ? "Not measured for this domain" : n === null ? "Not assessed" : `${one(n)} of 3, target ${one(target)}`;
   const below = (title: string, scale: number, items: typeof result.priorities) =>
     items.length > 0 &&
     html`<h3>${title}, largest gap first</h3>
-<ol>${items.map((p) => html`<li><strong>${p.aspect.name}</strong> (${p.domain}): ${p.rating === "unknown" ? "answered Unknown, scored 0" : `${one(p.score)} of ${scale}`}, target ${one(p.target)}.${p.next && ` Next level, ${p.next.name}: ${p.next.description}`}${p.question && s.notes[p.question.id] && html` <span class="typed">Note: ${s.notes[p.question.id]}</span>`}</li>`)}</ol>`;
+<ol>${items.map((p) => html`<li><strong>${p.aspect.name}</strong> (${p.domain}): ${p.unrated ? unratedText(p.unrated) : `${one(p.score)} of ${scale}`}, target ${one(p.target)}.${p.unrated && ` ${firstStep[p.unrated]}`}${p.aim && ` Aim for ${p.aim.level}, ${p.aim.name}: ${p.aim.description}`}${p.question && s.notes[p.question.id] && html` <span class="typed">Note: ${s.notes[p.question.id]}</span>`}</li>`)}</ol>`;
   return html`<p>${socSummaryText(s)}</p>
 ${s.overallCapability !== null && html`<p>Technology and services capability averages ${one(s.overallCapability)} of 3${s.overallCapabilityTarget !== null && `, against a target of ${one(s.overallCapabilityTarget)}`}.</p>`}
 ${s.provider && html`<p>Who runs security operations: ${socProviders[s.provider]}</p>`}
-${table("SOC domains", ["Domain", "Maturity", "Target", "Capability", "Aspects scored"], result.domains.map((d) => [d.name, maturity(d.maturity), one(d.target.maturity), capability(d.capability, d.target.capability), `${d.aspects.filter((a) => a.inScope).length} of ${d.aspects.length}`]))}
-${result.domains.map((d) => table(`${d.name}: aspects`, ["Aspect", "Maturity", "Capability", "Status"], d.aspects.map((a) => [a.name, !a.inScope ? "Left out of scoring" : s.unknownMaturity.has(a.id) ? "Unknown, scored 0" : maturity(a.maturity), a.inScope ? capability(a.capability, d.target.capability) : "Left out of scoring", socAspectStatus(a, d.target)])))}
+${table("SOC domains", ["Domain", "Maturity", "Target", "Capability", "Aspects scored"], result.domains.map((d) => [d.name, maturity(d.maturity, d.aspects), one(d.target.maturity), capability(d.capability, d.target.capability), `${d.aspects.filter((a) => a.inScope).length} of ${d.aspects.length}`]))}
+${result.domains.map((d) => table(`${d.name}: aspects`, ["Aspect", "Maturity", "Capability", "Status"], d.aspects.map((a) => [a.name, !a.inScope ? "Left out of scoring" : a.unrated?.maturity ? aspectLevel(model, "maturity", a) : maturity(a.maturity, [a]), a.inScope ? a.unrated?.capability && a.capability !== null ? aspectLevel(model, "capability", a) : capability(a.capability, d.target.capability) : "Left out of scoring", socAspectStatus(a, d.target)])))}
 ${below("Below maturity target", 5, result.priorities)}
 ${below("Below capability target", 3, result.capabilityGaps)}
 ${

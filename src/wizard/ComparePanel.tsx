@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { allQuestionIds, catalogue, ensurePlatforms } from "../content/catalogue";
-import { diffAssessments, formatDiffMarkdown, formatDiffText, planSummary, type AssessmentDiff } from "../engine/diff";
-import { pct } from "../engine/percent";
+import { closedAsNa, diffAssessments, formatDiffMarkdown, formatDiffText, planSummary, type AssessmentDiff } from "../engine/diff";
+import { pct, pctChange } from "../engine/percent";
 import { riskScore } from "../engine/risk";
 import { planText } from "../engine/roadmap";
 import { decryptJson, isEncryptedEnvelope, type EncryptedEnvelope } from "../format/crypto";
@@ -13,12 +13,6 @@ import { platform } from "../platform";
 import { fileNames } from "./files";
 import { modeOf } from "./flow";
 import { BandBadge, Button, Card, inputClass } from "./ui";
-
-const signedPct = (delta: number | null) => {
-  if (delta === null) return "n/a";
-  const pts = Math.round(delta * 100);
-  return pts > 0 ? `+${pts}pp` : `${pts}pp`;
-};
 
 const signedNum = (n: number, decimals = 0) => (n > 0 ? `+${n.toFixed(decimals)}` : n.toFixed(decimals));
 
@@ -364,7 +358,7 @@ export default function ComparePanel({
                 <DeltaTile
                   label="Control posture"
                   value={`${pct(diff.posture.before, "n/a")} → ${pct(diff.posture.after, "n/a")}`}
-                  delta={signedPct(diff.posture.delta)}
+                  delta={pctChange(diff.posture.before, diff.posture.after)}
                   tone={diff.posture.delta === null || diff.posture.delta === 0 ? "neutral" : diff.posture.delta > 0 ? "good" : "bad"}
                 />
                 <DeltaTile
@@ -376,7 +370,12 @@ export default function ComparePanel({
                 <DeltaTile
                   label="Gaps closed"
                   value={String(diff.controls.closed.length)}
-                  delta={diff.controls.improved.length > 0 ? `+${diff.controls.improved.length} improved` : "No partial moves"}
+                  delta={[
+                    closedAsNa(diff) > 0 && `${closedAsNa(diff)} marked N/A`,
+                    diff.controls.improved.length > 0 ? `+${diff.controls.improved.length} improved` : closedAsNa(diff) === 0 && "No partial moves",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
                   tone={diff.controls.closed.length > 0 ? "good" : "neutral"}
                 />
                 <DeltaTile

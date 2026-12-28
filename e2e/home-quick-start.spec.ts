@@ -95,7 +95,10 @@ test("starting from a Prowler AWS scan on the Home Screen configures AWS, pre-fi
   await page.goto("./");
   await page.getByTestId("start-scan-input").setInputFiles("e2e/fixtures/prowler-aws.csv");
 
-  await expect(page.getByRole("status").filter({ hasText: /Imported \d+ answers? from Prowler \(AWS\)/ })).toBeVisible();
+  const notice = page.getByRole("status").filter({ hasText: /Imported \d+ answers? from Prowler \(AWS\)/ });
+  await expect(notice).toBeVisible();
+  // There's no preview on this path, so the notice says what the scan left open.
+  await expect(notice).toContainText(/\d+ failing checks? (has|have) no question in crownguard/);
   await expect(page.getByRole("heading", { name: "Identify your crown jewels" })).toBeVisible();
 
   // Environment already has AWS checked.
@@ -188,6 +191,9 @@ test("importing an official SOC-CMM (.xlsx) workbook from the Home Screen produc
   await expect(page.getByRole("status").filter({ hasText: /Imported \d+ in-scope aspects from riverbend-soc-cmm-2\.4\.2\.xlsx/ })).toBeVisible();
   await expect(page.getByTestId("soc-review-summary")).toContainText("2.93 / 5");
   await expect(page.getByTestId("soc-review-csf")).toContainText("NIST CSF 2.0 alignment");
+  // Both kinds of gap are listed, each with the level that meets the target.
+  await expect(page.getByTestId("soc-review-priorities")).toContainText(/Aim for \d/);
+  await expect(page.getByTestId("soc-review-capability")).toContainText(/Aim for \d/);
 
   await next(page); // Branding
   await next(page); // Report

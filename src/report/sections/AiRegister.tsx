@@ -1,7 +1,7 @@
 import { Text, View } from "@react-pdf/renderer";
 import { aiAccess, aiAutonomy, aiCriteria, aiData, aiLifecycles, aiRiskRatings } from "../../format/aiOptions";
-import { basisLabel } from "../../engine/aiExport";
-import { aiFieldLabels, KILL_SWITCH_QUESTION } from "../../engine/aiRegister";
+import { basisLabel, recordedFields } from "../../engine/aiExport";
+import { aiFieldLabels, KILL_SWITCH_QUESTION, type AiField } from "../../engine/aiRegister";
 import { pct } from "../../engine/percent";
 import { Section } from "../layout";
 import type { AiRegisterSlice } from "../model";
@@ -11,6 +11,8 @@ import { firstSentence, safeDayText } from "../text";
 import { riskScore } from "../../engine/risk";
 
 const GAPS_SHOWN = 8;
+/** The only fields to write as dates: an identifier such as 2026-10-08 has to stay as the agency wrote it. */
+const dateFields = new Set<AiField>(["impactAssessmentDate", "lastReview", "nextReview"]);
 
 /** The AI use-case register: the register table, then each use case's readiness, with the key dates and caveats. */
 export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }) {
@@ -96,7 +98,6 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
                 .filter(Boolean)
                 .join(" · ")}
             </Text>
-            {x.entry.criteria.length > 0 && <Text style={s.small}>Appendix C: {x.entry.criteria.map((c) => aiCriteria[c]).join("; ")}</Text>}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 5 }}>
               {x.themes.map((t) =>
                 t.status === "Not asked" ? null : (
@@ -106,6 +107,16 @@ export function AiRegisterSection({ register: r }: { register: AiRegisterSlice }
                 ),
               )}
             </View>
+          </View>
+          <View style={{ marginTop: 6 }}>
+            {recordedFields(x.entry)
+              .filter(({ field }) => field !== "name" && field !== "description")
+              .map(({ field, label, value }) => (
+                <View key={field} wrap={false} style={{ flexDirection: "row", gap: 8, marginBottom: 1.5 }}>
+                  <Text style={{ width: 170, fontSize: 8, color: muted }}>{label}</Text>
+                  <Text style={{ flex: 1, fontSize: 8 }}>{field === "criteria" ? x.entry.criteria.map((c) => aiCriteria[c]).join("; ") : dateFields.has(field) ? safeDayText(value) : value}</Text>
+                </View>
+              ))}
           </View>
           {/* Descriptions can run to 4,000 characters, so they sit outside the unbreakable header block and wrap across pages. */}
           {x.entry.description && <Text style={{ fontSize: 8.5, marginTop: 5, lineHeight: 1.35 }}>{x.entry.description}</Text>}

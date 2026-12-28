@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SocModel, SocQuestion } from "../content/schema";
-import { isRating, levelFor, socMaturity } from "./soc";
+import type { SocAnswer } from "../format/vocab";
+import { isRating, levelFor, levelName, socMaturity } from "./soc";
 
 const level = (n: number, name: string) => ({ level: n, name, description: `Level ${n} looks like this.` });
 const model = {
@@ -85,7 +86,7 @@ describe("socMaturity", () => {
     expect(r.domains[0].maturity).toBe(2.2);
   });
 
-  it("lists aspects below target, largest gap first in model order, with what the next level looks like", () => {
+  it("lists aspects below target, largest gap first in model order, with what the target looks like", () => {
     const r = socMaturity(model, questions, { answers: { ...business, ...technology }, outOfScope: ["network"], targets: { business: { maturity: 2.5 } } });
     expect(r.domains[0].target.maturity).toBe(2.5);
     expect(r.priorities.map((p) => [p.aspect.id, p.gap])).toEqual([
@@ -94,9 +95,25 @@ describe("socMaturity", () => {
       ["customers", 0.5],
       ["governance", 0.5],
     ]);
-    expect(r.priorities[0].next).toEqual({ level: 2, name: "Managed", description: "secops at level 2" });
-    expect(r.capabilityGaps.map((p) => [p.aspect.id, p.score, p.next?.name])).toEqual([["secops", 1, "Managed"]]);
+    expect(r.priorities[0].aim).toEqual({ level: 3, name: "Defined", description: "secops at level 3" });
+    expect(r.capabilityGaps.map((p) => [p.aspect.id, p.score, p.aim?.name])).toEqual([["secops", 1, "Managed"]]);
     expect(r.overallTarget).toBe(2.75);
+  });
+
+  it("never names the bottom level when nobody rated the aspects behind a 0", () => {
+    const name = (answers: Record<string, SocAnswer>) => {
+      const d = socMaturity(model, questions, { answers, outOfScope: [] }).domains[0];
+      return levelName(model, "maturity", d.maturity!, d.aspects);
+    };
+    const all = (answer: SocAnswer) => Object.fromEntries(Object.keys(business).map((id) => [id, answer]));
+    const [first] = Object.keys(business);
+    expect(name(all("unknown"))).toBe("Unknown");
+    expect(name({})).toBe("Not answered");
+    expect(name({ [first]: "unknown" })).toBe("Unknown");
+    // One real rating of 0 is an answer, so the level stands.
+    expect(name({ ...all("unknown"), [first]: 0 })).toBe(model.scales.maturity[0].name);
+    const r = socMaturity(model, questions, { answers: { [first]: "unknown" }, outOfScope: [] });
+    expect(new Set(r.priorities.map((p) => p.unrated))).toEqual(new Set(["Unknown", "Not answered"]));
   });
 
   it("names the level a score falls in without rounding up", () => {
@@ -124,15 +141,15 @@ describe("socMaturity", () => {
     expect(r.domains[1].maturity).toBe(2.67);
     expect(r.domains[1].capability).toBe(1.33);
     expect(r).toMatchObject({ answered: 9, unknown: 0, total: 11, confidence: 0.82 });
-    expect(r.priorities.find((p) => p.aspect.id === "privacy")?.next).toEqual({
-      level: 1,
-      name: "Initial",
-      description: "privacy at level 1",
+    expect(r.priorities.find((p) => p.aspect.id === "privacy")?.aim).toEqual({
+      level: 3,
+      name: "Defined",
+      description: "privacy at level 3",
     });
-    expect(r.capabilityGaps.find((p) => p.aspect.id === "secops")?.next).toEqual({
-      level: 1,
-      name: "Performed",
-      description: "secops at level 1",
+    expect(r.capabilityGaps.find((p) => p.aspect.id === "secops")?.aim).toEqual({
+      level: 2,
+      name: "Managed",
+      description: "secops at level 2",
     });
   });
 

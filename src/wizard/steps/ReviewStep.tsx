@@ -24,7 +24,7 @@ import {
 } from "../../engine/risk";
 import { e8Title, essentialEight } from "../../engine/maturity";
 import { pct } from "../../engine/percent";
-import { FIND_OUT_FIRST, levelFor, socMaturity } from "../../engine/soc";
+import { firstStep, levelName, socMaturity, type SocResult } from "../../engine/soc";
 import { answerText, exposures } from "../../format/vocab";
 import { useStore } from "../store";
 import { modeOf, stepIndex } from "../flow";
@@ -375,7 +375,7 @@ function SocCard() {
               <div className="absolute -top-0.5 h-2 w-px bg-accent" style={{ left: `${(d.target.maturity / 5) * 100}%` }} />
             </div>
             <div className="mt-1 text-xs text-muted">
-              {d.maturity !== null && `${levelFor(module.model.scales.maturity, d.maturity).name} · `}target {d.target.maturity.toFixed(digits)}
+              {d.maturity !== null && `${levelName(module.model, "maturity", d.maturity, d.aspects)} · `}target {d.target.maturity.toFixed(digits)}
             </div>
           </li>
         ))}
@@ -498,7 +498,7 @@ function SocReview() {
                 <div className="absolute -top-0.5 h-2 w-px bg-accent" style={{ left: `${(d.target.maturity / 5) * 100}%` }} />
               </div>
               <div className="mt-1 text-xs text-muted">
-                {d.maturity !== null && `${levelFor(module.model.scales.maturity, d.maturity).name} · `}target {fmt(d.target.maturity)}
+                {d.maturity !== null && `${levelName(module.model, "maturity", d.maturity, d.aspects)} · `}target {fmt(d.target.maturity)}
               </div>
             </li>
           ))}
@@ -521,37 +521,48 @@ function SocReview() {
         </Card>
       )}
 
-      {r.priorities.length > 0 && (
-        <Card className="mt-4" data-testid="soc-review-priorities">
-          <h2 className="mb-3 text-base font-semibold">Top priorities to reach target</h2>
-          <ul className="space-y-3 text-sm">
-            {r.priorities.slice(0, 6).map((p) => (
-              <li key={p.aspect.id} className="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)] gap-3 max-sm:grid-cols-1">
-                <div>
-                  <div className="font-medium text-ink">{p.aspect.name}</div>
-                  <div className="font-mono text-[0.6875rem] text-muted">
-                    {p.domain} · {p.rating === "unknown" ? "Unknown" : fmt(p.score)} / {fmt(p.target)}
-                  </div>
-                </div>
-                <div className="text-ink-2">
-                  {p.rating === "unknown" && <span className="font-medium text-ink">{FIND_OUT_FIRST} </span>}
-                  {p.next ? (
-                    <>
-                      <span className="font-medium text-ink">Next ({p.next.level} {p.next.name}): </span>
-                      {p.next.description}
-                    </>
-                  ) : (
-                    "Below target"
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+      <SocGaps testId="soc-review-priorities" title="Top priorities to reach target" gaps={r.priorities} fmt={fmt} />
+      <SocGaps testId="soc-review-capability" title="Capability below target" gaps={r.capabilityGaps} fmt={fmt} />
 
       <CompareCard current={assessment} />
     </>
+  );
+}
+
+const GAPS_SHOWN = 6;
+
+/** Aspects below target, largest gap first, each with what reaching the target looks like. */
+function SocGaps({ testId, title, gaps, fmt }: { testId: string; title: string; gaps: SocResult["priorities"]; fmt: (n: number | null) => string }) {
+  if (gaps.length === 0) return null;
+  const more = gaps.length - GAPS_SHOWN;
+  return (
+    <Card className="mt-4" data-testid={testId}>
+      <h2 className="mb-3 text-base font-semibold">{title}</h2>
+      <ul className="space-y-3 text-sm">
+        {gaps.slice(0, GAPS_SHOWN).map((p) => (
+          <li key={p.aspect.id} className="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)] gap-3 max-sm:grid-cols-1">
+            <div>
+              <div className="font-medium text-ink">{p.aspect.name}</div>
+              <div className="font-mono text-[0.6875rem] text-muted">
+                {p.domain} · {p.unrated ?? fmt(p.score)}, target {fmt(p.target)}
+              </div>
+            </div>
+            <div className="text-ink-2">
+              {p.unrated && <span className="font-medium text-ink">{firstStep[p.unrated]} </span>}
+              {p.aim ? (
+                <>
+                  <span className="font-medium text-ink">Aim for {p.aim.level} {p.aim.name}: </span>
+                  {p.aim.description}
+                </>
+              ) : (
+                "Below target"
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {more > 0 && <p className="mt-3 text-xs text-muted">+ {more} more in the reports.</p>}
+    </Card>
   );
 }
 
