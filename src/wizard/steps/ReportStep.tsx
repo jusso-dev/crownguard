@@ -8,7 +8,7 @@ import { aboutRows, registerTable, toCsv } from "../../engine/aiExport";
 import { socMaturity } from "../../engine/soc";
 import { socProviders } from "../../format/vocab";
 import { platform } from "../../platform";
-import { fileNames, requestOpenFile } from "../files";
+import { fileNames, requestOpenFile, requestSocGroup } from "../files";
 import { useStore } from "../store";
 import { modeOf, stepIndex } from "../flow";
 import { IsmBaselinePicker, useIsmSummary } from "../IsmBaseline";
@@ -507,6 +507,28 @@ export function ReportStep() {
         {docxStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the Word report: {docxError}</p>}
         {socExportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the SOC {socExportKind.toUpperCase()}: {socExportError}</p>}
         {aiExportStatus === "error" && <p className="mt-2 text-sm text-danger" role="alert">Couldn't build the AI register {aiExportKind.toUpperCase()}: {aiExportError}</p>}
+        {assessment.soc && (
+          <div className="mt-5 border-t border-rule pt-4">
+            <p className="max-w-[68ch] text-xs leading-relaxed text-muted">
+              Assessed more than one SOC, or this one before? Put them in one executive report that compares the results and gives each its context.
+            </p>
+            <Button
+              variant="secondary"
+              className="mt-3"
+              onClick={async () => {
+                const [{ socEntryOf }, { useSocGroup }] = await Promise.all([import("../socGroupFiles"), import("../socGroupStore")]);
+                const entry = socEntryOf(assessment, "This assessment");
+                const { add, setProblem } = useSocGroup.getState();
+                const problem = entry ? add(entry, assessment) : "it has no SOC maturity answers";
+                // Coming back to a report this assessment is already in isn't a problem.
+                setProblem(problem && !problem.includes("already in") ? `Couldn't add this assessment: ${problem}.` : undefined);
+                requestSocGroup();
+              }}
+            >
+              Combine with other SOC-CMM assessments
+            </Button>
+          </div>
+        )}
         {standalone && (
           <div className="mt-5 border-t border-rule pt-4">
             <p className="max-w-[68ch] text-xs leading-relaxed text-muted">

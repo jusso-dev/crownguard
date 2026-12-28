@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { chooseLogoBackdrop, extractPalette, readableOn } from "../theme/color";
 import { useStore } from "./store";
 import { emptyAssessment } from "../format/empty";
+import type { Assessment } from "../format/schema";
 import { Button } from "./ui";
 
 const MAX_SIDE = 600;
@@ -32,6 +33,18 @@ async function processLogo(file: File): Promise<{ dataUrl: string; palette: Retu
     return { dataUrl, palette, backdropOn };
   } finally {
     URL.revokeObjectURL(url);
+  }
+}
+
+/** A logo and the cover colours that suit it, for a report that has no assessment to keep them in. */
+export async function readLogo(file: File): Promise<Pick<Assessment["branding"], "logoDataUrl" | "logoBackdrop"> & Partial<Pick<Assessment["branding"], "primary" | "accent">>> {
+  if (file.size > 5_000_000) throw new Error("Logo must be under 5 MB.");
+  try {
+    const { dataUrl, palette, backdropOn } = await processLogo(file);
+    const primary = palette ? readableOn(palette.primary) : emptyAssessment().branding.primary;
+    return { logoDataUrl: dataUrl, logoBackdrop: backdropOn(primary), ...(palette && { primary, accent: palette.accent }) };
+  } catch {
+    throw new Error("Couldn't read that image. Try a PNG, JPEG, WebP or SVG.");
   }
 }
 
