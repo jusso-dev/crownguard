@@ -15,7 +15,7 @@ import { HERE } from "./where";
 
 /** A protected file waiting for its passphrase. Two can share a name, so each has its own id. */
 type Locked = Extract<SocSource, { kind: "locked" }> & { id: string };
-type Output = "pdf" | "docx" | "set";
+type Output = "pdf" | "docx" | "html" | "set";
 
 const views: { id: SocGroupView; name: string; hint: string }[] = [
   { id: "teams", name: "Different teams", hint: "Compare several SOCs or business units: where they differ, and the gaps they share." },
@@ -98,6 +98,9 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
       else if (kind === "pdf") {
         const { renderSocGroupPdf } = await import("../report/pdfClient");
         result = await platform.saveAs(fileNames.socGroup(data.org, "pdf", now), await renderSocGroupPdf(data, now), "application/pdf");
+      } else if (kind === "html") {
+        const { buildSocGroupHtml } = await import("../report/html");
+        result = await platform.saveAs(fileNames.socGroup(data.org, "html", now), buildSocGroupHtml(catalogue, data, now), "text/html;charset=utf-8");
       } else {
         const { buildSocGroupDocx } = await import("../report/socGroupDocx");
         const type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -105,10 +108,10 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
       }
       if (result === "cancelled" || result === "failed") return;
       if (kind === "set") markSaved(data);
-      setDone(`${{ pdf: "PDF report", docx: "Word report", set: "Report set" }[kind]} ${result === "saved" ? "saved" : "downloaded. Check your downloads folder"}.`);
+      setDone(`${{ pdf: "PDF report", docx: "Word report", html: "Accessible report", set: "Report set" }[kind]} ${result === "saved" ? "saved" : "downloaded. Check your downloads folder"}.`);
     } catch (e) {
       console.error(e);
-      setError(`Couldn't build the ${{ pdf: "PDF", docx: "Word report", set: "file" }[kind]}: ${(e as Error).message}`);
+      setError(`Couldn't build the ${{ pdf: "PDF", docx: "Word report", html: "accessible report", set: "file" }[kind]}: ${(e as Error).message}`);
     } finally {
       setWorking(undefined);
     }
@@ -331,6 +334,9 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
               </Button>
               <Button variant="secondary" disabled={!ready || !!working} loading={working === "docx"} onClick={() => void make("docx")}>
                 Download Word (.docx)
+              </Button>
+              <Button variant="secondary" className="whitespace-normal!" disabled={!ready || !!working} loading={working === "html"} onClick={() => void make("html")}>
+                Download accessible report (web page)
               </Button>
               <Button variant="secondary" disabled={!!working} loading={working === "set"} onClick={() => void make("set")}>
                 Save this set

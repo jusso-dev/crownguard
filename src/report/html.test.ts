@@ -2,12 +2,15 @@
 import { describe, expect, it } from "vitest";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { exampleEntries } from "../engine/aiExamples";
+import { emptyAssessment } from "../format/empty";
 import type { Assessment } from "../format/schema";
+import type { SocGroupInput } from "../format/socGroup";
 import { answerText } from "../format/vocab";
 import { fixtureAssessment } from "./fixture";
-import { buildAiRegisterHtml, buildReportHtml } from "./html";
-import { buildAiRegisterReport, buildReport } from "./model";
-import { focusText, noPassesText, passText, strengthsText, tocFor } from "./narrative";
+import { buildAiRegisterHtml, buildReportHtml, buildSocGroupHtml, buildSocHtml } from "./html";
+import { buildAiRegisterReport, buildReport, buildSocReport } from "./model";
+import { aboutSoc, focusText, noPassesText, passText, socTakeaways, strengthsText, tocFor } from "./narrative";
+import { buildSocGroupReport } from "./socGroupReport";
 import { firstSentence } from "./text";
 
 const { catalogue } = loadCatalogueFromDisk();
@@ -21,7 +24,7 @@ const everything = (platforms = ["microsoft"]): Assessment => {
     aiRegister: { entries: exampleEntries(a) },
   } as Assessment;
 };
-const escaped = (t: string) => t.replace(/&/g, "&amp;").replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+const escaped = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/'/g, "&#39;").replace(/"/g, "&quot;");
 
 describe("the accessible web page report", () => {
   it.each([["microsoft"], ["google"], ["aws"]])("has every section of the %s PDF, in order, each with a heading and a link to it", (platform) => {
@@ -138,7 +141,9 @@ describe("the accessible web page report", () => {
 
     a.actions = Object.fromEntries(gaps.slice(0, 7).map((id, i) => [id, { due: past(i + 2) }]));
     expect(summary(buildReportHtml(catalogue, a, at))).toContain("2 more actions are overdue. The remediation roadmap marks each one.");
+    expect(buildReportHtml(catalogue, a, at)).toContain("Where an action has its own due date, work to that date.");
     a.actions = {};
+    expect(buildReportHtml(catalogue, a, at)).not.toContain("work to that date");
     expect(summary(buildReportHtml(catalogue, a, at))).not.toMatch(/overdue/i);
   });
 
@@ -168,5 +173,41 @@ describe("the accessible web page report", () => {
     const page = buildReportHtml(catalogue, a, at);
     expect(page).toContain("No crown jewels are recorded on the selected platforms.");
     expect(page).not.toMatch(/undefined|\[object|NaN/);
+  });
+});
+
+describe("the SOC web pages", () => {
+  const { questions } = catalogue.soc!;
+  const soc = (rating: 1 | 2 | 4) => ({ answers: Object.fromEntries(questions.map((q) => [q.id, Math.min(rating, q.kind === "capability" ? 3 : 5) as 1])), outOfScope: [] });
+
+  it("says for one assessment what its PDF says", () => {
+    const a: Assessment = { ...everything(), mode: "soc", soc: soc(2) };
+    const m = buildSocReport(catalogue, a, at);
+    const page = buildSocHtml(catalogue, a, at);
+    expect(page).toContain(`<h1>SOC maturity assessment: ${escaped(a.org.name)}</h1>`);
+    for (const text of [...socTakeaways(m.soc), ...aboutSoc(m).map((x) => x.text)]) expect(page).toContain(escaped(text));
+    expect(page).not.toMatch(/undefined|\[object|NaN/);
+  });
+
+  it("says for several what the combined PDF says, and escapes what people typed", () => {
+    const input: SocGroupInput = {
+      org: "Riverbend <Health>",
+      branding: emptyAssessment().branding,
+      view: "teams",
+      about: "Decide & fund.",
+      entries: [
+        { label: "Sydney <b>", date: "2026-11-12", context: "New <script>alert(1)</script>", soc: soc(4) },
+        { label: "Perth", context: "", soc: soc(1) },
+      ],
+    };
+    const r = buildSocGroupReport(catalogue, input, at);
+    const page = buildSocGroupHtml(catalogue, input, at);
+    for (const text of [...r.group.findings, ...r.group.cautions, "Decide & fund.", "New <script>alert(1)</script>", ...r.parts[1].priorities.map((p) => p.advice)]) expect(page).toContain(escaped(text));
+    expect(page).not.toContain("<script");
+    expect(page).not.toMatch(/undefined|\[object|NaN/);
+    expect(page).toContain('<a href="#assessment-2">Perth</a>');
+    expect(page).toContain('<h2 id="assessment-2">Perth</h2>');
+    // Meaning never rests on colour or weight alone.
+    expect(page).toMatch(/1\.0, target 3\.0 \(below\)/);
   });
 });

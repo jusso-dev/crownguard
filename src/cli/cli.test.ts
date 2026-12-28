@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -371,10 +371,9 @@ describe("cg render", () => {
     expect(text).toContain('<h2 id="risk-register">Risk register</h2>');
 
     const other = join(dir(), "other.html");
-    const refused = await capture(["render", path, other, "--kind", "soc"]);
-    expect(refused.code).toBe(EXIT.INVALID);
-    expect(refused.stderr).toContain("can't be written as a web page");
-    expect(existsSync(other)).toBe(false);
+    writeFileSync(path, toSaveFile({ ...a, soc: { answers: { "SOC-BUS-001": 2 }, outOfScope: [] } }, { contentHash: "test" }));
+    expect((await capture(["render", path, other, "--kind", "soc"])).code).toBe(EXIT.OK);
+    expect(readFileSync(other, "utf8")).toContain(`<h1>SOC maturity assessment: ${a.org.name}</h1>`);
 
     writeFileSync(path, toSaveFile({ ...a, aiRegister: { entries: exampleEntries(a) } }, { contentHash: "test" }));
     expect((await capture(["render", path, other, "--kind", "ai-register"])).code).toBe(EXIT.OK);

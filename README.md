@@ -90,7 +90,7 @@ logo and colours.
   [AI register only](#ai-register-only) flow with its own PDF.
 - **Several SOC-CMM assessments in one executive report.** Choose **Combine several in one report** on the Home Screen
   (or open `#/soc-report`), and add official SOC-CMM workbooks, saved crownguard files or both. Compare different teams,
-  or one SOC over time, and write the context a reader needs for each. The PDF and editable Word (`.docx`) reports open
+  or one SOC over time, and write the context a reader needs for each. The PDF, editable Word (`.docx`) and accessible web page reports open
   with your introduction, the main findings and every result against its target, then show the domains side by side, the
   gaps they share, a page for each assessment, and anything that makes the scores uneven, such as different versions,
   scopes or targets. Ratings made with crownguard's own questions are labelled and never ranked against SOC-CMM scores.
@@ -155,6 +155,17 @@ capability 2).
 
 <p align="center"><img src="docs/screenshots/05-soc-maturity.png" alt="SOC maturity step: who runs security operations, targets, progress, and the five domain tabs" width="100%"></p>
 
+Assessed more than one SOC, or the same one twice? **Combine several in one report** on the Home Screen turns SOC-CMM
+workbooks and saved files into one executive report, with the context you write for each.
+
+<table>
+  <tr>
+    <td width="34%"><img src="docs/screenshots/38-soc-combine.png" alt="Combining SOC-CMM assessments: two workbooks added, each with a name, date and context"></td>
+    <td width="33%"><img src="docs/screenshots/39-pdf-soc-combined-summary.png" alt="Combined SOC report, executive summary: introduction, main findings, and each assessment's results against target"></td>
+    <td width="33%"><img src="docs/screenshots/40-pdf-soc-combined-domains.png" alt="Combined SOC report, domains side by side with targets, then the gaps the teams share and what to aim for"></td>
+  </tr>
+</table>
+
 ### 5. AI register (optional)
 
 Add each AI use case from a preset, which fills in the usual technology type, usage pattern and access. Then record
@@ -193,7 +204,8 @@ straight to its open controls), posture by domain, indicative Essential Eight ma
 register summaries when included. **What to fix first** lists the top five actions from the report's roadmap and
 projects your posture and each crown jewel's risk if you complete them, the first 30 or 60 days, or every open action.
 Give any open control an owner and a due date on the Controls step, or open **Assign owners and due dates** to plan
-the whole roadmap in one list and fill in the missing dates for a phase at once. They appear here, in the PDF roadmap
+the whole roadmap in one list and fill in the missing dates for a phase at once. The list can show only what's overdue,
+unowned or with one person. They appear here, in the PDF roadmap
 and findings, and in the XLSX workbook, with overdue actions flagged. You can also download the due dates as an `.ics`
 file for Outlook, Google Calendar or Apple Calendar. The optional "Show ASD Essentials" picker adds indicative
 Essentials ratings for the enterprise IT or cloud chapter to the report, beside the Essential Eight. Expand **Compare
@@ -398,6 +410,7 @@ pnpm cg diff q1.crownguard.json q2.crownguard.json --format markdown --out diff.
 pnpm cg soc import soc-cmm.xlsx --org "Riverbend Health" --out soc.crownguard.json
 pnpm cg soc export soc.crownguard.json --format docx --out soc-maturity.docx
 pnpm cg soc export soc.crownguard.json --format xlsx --out soc-maturity.xlsx
+pnpm cg soc combine sydney.xlsx perth.xlsx --org "Riverbend Health" --out soc-report.pdf   # or .docx
 ```
 
 See [docs/cli.md](docs/cli.md) for every command, exit codes, and how to replace the old Hermes `cg-bot` helper.
@@ -525,8 +538,8 @@ crownguard targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA. Every ste
 axe on every wizard step in Playwright, plus keyboard, focus, target size and reflow tests, and a unit test that keeps
 the palette's contrast above AA. Known limitation: the PDF report is not tagged for screen readers. For a full
 crown-jewel assessment, use **Download accessible report (web page)** on the Report step: the same report as one web
-page with headings, lists and tables, no scripts and nothing loaded, so it works offline. A standalone AI register has the
-same button, and CSV/XLSX exports. SOC maturity has Word (`.docx`) and CSV/XLSX exports. See
+page with headings, lists and tables, no scripts and nothing loaded, so it works offline. A standalone AI register, a
+standalone SOC maturity assessment and a combined SOC-CMM report have the same button. See
 [docs/accessibility.md](docs/accessibility.md) for the manual checklist and results. Report a problem via [SECURITY.md](SECURITY.md) or a
 [GitHub issue](https://github.com/jusso-dev/crownguard/issues).
 
