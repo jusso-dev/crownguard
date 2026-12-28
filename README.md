@@ -256,8 +256,8 @@ maturity and AI use-case register sections. Every page carries your marking and 
   </tr>
   <tr>
     <td width="33%"><img src="docs/screenshots/23-pdf-ai-register.png" alt="AI use-case register section: who the policy applies to, the example data notice, headline figures and the register table"></td>
-    <td width="33%"><img src="docs/screenshots/24-pdf-ai-use-case.png" alt="An AI use case's readiness card: oversight, access, data, Appendix C criteria, theme status, linked crown jewel risk and open gaps with fixes"></td>
-    <td width="33%"><img src="docs/screenshots/25-pdf-ai-dates.png" alt="AI register key dates, where the sources are unclear, and the attribution"></td>
+    <td width="33%"><img src="docs/screenshots/24-pdf-ai-use-case.png" alt="An AI use case's readiness card: oversight, access, data, theme status, the Standard's fields, linked crown jewel risk and open gaps with fixes"></td>
+    <td width="33%"><img src="docs/screenshots/25-pdf-ai-dates.png" alt="The end of the AI register: where the sources are unclear, and the attribution"></td>
   </tr>
   <tr>
     <td>AI use-case register</td>
