@@ -24,7 +24,7 @@ If the file doesn't exist yet, you start a new assessment and **Ctrl+S** creates
 
 If something else saved the file after you opened it, such as the web or desktop app, **Ctrl+S** asks first: **c** saves
 your version as a copy beside it (`riverbend-copy.crownguard.json`) and carries on in the copy, and **r** replaces the
-file with yours. A new file can be read only by you, and an existing file keeps its permissions.
+file with yours. An existing file keeps its permissions. On macOS and Linux, a new file can be read only by you.
 
 ## Steps
 

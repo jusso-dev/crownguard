@@ -62,7 +62,14 @@ pub fn summary(cat: &Catalogue, a: &Assessment) -> Value {
     })
 }
 
-const NO_JEWELS: &str = "no crown jewels are recorded, so none are scored. Add them in the terminal or web app.";
+/// Why there are no risks: none of the crown jewels is on a selected platform, or there are none.
+fn no_risks(a: &Assessment) -> &'static str {
+    if a.jewels.is_empty() {
+        "no crown jewels are recorded, so none are scored. Add them in the terminal or web app."
+    } else {
+        "none of the crown jewels is on a platform selected for this assessment, so none are scored."
+    }
+}
 
 /// Short human summary, as `cg score --format text`.
 pub fn text(cat: &Catalogue, a: &Assessment) -> String {
@@ -100,7 +107,7 @@ pub fn text(cat: &Catalogue, a: &Assessment) -> String {
             r.assessed,
             r.questions.len()
         ),
-        format!("Risks: {}", if risks.is_empty() { NO_JEWELS.into() } else { risks }),
+        format!("Risks: {}", if risks.is_empty() { no_risks(a).into() } else { risks }),
         format!("Essential Eight: {}", if e8.is_empty() { "n/a".into() } else { e8 }),
     ]
     .join("\n")

@@ -409,25 +409,23 @@ impl App {
                 self.overlay = None;
                 self.save(true);
             }
+            (Overlay::ConfirmQuit, KeyCode::Char('d')) => self.quit = true,
             (Overlay::ConfirmReplace(quit), KeyCode::Char('r')) => {
                 self.overlay = None;
                 self.write(quit);
             }
             (Overlay::ConfirmReplace(quit), KeyCode::Char('c')) => {
                 self.overlay = None;
-                let copy = assessment::copy_path(&self.path);
-                let original = std::mem::replace(&mut self.path, copy);
-                if self.write(quit) {
-                    self.copied_to = Some(self.path.clone());
-                    self.status = format!(
-                        "Saved a copy as {}. You're now working in the copy.",
-                        self.path.display()
-                    );
-                } else {
-                    self.path = original;
+                match assessment::save_copy(&self.a, &self.path) {
+                    Ok((copy, bytes)) => {
+                        self.path = copy.clone();
+                        self.saved(bytes, quit);
+                        self.status = format!("Saved a copy as {}. You're now working in the copy.", copy.display());
+                        self.copied_to = Some(copy);
+                    }
+                    Err(e) => self.status = format!("Not saved: {e:#}"),
                 }
             }
-            (Overlay::ConfirmQuit, KeyCode::Char('d')) => self.quit = true,
             (Overlay::ConfirmDelete(i), KeyCode::Char('y')) => {
                 self.overlay = None;
                 if i < self.a.jewels.len() {
@@ -464,28 +462,24 @@ impl App {
         match assessment::on_disk(&self.path) {
             // A file that has gone holds nothing to lose.
             Ok(now) if now.is_some() && now != self.on_disk => self.overlay = Some(Overlay::ConfirmReplace(quit)),
-            Ok(_) => {
-                self.write(quit);
-            }
+            Ok(_) => self.write(quit),
             Err(e) => self.status = format!("Not saved: {e:#}"),
         }
     }
 
-    /// Returns whether the file was written. Quits only if it was.
-    fn write(&mut self, quit: bool) -> bool {
+    /// Writes over the file. Quits only if that worked.
+    fn write(&mut self, quit: bool) {
         match assessment::save(&self.a, &self.path) {
-            Ok(bytes) => {
-                self.on_disk = Some(bytes);
-                self.dirty = false;
-                self.quit = quit;
-                self.status = format!("Saved {}.", self.path.display());
-                true
-            }
-            Err(e) => {
-                self.status = format!("Not saved: {e:#}");
-                false
-            }
+            Ok(bytes) => self.saved(bytes, quit),
+            Err(e) => self.status = format!("Not saved: {e:#}"),
         }
+    }
+
+    fn saved(&mut self, bytes: Vec<u8>, quit: bool) {
+        self.on_disk = Some(bytes);
+        self.dirty = false;
+        self.quit = quit;
+        self.status = format!("Saved {}.", self.path.display());
     }
 
     fn changed(&mut self) {

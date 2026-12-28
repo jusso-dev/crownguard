@@ -121,6 +121,12 @@ export function scoreSummary(model: ReportModel) {
   };
 }
 
+/** Why there are no risks: none of the crown jewels is on a selected platform, or there are none. */
+const noRisks = (model: ReportModel) =>
+  model.assessment.jewels.length
+    ? "none of the crown jewels is on a platform selected for this assessment, so none are scored."
+    : "no crown jewels are recorded, so none are scored. Add them in the web or desktop app.";
+
 /** Short human summary for `cg score --format text`. */
 export function scoreText(model: ReportModel): string {
   const s = scoreSummary(model);
@@ -128,7 +134,7 @@ export function scoreText(model: ReportModel): string {
   const lines = [
     `${model.assessment.org.name || "(unnamed)"}: posture ${posture} (confidence ${percent(s.posture.confidence)}%)`,
     `${s.inPlace} in place, ${s.partial} partial, ${s.assessed} assessed of ${s.inScope} in scope`,
-    `Risks: ${s.risks.map((r) => `${r.jewel} ${r.band} (${r.score})`).join("; ") || "no crown jewels are recorded, so none are scored. Add them in the web or desktop app."}`,
+    `Risks: ${s.risks.map((r) => `${r.jewel} ${r.band} (${r.score})`).join("; ") || noRisks(model)}`,
     `Essential Eight: ${s.e8.map((e) => `${e.strategy}=${e.level === null ? "not assessed" : `ML${e.level}`}`).join(", ") || "n/a"}`,
   ];
   if (s.essentials)
