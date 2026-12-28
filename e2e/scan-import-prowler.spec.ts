@@ -35,6 +35,7 @@ test("a Prowler scan pre-fills answers with per-resource counts, and the report 
   await expect(data.getByTestId("evidence")).toContainText("2 of 2 resources failing");
 
   // One passing check out of five, and the five don't cover the whole question: the panel says both.
+  await page.getByRole("button", { name: /^Backup/ }).click();
   const backups = card(page, "AWS-BCK-001").getByTestId("evidence");
   await expect(backups.locator("summary")).toContainText("suggests Partial · 1 pass, covering part of the question");
   await backups.locator("summary").click();
