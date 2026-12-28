@@ -599,7 +599,7 @@ function ScanEvidenceAppendix({ model }: { model: ReportModel }) {
       title="Appendix A: Scan evidence"
       lead="Every mapped scan check for controls in scope (including passing controls), grouped by question, tool and scan date. Status, setting, expected value and affected resource examples are listed in full; the findings section keeps only a short summary for open findings."
     >
-      {model.scanEvidence.map(({ question: q, evidence: ev }) => {
+      {model.scanEvidence.map(({ question: q, evidence: ev, reason }) => {
         const hasExamples = ev.checks.some((c) => c.examples?.length);
         const longChecks = ev.checks.filter(
           (c) =>
@@ -614,6 +614,7 @@ function ScanEvidenceAppendix({ model }: { model: ReportModel }) {
             </Text>
             <Text style={{ ...s.small, marginBottom: 4 }}>{evidenceHeader(ev)}</Text>
             {answerAgainstScan(model, q.id) && <Text style={{ ...s.small, color: caution, fontWeight: 600, marginBottom: 4 }}>{answerAgainstScan(model, q.id)}</Text>}
+            <Text style={{ ...s.small, marginBottom: 4, lineHeight: 1.4 }}>{[ev.suggested && !answerAgainstScan(model, q.id) && `The scan suggested ${answerText(ev.suggested)}.`, ...reason].filter(Boolean).join(" ")}</Text>
             <Table<Evidence["checks"][number]>
               repeatHeader
               rows={ev.checks}

@@ -348,9 +348,11 @@ ${r.model.caveats.map((c) => html`<p>${c.text}</p>`)}
 const evidence = (m: ReportModel): Part =>
   html`<p>Every mapped scan check for controls in scope, including passing controls.</p>
 ${m.scanEvidence.map(
-  ({ question: q, evidence: ev }) => html`<h3>${q.id}: ${q.question}</h3>
+  ({ question: q, evidence: ev, reason }) => html`<h3>${q.id}: ${q.question}</h3>
 <p>${evidenceHeader(ev)}</p>
 ${answerAgainstScan(m, q.id) && html`<p><strong>${answerAgainstScan(m, q.id)}</strong></p>`}
+${ev.suggested && !answerAgainstScan(m, q.id) && html`<p>The scan suggested ${answerText(ev.suggested)}.</p>`}
+${reason.map((line) => html`<p>${line}</p>`)}
 ${table(`Checks for ${q.id}`, ["Setting", "Status", "Expected", "Examples"], ev.checks.map((c) => [checkSetting(c), c.status, c.expected || "Not stated", checkExamples(c) || "None listed"]))}`,
 )}`;
 

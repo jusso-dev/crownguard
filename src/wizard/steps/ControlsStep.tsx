@@ -7,6 +7,7 @@ import { e8Title } from "../../engine/maturity";
 import { activeQuestions, effectiveAnswers, isGap, isSatisfied, needsReason } from "../../engine/risk";
 import { answerLabels, answerText, type Answer } from "../../format/vocab";
 import type { Evidence } from "../../format/schema";
+import { scanReason } from "../../engine/scanReason";
 import { focusQuestion } from "../a11y";
 import { FindQuestion } from "../FindQuestion";
 import { showFoundApps } from "../FoundApps";
@@ -259,7 +260,7 @@ function QuestionCard({
       </div>
       <h3 tabIndex={-1} className="mt-3 font-sans text-base font-medium leading-snug tracking-normal">{q.question}</h3>
       <AnswerButtons label={q.question} answer={answer} onAnswer={(a) => setAnswer(q.id, a)} />
-      {evidence && <EvidencePanel evidence={evidence} answer={answer} />}
+      {evidence && <EvidencePanel questionId={q.id} evidence={evidence} answer={answer} />}
       {answer === "na" && (
         <NaReason
           id={`${q.id}-na-reason`}
@@ -296,7 +297,8 @@ function QuestionCard({
   );
 }
 
-function EvidencePanel({ evidence, answer }: { evidence: Evidence; answer: Answer | undefined }) {
+function EvidencePanel({ questionId, evidence, answer }: { questionId: string; evidence: Evidence; answer: Answer | undefined }) {
+  const reason = scanReason(catalogue.imports.values(), questionId, evidence);
   const tally = Object.entries(
     evidence.checks.reduce<Record<string, number>>((acc, c) => ({ ...acc, [c.status]: (acc[c.status] ?? 0) + 1 }), {}),
   )
@@ -311,11 +313,20 @@ function EvidencePanel({ evidence, answer }: { evidence: Evidence; answer: Answe
             ? `You changed this from the scan's ${answerLabels[evidence.suggested]}`
             : `${evidence.source} suggests ${answerLabels[evidence.suggested]}`
           : `${evidence.source} couldn't decide; check this one yourself`}
-        <span className="text-muted"> · {tally}</span>
+        <span className="text-muted">
+          {" "}
+          · {tally}
+          {reason.partOnly && ", covering part of the question"}
+        </span>
       </summary>
       <p className="mt-2 text-xs text-muted">
         {evidence.tenant}, scanned {stamp(evidence.scannedAt)}
       </p>
+      {reason.lines.map((line) => (
+        <p key={line} className="mt-1.5 max-w-prose text-xs text-ink-2">
+          {line}
+        </p>
+      ))}
       <ul className="mt-2 space-y-2">
         {evidence.checks.map((c, i) => (
           <li key={`${c.id}-${i}`} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">

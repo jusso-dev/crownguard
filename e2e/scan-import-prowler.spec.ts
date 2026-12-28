@@ -34,8 +34,17 @@ test("a Prowler scan pre-fills answers with per-resource counts, and the report 
   await expect(data.getByRole("radio", { name: "No", exact: true })).toHaveAttribute("aria-checked", "true");
   await expect(data.getByTestId("evidence")).toContainText("2 of 2 resources failing");
 
+  // One passing check out of five, and the five don't cover the whole question: the panel says both.
+  await page.getByRole("button", { name: /^Backup/ }).click();
+  const backups = card(page, "AWS-BCK-001").getByTestId("evidence");
+  await expect(backups.locator("summary")).toContainText("suggests Partial · 1 pass, covering part of the question");
+  await backups.locator("summary").click();
+  await expect(backups.getByText("The checks passed, but they cover only part of this question")).toBeVisible();
+  await expect(backups.getByText("4 of the 5 checks for this question weren't in the scan")).toBeVisible();
+
   await page.getByRole("button", { name: /Report$/ }).click();
   const text = (await downloadPdf(page)).join("\n");
+  expect(text.replace(/\s+/g, " ")).toContain("The scan suggested Partial. The checks passed, but they cover only part of this question");
   expect(text).toMatch(/pre-filled from an automated Prowler \(AWS\) 5\.44\.0 scan of Example Co/);
   expect(text).toContain("Scan evidence (Prowler (AWS) 5.44.0, account 123456789012");
   expect(text).toContain("2 of 2 resources failing");

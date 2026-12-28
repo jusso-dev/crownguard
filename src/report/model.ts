@@ -23,6 +23,7 @@ import {
 } from "../engine/risk";
 import { licenceNeed, licenceNeedText } from "../engine/licence";
 import { buildRoadmap, phases, plannedFor, topActions, type RoadmapItem } from "../engine/roadmap";
+import { scanReason } from "../engine/scanReason";
 import { socMaturity, type SocResult } from "../engine/soc";
 import { ISO_DATE, type SocProvider, type Answer } from "../format/vocab";
 import { idcfRows, jewelDsl, systemCell, type IdcfCell, type IdcfRow, type JewelDsl } from "../engine/idcf";
@@ -196,7 +197,7 @@ export interface ReportModel {
   /** Scans imported into the assessment. */
   imports: ImportRecord[];
   /** Questions that carry at least one mapped scan check, in catalogue order. */
-  scanEvidence: { question: Question; evidence: Evidence }[];
+  scanEvidence: { question: Question; evidence: Evidence; reason: string[] }[];
   sources: Source[];
 }
 
@@ -546,7 +547,7 @@ export function buildReport(catalogue: Catalogue, assessment: Assessment, genera
     imports: assessment.imports ?? [],
     scanEvidence: questions.flatMap((question) => {
       const evidence = evidenceOf(question);
-      return evidence ? [{ question, evidence }] : [];
+      return evidence ? [{ question, evidence, reason: scanReason(catalogue.imports.values(), question.id, evidence).lines }] : [];
     }),
     sources: sourcesOf(catalogue, sourceIds),
   };

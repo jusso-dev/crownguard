@@ -18,10 +18,10 @@ mappings:
     failIsInconclusive: true
   - question: AWS-DATA-001
     checks: [s3_account_level_public_access_blocks, s3_bucket_public_access, s3_bucket_acl_prohibited, s3_access_point_public_access_block, s3_multi_region_access_point_public_access_block]
-    rationale: Account-level Block Public Access, no public buckets or access points and ACLs disabled is exactly the Yes state.
+    rationale: Account-level Block Public Access, no public buckets or access points and ACLs disabled is exactly what Yes means here.
   - question: AWS-DATA-002
     checks: [ec2_ebs_snapshot_account_block_public_access, ec2_ami_account_block_public_access, ec2_ebs_public_snapshot, ec2_ami_public, rds_snapshots_public_access]
-    rationale: Snapshot and AMI block public access in every region plus no public EBS, AMI or RDS snapshots is the Yes state.
+    rationale: Snapshot and AMI block public access in every region plus no public EBS, AMI or RDS snapshots is what Yes means here.
   - question: AWS-DATA-003
     checks: [rds_instance_no_public_access, redshift_cluster_public_access, opensearch_service_domains_not_publicly_accessible]
     rationale: No publicly accessible RDS instances, Redshift clusters or OpenSearch domains; Redshift Serverless workgroups and private-subnet routing aren't checked.
@@ -32,10 +32,10 @@ mappings:
     cap: partial
   - question: AWS-DATA-005
     checks: [ec2_ebs_default_encryption, ec2_ebs_volume_encryption, rds_instance_storage_encrypted, rds_cluster_storage_encrypted, efs_encryption_at_rest_enabled, redshift_cluster_encrypted_at_rest, opensearch_service_domains_encryption_at_rest_enabled, s3_bucket_default_encryption]
-    rationale: Encryption at rest across EBS (default and volumes), RDS, EFS, Redshift, OpenSearch and S3 default encryption is the Yes state now that customer managed keys are a recommendation, not a requirement.
+    rationale: Encryption at rest across EBS (default and volumes), RDS, EFS, Redshift, OpenSearch and S3 default encryption is what Yes means here now that customer managed keys are a recommendation, not a requirement.
   - question: AWS-DATA-006
     checks: [s3_bucket_secure_transport_policy, elbv2_ssl_listeners, cloudfront_distributions_https_enabled, rds_instance_transport_encrypted]
-    rationale: TLS-only bucket policies, HTTPS listeners, CloudFront HTTPS and RDS transport encryption is the Yes state; the S3 check fails buckets that aren't crown jewels or that rely on an RCP, so a fail goes to review.
+    rationale: TLS-only bucket policies, HTTPS listeners, CloudFront HTTPS and RDS transport encryption is what Yes means here; the S3 check fails buckets that aren't crown jewels or that rely on an RCP, so a fail needs checking by hand.
     failIsInconclusive: true
   - question: AWS-DATA-007
     checks: [kms_key_not_publicly_accessible, iam_policy_no_full_access_to_kms, iam_inline_policy_no_full_access_to_kms]
@@ -47,7 +47,7 @@ mappings:
     cap: partial
   - question: AWS-DATA-009
     checks: [awslambda_function_no_secrets_in_variables, awslambda_function_no_secrets_in_code, ec2_instance_secrets_user_data, ec2_launch_template_no_secrets, ecs_task_definitions_no_environment_secrets, codebuild_project_no_secrets_in_variables, cloudformation_stack_outputs_find_secrets, ssm_document_secrets, secretsmanager_has_restrictive_resource_policy]
-    rationale: Secret detection in the places the question names plus restrictive secret policies; detection is heuristic (it can miss secrets and code repositories aren't checked), so a pass is Partial, and false positives send a fail to review.
+    rationale: Secret detection in the places the question names plus restrictive secret policies; detection is heuristic (it can miss secrets and code repositories aren't checked), so a pass is Partial, and false positives mean a fail needs checking by hand.
     cap: partial
     failIsInconclusive: true
   - question: AWS-DATA-010
@@ -60,7 +60,7 @@ mappings:
     cap: partial
   - question: AWS-DATA-012
     checks: [rds_instance_deletion_protection, rds_cluster_deletion_protection, dynamodb_table_deletion_protection_enabled]
-    rationale: Deletion protection on every RDS instance, Aurora cluster and DynamoDB table implies the Yes state; databases that aren't crown jewels fail without risk, so a fail goes to review.
+    rationale: Deletion protection on every RDS instance, Aurora cluster and DynamoDB table means Yes; databases that aren't crown jewels fail without risk, so a fail needs checking by hand.
     failIsInconclusive: true
   - question: AWS-IAM-001
     checks: [iam_root_credentials_management_enabled]
@@ -120,16 +120,16 @@ mappings:
     cap: partial
   - question: AWS-LOG-002
     checks: [cloudtrail_logs_s3_bucket_is_not_publicly_accessible, cloudtrail_log_file_validation_enabled, cloudtrail_kms_encryption_enabled]
-    rationale: Private trail bucket with validation and KMS; account separation, Object Lock and who can change the organisation trail aren't checked, and validation or KMS are recommendations rather than the Yes state, so a fail goes to review.
+    rationale: Private trail bucket with validation and KMS; account separation, Object Lock and who can change the organisation trail aren't checked, and validation or KMS are recommendations rather than part of Yes, so a fail needs checking by hand.
     cap: partial
     failIsInconclusive: true
   - question: AWS-LOG-003
     checks: [cloudtrail_s3_dataevents_read_enabled, cloudtrail_s3_dataevents_write_enabled]
-    rationale: Prowler passes when data events cover all buckets, which implies Yes; logging only crown-jewel buckets fails it, so a fail goes to review.
+    rationale: Prowler passes when data events cover all buckets, which means Yes; logging only crown-jewel buckets fails it, so a fail needs checking by hand.
     failIsInconclusive: true
   - question: AWS-LOG-004
     checks: [guardduty_is_enabled, guardduty_centrally_managed, guardduty_s3_protection_enabled, guardduty_rds_protection_enabled, guardduty_eks_audit_log_enabled, guardduty_runtime_monitoring_enabled, guardduty_ec2_malware_protection_enabled, guardduty_lambda_protection_enabled]
-    rationale: GuardDuty on, centrally managed, with every protection plan is the Yes state; plans for services you don't use fail without risk, so a fail goes to review.
+    rationale: GuardDuty on, centrally managed, with every protection plan is what Yes means here; plans for services you don't use fail without risk, so a fail needs checking by hand.
     failIsInconclusive: true
   - question: AWS-LOG-005
     checks: [config_recorder_all_regions_enabled, securityhub_enabled]
@@ -137,7 +137,7 @@ mappings:
     cap: partial
   - question: AWS-LOG-006
     checks: [cloudwatch_log_metric_filter_root_usage, cloudwatch_log_metric_filter_sign_in_without_mfa, cloudwatch_log_metric_filter_authentication_failures, cloudwatch_log_metric_filter_unauthorized_api_calls, cloudwatch_log_metric_filter_policy_changes, cloudwatch_log_metric_filter_and_alarm_for_cloudtrail_configuration_changes_enabled, cloudwatch_log_metric_filter_and_alarm_for_aws_config_configuration_changes_enabled, cloudwatch_log_metric_filter_disable_or_scheduled_deletion_of_kms_cmk, cloudwatch_log_metric_filter_for_s3_bucket_policy_changes, cloudwatch_log_metric_filter_security_group_changes, cloudwatch_changes_to_network_acls_alarm_configured, cloudwatch_changes_to_network_gateways_alarm_configured, cloudwatch_changes_to_network_route_tables_alarm_configured, cloudwatch_changes_to_vpcs_alarm_configured, cloudwatch_log_metric_filter_aws_organizations_changes]
-    rationale: The CIS section 5 metric-filter alarms are the events the question lists; organisations alerting through EventBridge or a SIEM fail these checks, so a fail goes to review.
+    rationale: The CIS section 5 metric-filter alarms are the events the question lists; organisations alerting through EventBridge or a SIEM fail these checks, so a fail needs checking by hand.
     failIsInconclusive: true
   - question: AWS-LOG-007
     checks: [vpc_flow_logs_enabled]
@@ -148,7 +148,7 @@ mappings:
     cap: partial
   - question: AWS-NET-001
     checks: [ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22, ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_3389, ec2_securitygroup_allow_ingress_from_internet_to_all_ports, ec2_securitygroup_allow_ingress_from_internet_to_high_risk_tcp_ports, ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_mysql_3306, ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_postgres_5432, ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_sql_server_1433_1434, ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_oracle_1521_2483, ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_mongodb_27017_27018, ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_redis_6379, ec2_instance_port_cifs_exposed_to_internet, ec2_networkacl_allow_ingress_tcp_port_22, ec2_networkacl_allow_ingress_tcp_port_3389, ec2_securitygroup_default_restrict_traffic, ec2_securitygroup_allow_ingress_from_internet_to_any_port]
-    rationale: No admin, database, file-sharing, high-risk, all-port or any-port ingress from the internet, NACLs closed on 22 and 3389 and default security groups empty is the Yes state; the any-port check also fails load balancers legitimately open on 443, so a fail goes to review.
+    rationale: No admin, database, file-sharing, high-risk, all-port or any-port ingress from the internet, NACLs closed on 22 and 3389 and default security groups empty is what Yes means here; the any-port check also fails load balancers legitimately open on 443, so a fail needs checking by hand.
     failIsInconclusive: true
   - question: AWS-NET-002
     checks: [ec2_instance_public_ip, vpc_subnet_no_public_ip_by_default, ec2_launch_template_no_public_ip, ecs_task_set_no_assign_public_ip, ecs_service_no_assign_public_ip]
@@ -156,7 +156,7 @@ mappings:
     cap: partial
   - question: AWS-NET-003
     checks: [ec2_instance_imdsv2_enabled, ec2_launch_template_imdsv2_required, ec2_instance_account_imdsv2_enabled]
-    rationale: Instances, launch templates and the regional IMDS defaults require IMDSv2, which is the Yes state (the hop limit is minor).
+    rationale: Instances, launch templates and the regional IMDS defaults require IMDSv2, which is what Yes means here (the hop limit is minor).
   - question: AWS-NET-004
     checks: [ec2_instance_internet_facing_with_instance_profile]
     rationale: Flags internet-facing instances with any instance profile, not only privileged ones, and doesn't cover containers or functions.
@@ -164,15 +164,15 @@ mappings:
     failIsInconclusive: true
   - question: AWS-NET-005
     checks: [elbv2_waf_acl_attached, cloudfront_distributions_using_waf, apigateway_restapi_waf_acl_attached, cognito_user_pool_waf_acl_attached, wafv2_webacl_managed_rule_groups_enabled, wafv2_webacl_logging_enabled]
-    rationale: WAF on load balancers, distributions, API stages and user pools with managed rule groups and logging is the Yes state; internal load balancers and endpoints behind a third-party WAF fail without risk, so a fail goes to review.
+    rationale: WAF on load balancers, distributions, API stages and user pools with managed rule groups and logging is what Yes means here; internal load balancers and endpoints behind a third-party WAF fail without risk, so a fail needs checking by hand.
     failIsInconclusive: true
   - question: AWS-NET-006
     checks: [apigateway_restapi_authorizers_enabled, apigatewayv2_api_authorizers_enabled, awslambda_function_url_public, cognito_identity_pool_guest_access_disabled]
-    rationale: Authorisers on APIs, no unauthenticated function URLs and no guest identities is the Yes state; endpoints that are public by design fail, so a fail goes to review.
+    rationale: Authorisers on APIs, no unauthenticated function URLs and no guest identities is what Yes means here; endpoints that are public by design fail, so a fail needs checking by hand.
     failIsInconclusive: true
   - question: AWS-NET-007
     checks: [eks_cluster_not_publicly_accessible, eks_control_plane_logging_all_types_enabled]
-    rationale: Private or restricted endpoint and control plane logging is the Yes state; the all-types logging check is stricter than audit plus authenticator, so a fail goes to review.
+    rationale: Private or restricted endpoint and control plane logging is what Yes means here; the all-types logging check is stricter than audit plus authenticator, so a fail needs checking by hand.
     failIsInconclusive: true
   - question: AWS-NET-008
     checks: [sagemaker_notebook_instance_without_direct_internet_access_configured, sagemaker_notebook_instance_root_access_disabled]
@@ -205,7 +205,7 @@ mappings:
     cap: partial
   - question: AWS-NET-014
     checks: [inspector2_is_enabled, inspector2_coverage_scan_status_active]
-    rationale: Inspector EC2 scanning active with resources actively scanned is the Yes state (Inspector rescans continuously); organisations using an equivalent scanner fail, so a fail goes to review.
+    rationale: Inspector EC2 scanning active with resources actively scanned is what Yes means here (Inspector rescans continuously); organisations using an equivalent scanner fail, so a fail needs checking by hand.
     failIsInconclusive: true
   - question: AWS-NET-015
     checks: [ec2_instance_managed_by_ssm, ssm_managed_compliant_patching]
