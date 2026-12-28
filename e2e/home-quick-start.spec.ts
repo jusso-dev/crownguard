@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { pdfText } from "./journey";
-import { sampleSocCmmXlsx } from "./socCmmSample";
+import { sampleSocCmmXlsx } from "../src/imports/socCmmSample";
 
 const next = (page: Page) => page.getByRole("button", { name: /^Next:/ }).click();
 

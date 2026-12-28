@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { encrypt } from "../src/format/crypto";
 import { pdfText } from "./journey";
-import { sampleSocCmmXlsx } from "./socCmmSample";
+import { sampleSocCmmXlsx } from "../src/imports/socCmmSample";
 
 const axeTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";

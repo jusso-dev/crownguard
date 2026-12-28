@@ -143,6 +143,26 @@ pnpm cg soc export soc-assessment.crownguard.json --format csv --out soc-maturit
 pnpm cg soc export soc-assessment.crownguard.json --format xlsx --out soc-maturity.xlsx
 ```
 
+Combine several SOC-CMM assessments in one executive report, as a PDF or Word file. Give it official workbooks,
+assessments with SOC answers, or both:
+
+```sh
+pnpm cg soc combine sydney.xlsx perth.xlsx retail.crownguard.json --org "Riverbend Health" --out soc-report.pdf
+pnpm cg soc combine march-2025.xlsx november-2026.xlsx --view time --out progress.docx
+```
+
+`--view teams` (the default) compares them side by side in the order given. `--view time` puts one SOC's assessments in
+date order and needs a date for each. To add an introduction and context, write a report set, fill it in with the web app
+(**Combine SOC-CMM assessments**, then **Add files**) or by hand, and combine that:
+
+```sh
+pnpm cg soc combine sydney.xlsx perth.xlsx --out soc-set.json
+pnpm cg soc combine soc-set.json --out soc-report.pdf
+```
+
+A set (`.json`) is never replaced without `--force`, because it can hold text someone wrote. The command prints
+`{ out, view, assessments }`, with each assessment's name and date.
+
 ### Migrate
 
 Writes migrated JSON to stdout unless `--out` is set. Never overwrites the input without `--out`, and refuses files from a newer `schemaVersion` with exit 1.

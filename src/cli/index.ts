@@ -20,19 +20,23 @@ import { emptyAssessment } from "../format/empty";
 import { detectSchemaVersion, migrate } from "../format/migrations";
 import { parseAssessment } from "../format/parse";
 import { toSaveFile } from "../format/saveFile";
+import { isSocGroupFile, parseSocGroupFile, socGroupLimits, toSocGroupFile, type SocGroupInput } from "../format/socGroup";
+import { andList } from "../format/vocab";
 import { assessmentSchema, formatIssues, SCHEMA_VERSION, type Assessment } from "../format/schema";
 import { applyScan } from "../imports/apply";
 import { applySocWorkbook } from "../imports/applySoc";
 import { groupApps, importedUseCase, readConsentExport } from "../imports/consent";
 import { importSocCmmWorkbook } from "../imports/socCmm";
+import { fileLabel, socEntryOf, uniqueLabel } from "../imports/socEntry";
 import { detectImporter, readScan, resolveImporter, toolChoices } from "../imports";
 import { scanLeftovers } from "../imports/aggregate";
 import { buildReport } from "../report/model";
 import { buildAiRegisterHtml, buildReportHtml } from "../report/html";
-import { renderPdfToFile } from "../report/nodePdf";
-import { documentFor } from "../report/render";
+import { renderPdfToBytes, renderPdfToFile } from "../report/nodePdf";
+import { documentFor, socGroupDocument } from "../report/render";
 import { buildRiskRegisterXlsx, riskRegisterCsv } from "../report/riskWorkbook";
 import { buildSocDocx } from "../report/socDocx";
+import { buildSocGroupDocx } from "../report/socGroupDocx";
 import { buildSocXlsx, socAspectsCsv } from "../report/socWorkbook";
 import { socAspectsTable } from "../engine/socExport";
 import { buildXlsx } from "../lib/xlsx";
@@ -63,6 +67,7 @@ Commands:
   ai-register import-consent <file> [file2] [--into <assessment> | --out <file>] [--org "Name"] [--include known|high-reach|all] [--force]
   soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]
   soc export <assessment> --format docx|csv|xlsx --out file
+  soc combine <file> [file...] --out report.pdf|report.docx|set.json [--view teams|time] [--org "Name"] [--force]
   migrate <assessment> [--out file]
   validate <assessment>
 
@@ -105,7 +110,12 @@ cg ai-register import-consent <file> [file2] [--into <assessment> | --out <file>
   without --force.
 
 cg soc export <assessment> --format docx|csv|xlsx --out file
-  Export the executive SOC maturity Word (.docx) report, aspect profile CSV or multi-sheet XLSX workbook.`,
+  Export the executive SOC maturity Word (.docx) report, aspect profile CSV or multi-sheet XLSX workbook.
+
+cg soc combine <file> [file...] --out report.pdf|report.docx|set.json [--view teams|time] [--org "Name"] [--force]
+  Put two or more SOC-CMM assessments in one executive report. Each file is an official workbook (.xlsx), an assessment
+  with SOC answers, or one saved report set, which brings its own names, dates, context and view. Write a set (.json)
+  to add context in the web app, or to edit it by hand, then combine that. --view time needs a date for every one.`,
   migrate: `cg migrate <assessment> [--out file]
   Write migrated JSON to stdout (or --out). Never overwrites the input without --out.`,
   validate: `cg validate <assessment>
@@ -244,6 +254,7 @@ export async function run(argv: string[]): Promise<number> {
       }
       if (rest[0] === "import") return await cmdSocImport(rest.slice(1));
       if (rest[0] === "export") return cmdSocExport(rest.slice(1));
+      if (rest[0] === "combine") return await cmdSocCombine(rest.slice(1));
       err(`unknown soc subcommand '${rest[0]}'`);
       err(helpFor.soc);
       return EXIT.INVALID;
@@ -906,6 +917,83 @@ async function cmdSocImport(argv: string[]): Promise<number> {
     comments: imported.commentCount,
     allZero: imported.allZero,
   });
+  return EXIT.OK;
+}
+
+/** Several SOC-CMM assessments, or a saved set of them, in one report. */
+async function cmdSocCombine(argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: { out: { type: "string" }, view: { type: "string" }, org: { type: "string" }, force: { type: "boolean", default: false } },
+    allowPositionals: true,
+  });
+  const refuse = (message: string) => {
+    err(message);
+    return EXIT.INVALID;
+  };
+  if (!positionals.length || !values.out?.trim()) return refuse('usage: cg soc combine <file> [file...] --out report.pdf|report.docx|set.json [--view teams|time] [--org "Name"] [--force]');
+  if (values.view !== undefined && values.view !== "teams" && values.view !== "time") return refuse(`unknown --view '${values.view}' (want teams or time)`);
+  const dest = values.out;
+  const kind = /\.(pdf|docx|json)$/i.exec(dest.trim())?.[1].toLowerCase();
+  if (!kind) return refuse("--out needs a name ending in .pdf, .docx or .json");
+  const bad = badOutput(dest, positionals);
+  if (bad) return refuse(bad);
+  const { catalogue } = catalogueOrThrow();
+  if (!catalogue.soc) {
+    err("this build's catalogue does not include the SOC maturity module");
+    return EXIT.CONTENT;
+  }
+
+  let input: SocGroupInput = { org: "", branding: emptyAssessment().branding, view: "teams", about: "", entries: [] };
+  for (const path of positionals) {
+    let from: Assessment;
+    if (/\.xlsx$/i.test(path)) {
+      try {
+        const imported = await importSocCmmWorkbook(readXlsxFile(path), basename(path), catalogue.soc);
+        if (imported.allZero) err(`warn: every score in ${path} reads 0. If it was saved outside Excel, open it in Excel and save it first.`);
+        from = applySocWorkbook(emptyAssessment(), imported);
+        from.org.name = "";
+      } catch (e) {
+        return refuse(`cannot read ${path}: ${readProblem(e)}`);
+      }
+    } else {
+      const raw = readJson(path);
+      if (isSocGroupFile(raw)) {
+        if (positionals.length > 1) return refuse(`${path} is a saved report set. Combine it on its own; add more assessments to it in the web app.`);
+        try {
+          input = parseSocGroupFile(raw);
+        } catch (e) {
+          return refuse(`cannot read ${path}: ${(e as Error).message}`);
+        }
+        break;
+      }
+      from = loadAssessment(path, new Set(answerableQuestionIds(catalogue)));
+    }
+    const entry = socEntryOf(from, fileLabel(basename(path)));
+    if (!entry) return refuse(`${path} has no SOC maturity answers`);
+    if (input.entries.length >= socGroupLimits.entries) return refuse(`a report can hold up to ${socGroupLimits.entries} assessments`);
+    if (!input.entries.length) input = { ...input, org: from.org.name, branding: { ...from.branding, ...(entry.soc.workbook ? { preparedBy: "" } : {}) } };
+    input.entries.push({ ...entry, label: uniqueLabel(entry, input.entries.map((e) => e.label)) });
+  }
+  input = { ...input, ...(values.view ? { view: values.view } : {}), ...(values.org?.trim() ? { org: values.org.trim() } : {}) };
+
+  if (kind !== "json") {
+    if (input.entries.length < 2) return refuse("a combined report needs at least two assessments");
+    const undated = input.entries.filter((e) => !e.date).map((e) => e.label);
+    if (input.view === "time" && undated.length) return refuse(`--view time needs a date for ${andList(undated)}. Write a set with --out set.json, add the dates, then combine that.`);
+  }
+  const now = new Date();
+  const contents =
+    kind === "json" ? toSocGroupFile(input, now) : kind === "docx" ? buildSocGroupDocx(catalogue, input, now) : await renderPdfToBytes(socGroupDocument(catalogue, input, now));
+  try {
+    // A set can hold someone's written context, so replacing one is always deliberate. Reports can be made again.
+    writeFileAtomically(dest, contents, kind !== "json" || Boolean(values.force));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    return refuse(`${dest} already exists; pass --force to replace it`);
+  }
+  err(`Wrote ${dest}`);
+  out({ out: dest, view: input.view, assessments: input.entries.map((e) => ({ label: e.label, date: e.date ?? null })) });
   return EXIT.OK;
 }
 

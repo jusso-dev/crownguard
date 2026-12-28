@@ -1,4 +1,4 @@
-import { buildXlsx } from "../src/lib/xlsx";
+import { buildXlsx } from "../lib/xlsx";
 
 function sparseRow(cells: Record<number, string>): string[] {
   const max = Math.max(-1, ...Object.keys(cells).map(Number));
@@ -7,7 +7,7 @@ function sparseRow(cells: Record<number, string>): string[] {
   return out;
 }
 
-/** A small official-style SOC-CMM workbook. `department` and `people` (its People score) make two of them different. */
+/** For tests: a small official-style SOC-CMM workbook. `department` and `people` (its People score) make two of them different. */
 export function sampleSocCmmXlsx({ department = "Riverbend SOC", people = "2.60" } = {}): Buffer {
   const bytes = buildXlsx([
     { name: "Introduction - INT", rows: [sparseRow({ 1: "Version", 6: "2.4.2, advanced version" })] },

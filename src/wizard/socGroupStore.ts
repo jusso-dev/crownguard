@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { emptyAssessment } from "../format/empty";
 import type { Assessment } from "../format/schema";
 import { socGroupLimits, type SocGroupInput, type SocGroupItem } from "../format/socGroup";
-import { dayText } from "../format/vocab";
+import { uniqueLabel } from "../imports/socEntry";
 
 /** An assessment in the set being put together. `id` and `source`, what was first added, are only for this session. */
 export type SocGroupDraft = SocGroupItem & { id: string; source: string };
@@ -38,17 +38,6 @@ const withId = (e: SocGroupItem): SocGroupDraft => ({ ...e, id: crypto.randomUUI
 /** The set without session ids, as reports and files take it. */
 export const toInput = ({ entries, ...rest }: Draft): SocGroupInput => ({ ...rest, entries: entries.map(({ id, source, ...e }) => (void id, void source, e)) });
 
-/** The label, with its date or a number if another assessment already has it, so two are never confused in a report. */
-function unique({ label, date }: SocGroupItem, taken: string[]): string {
-  if (!taken.includes(label)) return label;
-  // Shorten the label, never the part that tells the two apart.
-  const ending = (suffix: string) => `${label.slice(0, socGroupLimits.label - suffix.length)}${suffix}`;
-  const day = date ? `, ${dayText(date)}` : "";
-  let name = ending(day);
-  for (let n = 2; taken.includes(name); n++) name = ending(`${day} (${n})`);
-  return name;
-}
-
 /**
  * The combined SOC report being put together. Kept in memory, so it lasts while the user moves around the app, and in
  * a file when they save it. It never touches the open assessment or this browser's storage.
@@ -68,7 +57,7 @@ export const useSocGroup = create<State>()((set, get) => {
         const plain = emptyAssessment().branding;
         const unstyled = !d.branding.logoDataUrl && d.branding.primary === plain.primary;
         return {
-          entries: [...d.entries, { ...withId(entry), label: unique(entry, d.entries.map((e) => e.label)) }],
+          entries: [...d.entries, { ...withId(entry), label: uniqueLabel(entry, d.entries.map((e) => e.label)) }],
           // A workbook names the department it covers, not the organisation this report is for.
           org: d.org || (entry.soc.workbook ? "" : org.name),
           branding: {

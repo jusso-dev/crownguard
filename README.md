@@ -399,6 +399,7 @@ pnpm cg diff q1.crownguard.json q2.crownguard.json --format markdown --out diff.
 pnpm cg soc import soc-cmm.xlsx --org "Riverbend Health" --out soc.crownguard.json
 pnpm cg soc export soc.crownguard.json --format docx --out soc-maturity.docx
 pnpm cg soc export soc.crownguard.json --format xlsx --out soc-maturity.xlsx
+pnpm cg soc combine sydney.xlsx perth.xlsx --org "Riverbend Health" --out soc-report.pdf   # or .docx
 ```
 
 See [docs/cli.md](docs/cli.md) for every command, exit codes, and how to replace the old Hermes `cg-bot` helper.

@@ -516,7 +516,7 @@ export function ReportStep() {
               variant="secondary"
               className="mt-3"
               onClick={async () => {
-                const [{ socEntryOf }, { useSocGroup }] = await Promise.all([import("../socGroupFiles"), import("../socGroupStore")]);
+                const [{ socEntryOf }, { useSocGroup }] = await Promise.all([import("../../imports/socEntry"), import("../socGroupStore")]);
                 const entry = socEntryOf(assessment, "This assessment");
                 const { add, setProblem } = useSocGroup.getState();
                 const problem = entry ? add(entry, assessment) : "it has no SOC maturity answers";
