@@ -94,6 +94,13 @@ test("reading an old assessment and rebranding its report doesn't change the dat
   await steps.getByRole("button", { name: /Controls/ }).click();
   await steps.getByRole("button", { name: /Branding/ }).click();
   await page.getByLabel("Prepared for").fill("The new board");
+  // The header says when that was kept. After a reload it doesn't know, and doesn't offer the answers' date instead.
+  const header = page.getByRole("banner");
+  await expect(header).toContainText(/Saved in this browser · just now/);
+  await page.reload();
+  await page.getByRole("button", { name: "Continue where you left off" }).click();
+  await expect(header).toContainText("Saved in this browser");
+  await expect(header).not.toContainText("Nov 2026");
   await steps.getByRole("button", { name: /Report/ }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download accessible report (web page)" }).click();
