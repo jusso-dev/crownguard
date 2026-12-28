@@ -14,7 +14,7 @@ import { IdcfSection } from "./sections/Idcf";
 import { SocSection } from "./sections/Soc";
 import { AboutSocGroup, SocGroupDomains, SocGroupPartSection, SocGroupSummary } from "./sections/SocGroup";
 import type { SocGroupReportModel } from "./socGroupReport";
-import { aboutRegister, aiSummaryText, checkExamples, checkSetting, DATES_OVER_PHASES, evidenceHeader, answerAgainstScan, focusText, moreOverdue, noPassesText, OVERDUE_SHOWN, passText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
+import { aboutRegister, aboutSoc, aiSummaryText, checkExamples, checkSetting, DATES_OVER_PHASES, evidenceHeader, answerAgainstScan, focusText, moreOverdue, noPassesText, OVERDUE_SHOWN, passText, planSentence, plural, protects, scopeItems, socSummaryText, socTakeaways, sourceNotices, strengthsText, tocFor } from "./narrative";
 import { exceedsLength, firstSentence, truncateText } from "./text";
 
 /**
@@ -719,12 +719,6 @@ function SocExecutiveSummary({ model }: { model: SocReportModel }) {
   const wb = soc.workbook;
   const digits = wb ? 2 : 1;
   const fmt = (n: number | null) => (n === null ? "–" : n.toFixed(digits));
-  const assessed = soc.result.domains.filter((d) => d.maturity !== null);
-  const hasAssessedAspects = soc.result.domains.some((d) => d.aspects.some((a) => a.inScope && a.maturity !== null));
-  const sorted = [...assessed].sort((a, b) => (b.maturity ?? 0) - (a.maturity ?? 0));
-  const strongest = sorted[0];
-  const weakest = sorted.at(-1);
-  const topPriorities = soc.result.priorities.slice(0, 3);
   const profileRows = wb?.profile
     ? ([
         ["Assessment date", wb.profile.assessmentDate],
@@ -756,24 +750,7 @@ function SocExecutiveSummary({ model }: { model: SocReportModel }) {
       />
 
       <Text style={s.h2}>Key takeaways</Text>
-      <Bullets
-        items={[
-          soc.result.overall !== null
-            ? `Overall SOC maturity stands at ${fmt(soc.result.overall)} / 5 against an average domain target of ${fmt(soc.result.overallTarget)} (${soc.onTarget} of ${soc.assessed} assessed ${plural(soc.assessed, "domain")} at or above target).`
-            : "No in-scope domains have recorded maturity scores yet.",
-          ...(strongest && weakest && strongest.maturity !== null && weakest.maturity !== null && strongest.maturity > weakest.maturity
-            ? [`Strongest domain: ${strongest.name} (${fmt(strongest.maturity)} / 5). Lowest-scoring domain: ${weakest.name} (${fmt(weakest.maturity)} / 5, target ${fmt(weakest.target.maturity)}).`]
-            : []),
-          ...(soc.overallCapability !== null
-            ? [`Technology and services capability averages ${fmt(soc.overallCapability)} / 3${soc.overallCapabilityTarget !== null ? ` against a target of ${fmt(soc.overallCapabilityTarget)}` : ""}.`]
-            : []),
-          ...(topPriorities.length > 0
-            ? [`Immediate focus areas (largest maturity gaps): ${andList(topPriorities.map((p) => `${p.aspect.name} (${fmt(p.score)} vs ${fmt(p.target)})`))}.`]
-            : hasAssessedAspects
-              ? ["Every assessed in-scope aspect currently meets or exceeds its domain maturity target."]
-              : []),
-        ]}
-      />
+      <Bullets items={socTakeaways(soc)} />
 
       {profileRows.length > 0 && (
         <>
@@ -805,29 +782,14 @@ function SocExecutiveSummary({ model }: { model: SocReportModel }) {
 
 function AboutSoc({ model }: { model: SocReportModel }) {
   const { s } = useTheme();
-  const { header: h, soc } = model;
-  const wb = soc.workbook;
   return (
     <Section id="about-soc" title="About this assessment">
-      <Text style={s.p}>
-        {wb
-          ? `This executive report summarises the SOC-CMM®${wb.version ? ` v${wb.version}` : ""} assessment for ${h.org}, imported directly from ${wb.fileName} across ${soc.result.domains.length} ${plural(soc.result.domains.length, "domain")} and ${soc.aspects} ${plural(soc.aspects, "aspect")}. Scores reflect the calculations recorded in the source workbook and are not an independent third-party audit or certification.`
-          : `This is an indicative self-assessment of security operations maturity for ${h.org}, structured on the five domains and ${soc.aspects} ${plural(soc.aspects, "aspect")} of the SOC-CMM® v${soc.version} model. It was prepared with crownguard from answers recorded by the organisation itself. It is not a formal SOC-CMM assessment, an audit or a certification.`}
-      </Text>
-      <Text style={s.h2}>A point-in-time snapshot</Text>
-      <Text style={s.p}>
-        {h.answersAsAt
-          ? `It reflects the ${wb ? "workbook imported" : "answers recorded"} as at ${stampText(h.answersAsAt)} and was generated on ${stampText(h.generatedAt)}.`
-          : `It was generated on ${stampText(h.generatedAt)}.`}{" "}
-        Operations, tooling, staffing and managed service contracts all change, so revisit these ratings periodically
-        and after major operational changes.
-      </Text>
-      <Text style={s.h2}>How scoring works</Text>
-      <Text style={s.p}>
-        Each in-scope aspect is rated 0 to 5 for maturity (0 Non-existent to 5 Optimising) and, for technology and
-        services, 0 to 3 for capability (0 Incomplete to 3 Defined). Aspects marked out of scope are excluded from
-        domain averages.
-      </Text>
+      {aboutSoc(model).map(({ title, text }) => (
+        <View key={text}>
+          {title && <Text style={s.h2}>{title}</Text>}
+          <Text style={s.p}>{text}</Text>
+        </View>
+      ))}
       <Text style={s.h2}>Sources</Text>
       <SourceList sources={model.sources} />
     </Section>

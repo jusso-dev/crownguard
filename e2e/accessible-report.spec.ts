@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { sampleSocCmmXlsx } from "../src/imports/socCmmSample";
 import { downloadReport, runJourney } from "./journey";
 
 /** Open a downloaded page on its own and check it: nothing else loaded, keyboard, axe, narrow screens and paper. */
@@ -83,6 +84,36 @@ test("the standalone AI register downloads as a web page that passes the same ch
   expect(saved.suggestedFilename()).toMatch(/^riverbend-health-ai-use-case-register-\d{4}-\d{2}-\d{2}-\d{4}\.html$/);
   await saved.saveAs(file);
   await expectAccessible(context, file, /^AI use-case register: Riverbend Health$/, "Use cases");
+});
+
+test("a SOC maturity report, and several combined, download as web pages that pass the same checks", async ({ page, context }, testInfo) => {
+  test.slow();
+  const workbook = (name: string, department: string, people: string) => ({
+    name,
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: sampleSocCmmXlsx({ department, people }),
+  });
+  const save = async (name: RegExp, to: string) => {
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download accessible report (web page)" }).click();
+    const saved = await download;
+    expect(saved.suggestedFilename()).toMatch(name);
+    await saved.saveAs(to);
+  };
+  const one = testInfo.outputPath("soc.html");
+  await page.goto("./");
+  await page.getByTestId("start-soc-xlsx-input").setInputFiles(workbook("sydney.xlsx", "Sydney SOC", "3.60"));
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Report/ }).click();
+  await save(/^sydney-soc-soc-maturity-\d{4}-\d{2}-\d{2}-\d{4}\.html$/, one);
+
+  const several = testInfo.outputPath("soc-several.html");
+  await page.getByRole("button", { name: "Combine with other SOC-CMM assessments" }).click();
+  await page.getByTestId("soc-group-input").setInputFiles(workbook("perth.xlsx", "Perth SOC", "1.20"));
+  await page.getByLabel("Organisation").fill("Riverbend Health");
+  await save(/^riverbend-health-soc-comparison-report-\d{4}-\d{2}-\d{2}\.html$/, several);
+
+  await expectAccessible(context, one, /^SOC maturity assessment: Sydney SOC$/, "Results");
+  await expectAccessible(context, several, /^SOC maturity across assessments: Riverbend Health$/, "Domains side by side");
 });
 
 test("reading an old assessment and rebranding its report doesn't change the date of its answers", async ({ page }) => {

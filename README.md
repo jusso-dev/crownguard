@@ -90,7 +90,7 @@ logo and colours.
   [AI register only](#ai-register-only) flow with its own PDF.
 - **Several SOC-CMM assessments in one executive report.** Choose **Combine several in one report** on the Home Screen
   (or open `#/soc-report`), and add official SOC-CMM workbooks, saved crownguard files or both. Compare different teams,
-  or one SOC over time, and write the context a reader needs for each. The PDF and editable Word (`.docx`) reports open
+  or one SOC over time, and write the context a reader needs for each. The PDF, editable Word (`.docx`) and accessible web page reports open
   with your introduction, the main findings and every result against its target, then show the domains side by side, the
   gaps they share, a page for each assessment, and anything that makes the scores uneven, such as different versions,
   scopes or targets. Ratings made with crownguard's own questions are labelled and never ranked against SOC-CMM scores.
@@ -538,8 +538,8 @@ crownguard targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA. Every ste
 axe on every wizard step in Playwright, plus keyboard, focus, target size and reflow tests, and a unit test that keeps
 the palette's contrast above AA. Known limitation: the PDF report is not tagged for screen readers. For a full
 crown-jewel assessment, use **Download accessible report (web page)** on the Report step: the same report as one web
-page with headings, lists and tables, no scripts and nothing loaded, so it works offline. A standalone AI register has the
-same button, and CSV/XLSX exports. SOC maturity has Word (`.docx`) and CSV/XLSX exports. See
+page with headings, lists and tables, no scripts and nothing loaded, so it works offline. A standalone AI register, a
+standalone SOC maturity assessment and a combined SOC-CMM report have the same button. See
 [docs/accessibility.md](docs/accessibility.md) for the manual checklist and results. Report a problem via [SECURITY.md](SECURITY.md) or a
 [GitHub issue](https://github.com/jusso-dev/crownguard/issues).
 

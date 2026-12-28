@@ -126,10 +126,10 @@ export function ReportStep() {
     setPageError(undefined);
     try {
       await Promise.all([ensurePlatforms(assessment.platforms), ensureReportContent()]);
-      const { buildAiRegisterHtml, buildReportHtml } = await import("../../report/html");
+      const { buildAiRegisterHtml, buildReportHtml, buildSocHtml } = await import("../../report/html");
       const now = new Date();
-      const [name, page] = mode === "ai-register" ? [mode, buildAiRegisterHtml(catalogue, assessment, now)] as const : ["full", buildReportHtml(catalogue, assessment, now)] as const;
-      const result = await platform.saveAs(fileNames.accessibleReport(assessment.org.name, name, now), page, "text/html;charset=utf-8");
+      const page = { full: buildReportHtml, "ai-register": buildAiRegisterHtml, soc: buildSocHtml }[mode](catalogue, assessment, now);
+      const result = await platform.saveAs(fileNames.accessibleReport(assessment.org.name, mode, now), page, "text/html;charset=utf-8");
       setPageStatus(result === "cancelled" || result === "failed" ? "idle" : result);
     } catch (e) {
       console.error(e);
@@ -361,14 +361,10 @@ export function ReportStep() {
           >
             {status === "working" ? "Building PDF…" : "Generate PDF report"}
           </Button>
-          {mode !== "soc" && (
-            <>
-              <Button variant="secondary" className="w-full whitespace-normal!" loading={pageStatus === "working"} disabled={mode === "full" ? !model : !assessment.aiRegister?.entries.length} onClick={() => void downloadPage()}>
-                {pageStatus === "working" ? "Building web page…" : "Download accessible report (web page)"}
-              </Button>
-              <p className="text-xs text-muted">{mode === "full" ? "The full report" : "The register, with each open gap and its fix,"} as one web page, for screen readers, larger text and small screens. It opens in any browser, offline.</p>
-            </>
-          )}
+          <Button variant="secondary" className="w-full whitespace-normal!" loading={pageStatus === "working"} disabled={mode === "full" ? !model : mode === "soc" ? !assessment.soc : !assessment.aiRegister?.entries.length} onClick={() => void downloadPage()}>
+            {pageStatus === "working" ? "Building web page…" : "Download accessible report (web page)"}
+          </Button>
+          <p className="text-xs text-muted">{{ full: "The full report", "ai-register": "The register, with each open gap and its fix,", soc: "The executive report" }[mode]} as one web page, for screen readers, larger text and small screens. It opens in any browser, offline.</p>
           {!standalone && (
             <>
               <div className="grid gap-2 sm:grid-cols-2">

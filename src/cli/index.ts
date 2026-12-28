@@ -31,7 +31,7 @@ import { fileLabel, socEntryOf, uniqueLabel } from "../imports/socEntry";
 import { detectImporter, readScan, resolveImporter, toolChoices } from "../imports";
 import { scanLeftovers } from "../imports/aggregate";
 import { buildReport } from "../report/model";
-import { buildAiRegisterHtml, buildReportHtml } from "../report/html";
+import { buildAiRegisterHtml, buildReportHtml, buildSocGroupHtml, buildSocHtml } from "../report/html";
 import { renderPdfToBytes, renderPdfToFile } from "../report/nodePdf";
 import { documentFor, socGroupDocument } from "../report/render";
 import { buildRiskRegisterXlsx, riskRegisterCsv } from "../report/riskWorkbook";
@@ -67,7 +67,7 @@ Commands:
   ai-register import-consent <file> [file2] [--into <assessment> | --out <file>] [--org "Name"] [--include known|high-reach|all] [--force]
   soc import <workbook.xlsx> (--into <assessment> | --out <file>) [--org "Name"] [--force]
   soc export <assessment> --format docx|csv|xlsx --out file
-  soc combine <file> [file...] --out report.pdf|report.docx|set.json [--view teams|time] [--org "Name"] [--force]
+  soc combine <file> [file...] --out report.pdf|report.docx|report.html|set.json [--view teams|time] [--org "Name"] [--force]
   migrate <assessment> [--out file]
   validate <assessment>
 
@@ -91,7 +91,7 @@ const helpFor: Record<string, string> = {
   closed gaps, regressions, Essential Eight shifts, and SOC / AI register deltas. JSON is the default.
   Pass --out to write the output to a file (needs --force to overwrite an existing file).`,
   render: `cg render <assessment> <out.pdf|out.html> [--kind full|ai-register|soc]
-  Render a PDF, or with an .html file name an accessible web page (not for --kind soc).
+  Render a PDF, or with an .html file name an accessible web page.
   Branding comes from the assessment file only.`,
   "risk-register": `cg risk-register export <assessment> --format csv|xlsx --out file
   Export the crown-jewel risk register (CSV) or full risk register and roadmap workbook (XLSX).`,
@@ -112,7 +112,7 @@ cg ai-register import-consent <file> [file2] [--into <assessment> | --out <file>
 cg soc export <assessment> --format docx|csv|xlsx --out file
   Export the executive SOC maturity Word (.docx) report, aspect profile CSV or multi-sheet XLSX workbook.
 
-cg soc combine <file> [file...] --out report.pdf|report.docx|set.json [--view teams|time] [--org "Name"] [--force]
+cg soc combine <file> [file...] --out report.pdf|report.docx|report.html|set.json [--view teams|time] [--org "Name"] [--force]
   Put two or more SOC-CMM assessments in one executive report. Each file is an official workbook (.xlsx), an assessment
   with SOC answers, or one saved report set, which brings its own names, dates, context and view. Write a set (.json)
   to add context in the web app, or to edit it by hand, then combine that. --view time needs a date for every one.`,
@@ -546,10 +546,6 @@ async function cmdRender(argv: string[]): Promise<number> {
     return EXIT.INVALID;
   }
   const webPage = /\.html?$/i.test(outPath.trim());
-  if (webPage && kind === "soc") {
-    err("--kind soc can't be written as a web page: use a .pdf file name, or cg soc export for Word");
-    return EXIT.INVALID;
-  }
   const { catalogue } = catalogueOrThrow();
   const assessment = loadAssessment(assessmentPath, new Set(answerableQuestionIds(catalogue)));
   const dest = resolve(outPath);
@@ -561,7 +557,7 @@ async function cmdRender(argv: string[]): Promise<number> {
     err("assessment has no SOC maturity answers");
     return EXIT.INVALID;
   }
-  if (webPage) writeFileAtomically(dest, (kind === "full" ? buildReportHtml : buildAiRegisterHtml)(catalogue, assessment), true);
+  if (webPage) writeFileAtomically(dest, { full: buildReportHtml, "ai-register": buildAiRegisterHtml, soc: buildSocHtml }[kind](catalogue, assessment), true);
   else await renderPdfToFile(documentFor(catalogue, kind === "full" ? "report" : kind, assessment), dest);
   err(`Wrote ${dest}`);
   out({ out: dest, kind });
@@ -931,11 +927,11 @@ async function cmdSocCombine(argv: string[]): Promise<number> {
     err(message);
     return EXIT.INVALID;
   };
-  if (!positionals.length || !values.out?.trim()) return refuse('usage: cg soc combine <file> [file...] --out report.pdf|report.docx|set.json [--view teams|time] [--org "Name"] [--force]');
+  if (!positionals.length || !values.out?.trim()) return refuse('usage: cg soc combine <file> [file...] --out report.pdf|report.docx|report.html|set.json [--view teams|time] [--org "Name"] [--force]');
   if (values.view !== undefined && values.view !== "teams" && values.view !== "time") return refuse(`unknown --view '${values.view}' (want teams or time)`);
   const dest = values.out;
-  const kind = /\.(pdf|docx|json)$/i.exec(dest.trim())?.[1].toLowerCase();
-  if (!kind) return refuse("--out needs a name ending in .pdf, .docx or .json");
+  const kind = /\.(pdf|docx|html|json)$/i.exec(dest.trim())?.[1].toLowerCase();
+  if (!kind) return refuse("--out needs a name ending in .pdf, .docx, .html or .json");
   const bad = badOutput(dest, positionals);
   if (bad) return refuse(bad);
   const { catalogue } = catalogueOrThrow();
@@ -984,7 +980,7 @@ async function cmdSocCombine(argv: string[]): Promise<number> {
   }
   const now = new Date();
   const contents =
-    kind === "json" ? toSocGroupFile(input, now) : kind === "docx" ? buildSocGroupDocx(catalogue, input, now) : await renderPdfToBytes(socGroupDocument(catalogue, input, now));
+    kind === "json" ? toSocGroupFile(input, now) : kind === "docx" ? buildSocGroupDocx(catalogue, input, now) : kind === "html" ? buildSocGroupHtml(catalogue, input, now) : await renderPdfToBytes(socGroupDocument(catalogue, input, now));
   try {
     // A set can hold someone's written context, so replacing one is always deliberate. Reports can be made again.
     writeFileAtomically(dest, contents, kind !== "json" || Boolean(values.force));

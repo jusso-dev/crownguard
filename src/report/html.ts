@@ -6,13 +6,16 @@ import { pct } from "../engine/percent";
 import { RISK_SCALE, riskScore } from "../engine/risk";
 import { effortLabels, phases } from "../engine/roadmap";
 import { aspectLevel, firstStep, levelName, unratedText } from "../engine/soc";
+import { isBelow } from "../engine/socGroup";
+import type { SocGroupInput } from "../format/socGroup";
 import { socAspectStatus } from "../engine/socExport";
 import type { Assessment } from "../format/schema";
 import { andList, answerText, classifications, dsls, exposures, regulations, socProviders, stampText } from "../format/vocab";
 import { methodParagraphs } from "./method";
-import { buildAiRegisterReport, buildReport, type AiRegisterSlice, type DocumentHeader, type ReportModel } from "./model";
+import { buildAiRegisterReport, buildReport, buildSocReport, type AiRegisterSlice, type DocumentHeader, type ReportModel } from "./model";
 import {
   aboutRegister,
+  aboutSoc,
   answerAgainstScan,
   aiSummaryText,
   checkExamples,
@@ -31,10 +34,12 @@ import {
   protects,
   scopeItems,
   socSummaryText,
+  socTakeaways,
   sourceNotices,
   strengthsText,
   tocFor,
 } from "./narrative";
+import { aboutGroup, buildSocGroupReport, changeLists, groupLead, otherSharedGaps, profileOf, SCALES_NOTE, SHARED_GAPS_SHOWN, sharedGapScores, sharedGapsText } from "./socGroupReport";
 import { firstSentence, safeDayText, sentence } from "./text";
 
 /** Markup that is already safe. Everything else put into `html` is escaped. */
@@ -454,5 +459,82 @@ export function buildAiRegisterHtml(catalogue: Catalogue, assessment: Assessment
     },
     { id: "ai-register", title: "Use cases", body: aiRegister(catalogue, assessment, m.aiRegister, m.header.generatedAt) },
     { id: "sources", title: "Sources", body: sourceLists(m.sources) },
+  ]);
+}
+
+/** One SOC maturity assessment as an accessible web page, with the same figures and wording as its PDF. */
+export function buildSocHtml(catalogue: Catalogue, assessment: Assessment, generatedAt = new Date()): string {
+  tables = 0;
+  const m = buildSocReport(catalogue, assessment, generatedAt);
+  const profile = profileOf(m.soc, true);
+  return webPage(m.header, "SOC maturity assessment", [["Based on", m.soc.workbook ? `SOC-CMM workbook ${m.soc.workbook.fileName}` : "crownguard's own questions, aligned to SOC-CMM"]], [
+    { id: "summary", title: "Executive summary", body: html`${list(socTakeaways(m.soc))}${profile.length > 0 && html`<h3>About the SOC and the assessment</h3>${details(profile)}`}` },
+    { id: "soc", title: "Results", body: soc(m.soc) },
+    { id: "about", title: "About this assessment", body: aboutSoc(m).map(({ title, text }) => html`${title && html`<h3>${title}</h3>`}<p>${text}</p>`) },
+    { id: "sources", title: "Sources", body: sourceLists(m.sources) },
+  ]);
+}
+
+/** Several SOC-CMM assessments in one accessible web page, from the same model as the combined PDF and Word reports. */
+export function buildSocGroupHtml(catalogue: Catalogue, input: SocGroupInput, generatedAt = new Date()): string {
+  tables = 0;
+  const r = buildSocGroupReport(catalogue, input, generatedAt);
+  const { group } = r;
+  const say = (n: number) => n.toFixed(r.digits);
+  const last = (d: (typeof group.domains)[number]) => {
+    const n = group.view === "time" ? d.change : d.spread;
+    return n === null ? "Not compared" : `${group.view === "time" && n > 0 ? "+" : ""}${say(n)}`;
+  };
+  const [sharedTitle, sharedIntro] = sharedGapsText(r);
+  const others = otherSharedGaps(r);
+  return webPage(r.header, r.title, [["Assessments", r.parts.map((p) => p.label).join("; ")]], [
+    {
+      id: "summary",
+      title: "Executive summary",
+      body: html`<p>${groupLead(r)}</p>
+${r.about && html`<p class="typed">${r.about}</p>`}
+<h3>Main findings</h3>
+${list(group.findings)}
+${group.cautions.length > 0 && html`<h3>Read with care</h3>${list(group.cautions)}`}
+<h3>Results at a glance</h3>
+${table("Each assessment's results against target", ["Assessment", "Based on", "Assessed", "Maturity out of 5", "Capability out of 3", "Domains at target", "Gaps"], r.glance.map((g, i) => [html`<a href="#assessment-${i + 1}">${g.label}</a>`, g.basis, g.date, `${g.maturity}, ${g.level}, target ${g.target}`, g.capability.replace(" / ", ", target "), g.onTarget, g.gaps]))}
+<p>${SCALES_NOTE}</p>`,
+    },
+    {
+      id: "domains",
+      title: "Domains side by side",
+      body: html`${table("Maturity by domain, out of 5", ["Assessment", ...group.domains.map((d) => d.name)], [
+        ...group.entries.map((e, i): Part[] => [
+          e.label,
+          ...group.domains.map((d) => {
+            const { maturity, target } = d.scores[i];
+            return maturity === null ? "Not assessed" : `${say(maturity)}${target === null ? "" : `, target ${say(target)}${isBelow(maturity, target, r.digits) ? " (below)" : ""}`}`;
+          }),
+        ]),
+        [group.view === "time" ? "Change, first to last" : "Highest minus lowest", ...group.domains.map(last)],
+      ])}
+${changeLists(r).map(([title, items]) => html`<h3>${title}</h3>${list(items)}`)}
+${
+  group.sharedGaps.length > 0 &&
+  html`<h3>${sharedTitle}</h3>
+<p>${sharedIntro}</p>
+${table("Aspects below target", ["Aspect", "Domain", "Scores", "What to aim for"], group.sharedGaps.slice(0, SHARED_GAPS_SHOWN).map((g) => [g.aspect, g.domain, sharedGapScores(r, g), g.aim ? `Level ${g.aim.level}, ${g.aim.name}: ${g.aim.description}` : "Reach the target level"]))}
+${others.length > 0 && html`<p>Also: ${others.join(", ")}.</p>`}`
+}`,
+    },
+    ...r.parts.map((p, i) => ({
+      id: `assessment-${i + 1}`,
+      title: p.label,
+      body: html`<p>${p.subtitle}</p>
+${p.context && html`<h3>Context</h3><p class="typed">${p.context}</p>`}
+<h3>Results</h3>
+<p>Overall maturity is ${r.glance[i].maturity} of 5 (${r.glance[i].level}) against an average target of ${r.glance[i].target}. ${r.glance[i].onTarget} domains meet their target.${p.capability !== "–" && ` Technology and services capability averages ${p.capability} ${p.capabilityHint.replace(". Technology and services", ".")}`} ${p.rated} questions or scores in scope have a rating.</p>
+${table(`${p.label}: domains`, ["Domain", "Maturity", "Level", "Target", "Gap", "Capability"], p.domains.map((d) => [d.name, d.score, d.level, d.target, d.gap === "–" ? "Not assessed" : d.gap, d.capability === "–" ? "Not measured for this domain" : d.capability]))}
+${p.priorities.length > 0 && html`<h3>What to work on first</h3><ol>${p.priorities.map((x) => html`<li><strong>${x.name}</strong> (${x.domain}): ${x.score}, target ${x.target}. ${x.advice}</li>`)}</ol>`}
+${p.otherGaps.length > 0 && html`<p>Also below target: ${p.otherGaps.join(", ")}.</p>`}
+${p.profile.length > 0 && html`<h3>About this assessment</h3>${details(p.profile)}`}`,
+    })),
+    { id: "about", title: "About this report", body: html`${aboutGroup(r).map((t) => html`<p>${t}</p>`)}<p>${r.model.attribution}</p>` },
+    { id: "sources", title: "Sources", body: sourceLists(r.sources) },
   ]);
 }

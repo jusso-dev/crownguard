@@ -1561,7 +1561,7 @@ export function App() {
           <a className="text-ink-2 underline underline-offset-2" href="https://www.w3.org/TR/WCAG22/">
             WCAG 2.2
           </a>{" "}
-          Level AA. The PDF report is not tagged for screen readers, so the Report step has accessible versions. See the{" "}
+          Level AA. The PDF report is not tagged for screen readers, so each one also comes as an accessible web page. See the{" "}
           <a className="text-ink-2 underline underline-offset-2" href="https://github.com/jusso-dev/crownguard/blob/main/docs/accessibility.md">
             accessibility notes
           </a>

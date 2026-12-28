@@ -35,6 +35,8 @@ describe("cg soc combine", () => {
     for (const text of ["Riverbend Health", "They differ most in People (2.40 apart)"]) expect(word("report.docx")).toContain(text);
     expect((await combine(at("sydney.xlsx"), at("perth.xlsx"), "--out", at("report.pdf"))).code).toBe(EXIT.OK);
     expect(readFileSync(at("report.pdf")).subarray(0, 5).toString()).toBe("%PDF-");
+    expect((await combine(at("sydney.xlsx"), at("perth.xlsx"), "--out", at("report.html"))).code).toBe(EXIT.OK);
+    expect(readFileSync(at("report.html"), "utf8")).toContain("They differ most in People (2.40 apart)");
   }, 120_000);
 
   it("writes a set to add context to, reports from it, and won't replace it by accident", async () => {
@@ -60,7 +62,7 @@ describe("cg soc combine", () => {
     writeFileSync(at("fake.xlsx"), "not a workbook");
     const cases: [string[], RegExp][] = [
       [[at("sydney.xlsx"), "--out", at("r.pdf")], /at least two assessments/],
-      [[at("sydney.xlsx"), at("perth.xlsx"), "--out", at("r.txt")], /ending in \.pdf, \.docx or \.json/],
+      [[at("sydney.xlsx"), at("perth.xlsx"), "--out", at("r.txt")], /ending in \.pdf, \.docx, \.html or \.json/],
       [[at("sydney.xlsx"), at("perth.xlsx"), "--view", "sideways", "--out", at("r.pdf")], /want teams or time/],
       [[at("sydney.xlsx"), at("notes.json"), "--out", at("r.pdf")], /it isn't a saved assessment/],
       [[at("sydney.xlsx"), at("fake.xlsx"), "--out", at("r.pdf")], /cannot read .*fake\.xlsx/],

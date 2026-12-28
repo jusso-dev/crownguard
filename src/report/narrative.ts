@@ -4,7 +4,7 @@ import { pct } from "../engine/percent";
 import { riskScore } from "../engine/risk";
 import type { Evidence } from "../format/schema";
 import { andList, answerText, dayText, stampText } from "../format/vocab";
-import type { AiRegisterReportModel, ReportModel } from "./model";
+import type { AiRegisterReportModel, ReportModel, SocReportModel, SocSlice } from "./model";
 import { safeStampText, sentence } from "./text";
 
 /** The report's wording that doesn't depend on its format, shared by the PDF and the accessible web page. */
@@ -214,3 +214,49 @@ export const answerAgainstScan = ({ changedFromScan, answers }: ReportModel, que
   Object.hasOwn(changedFromScan, questionId)
     ? `Answered ${answerText(answers[questionId])} in this assessment, although the scan suggested ${answerText(changedFromScan[questionId])}.`
     : undefined;
+
+/** The points an executive should take from one SOC assessment. */
+export function socTakeaways(soc: SocSlice): string[] {
+  const fmt = (n: number | null) => (n === null ? "–" : n.toFixed(soc.workbook ? 2 : 1));
+  const assessed = soc.result.domains.filter((d) => d.maturity !== null);
+  const sorted = [...assessed].sort((a, b) => (b.maturity ?? 0) - (a.maturity ?? 0));
+  const [strongest, weakest] = [sorted[0], sorted.at(-1)];
+  const top = soc.result.priorities.slice(0, 3);
+  const hasAssessedAspects = soc.result.domains.some((d) => d.aspects.some((a) => a.inScope && a.maturity !== null));
+  return [
+    soc.result.overall !== null
+      ? `Overall SOC maturity stands at ${fmt(soc.result.overall)} / 5 against an average domain target of ${fmt(soc.result.overallTarget)} (${soc.onTarget} of ${soc.assessed} assessed ${plural(soc.assessed, "domain")} at or above target).`
+      : "No in-scope domains have recorded maturity scores yet.",
+    ...(strongest && weakest && strongest.maturity !== null && weakest.maturity !== null && strongest.maturity > weakest.maturity
+      ? [`Strongest domain: ${strongest.name} (${fmt(strongest.maturity)} / 5). Lowest-scoring domain: ${weakest.name} (${fmt(weakest.maturity)} / 5, target ${fmt(weakest.target.maturity)}).`]
+      : []),
+    ...(soc.overallCapability !== null
+      ? [`Technology and services capability averages ${fmt(soc.overallCapability)} / 3${soc.overallCapabilityTarget !== null ? ` against a target of ${fmt(soc.overallCapabilityTarget)}` : ""}.`]
+      : []),
+    ...(top.length > 0
+      ? [`Immediate focus areas (largest maturity gaps): ${andList(top.map((p) => `${p.aspect.name} (${fmt(p.score)} vs ${fmt(p.target)})`))}.`]
+      : hasAssessedAspects
+        ? ["Every assessed in-scope aspect currently meets or exceeds its domain maturity target."]
+        : []),
+  ];
+}
+
+/** What a standalone SOC report is, when it's from and how its scores work. */
+export function aboutSoc({ header: h, soc }: SocReportModel): { title?: string; text: string }[] {
+  const wb = soc.workbook;
+  return [
+    {
+      text: wb
+        ? `This executive report summarises the SOC-CMM®${wb.version ? ` v${wb.version}` : ""} assessment for ${h.org}, imported directly from ${wb.fileName} across ${soc.result.domains.length} ${plural(soc.result.domains.length, "domain")} and ${soc.aspects} ${plural(soc.aspects, "aspect")}. Scores reflect the calculations recorded in the source workbook and are not an independent third-party audit or certification.`
+        : `This is an indicative self-assessment of security operations maturity for ${h.org}, structured on the five domains and ${soc.aspects} ${plural(soc.aspects, "aspect")} of the SOC-CMM® v${soc.version} model. It was prepared with crownguard from answers recorded by the organisation itself. It is not a formal SOC-CMM assessment, an audit or a certification.`,
+    },
+    {
+      title: "A point-in-time snapshot",
+      text: `${h.answersAsAt ? `It reflects the ${wb ? "workbook imported" : "answers recorded"} as at ${stampText(h.answersAsAt)} and was generated on ${stampText(h.generatedAt)}.` : `It was generated on ${stampText(h.generatedAt)}.`} Operations, tooling, staffing and managed service contracts all change, so revisit these ratings periodically and after major operational changes.`,
+    },
+    {
+      title: "How scoring works",
+      text: "Each in-scope aspect is rated 0 to 5 for maturity (0 Non-existent to 5 Optimising) and, for technology and services, 0 to 3 for capability (0 Incomplete to 3 Defined). Aspects marked out of scope are excluded from domain averages.",
+    },
+  ];
+}

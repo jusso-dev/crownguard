@@ -93,11 +93,12 @@ pnpm cg render riverbend.crownguard.json ai-register.pdf --kind ai-register
 pnpm cg render soc-assessment.crownguard.json soc-maturity.pdf --kind soc
 ```
 
-The PDF isn't tagged for screen readers. Give an `.html` file name to write an accessible web page instead, the same one the Report step downloads. For SOC maturity, use the Word (`.docx`) export instead:
+The PDF isn't tagged for screen readers. Give an `.html` file name to write an accessible web page instead, the same one the Report step downloads:
 
 ```sh
 pnpm cg render riverbend.crownguard.json report.html
 pnpm cg render riverbend.crownguard.json ai-register.html --kind ai-register
+pnpm cg render soc-assessment.crownguard.json soc-maturity.html --kind soc
 ```
 
 ### Risk register export
@@ -143,7 +144,7 @@ pnpm cg soc export soc-assessment.crownguard.json --format csv --out soc-maturit
 pnpm cg soc export soc-assessment.crownguard.json --format xlsx --out soc-maturity.xlsx
 ```
 
-Combine several SOC-CMM assessments in one executive report, as a PDF or Word file. Give it official workbooks,
+Combine several SOC-CMM assessments in one executive report, as a PDF, Word file or accessible web page (`.html`). Give it official workbooks,
 assessments with SOC answers, or both:
 
 ```sh

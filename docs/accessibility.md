@@ -17,16 +17,16 @@ crownguard targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Level AA. Automated
 
 ## The accessible web page report
 
-`src/report/html.ts` builds the full crown-jewel report as one web page, from the same model as the PDF and with shared wording for the summaries. It has every section the PDF has. A standalone AI use-case register gets its own page the same way. Drawings such as the heatmap and the SOC radar become lists and tables.
+`src/report/html.ts` builds the full crown-jewel report as one web page, from the same model as the PDF and with shared wording for the summaries. It has every section the PDF has. A standalone AI use-case register, a standalone SOC maturity assessment and a combined SOC-CMM report each get their own page the same way. Drawings such as the heatmap and the SOC radar become lists and tables.
 
 - One `h1`, an `h2` for each section, and headings for each crown jewel, finding, roadmap phase and use case. Findings lead with their severity.
 - Every table has a caption, column headings and a row heading that identifies the row. Wide tables scroll on their own, and can be scrolled from the keyboard.
 - No scripts and nothing loaded, enforced by the page's own content security policy.
-- `e2e/accessible-report.spec.ts` downloads both pages from the app, then checks each with axe at desktop width and at 320px, and checks the skip link, the contents links, sideways scrolling and that no table is cut off on A4.
+- `e2e/accessible-report.spec.ts` downloads all four pages from the app, then checks each with axe at desktop width and at 320px, and checks the skip link, the contents links, sideways scrolling and that no table is cut off on A4.
 
 ## Known limitations
 
-- **The PDF report is not tagged.** Its structure isn't exposed to screen readers and it doesn't reflow. For assistive technology, use the accessible web page report on the Report step (full crown-jewel assessments and standalone AI use-case registers; see below), or the editable Word (.docx) report and CSV/XLSX SOC maturity exports on the Report step (standalone SOC maturity assessments, and full assessments that include SOC maturity). PDF tagging is tracked separately.
+- **The PDF report is not tagged.** Its structure isn't exposed to screen readers and it doesn't reflow. For assistive technology, use the accessible web page, offered beside every PDF (see above). SOC maturity also has an editable Word (.docx) report and CSV/XLSX exports. PDF tagging is tracked separately.
 - **The web page report hasn't been read with a real screen reader yet.** Its structure is checked on every CI run, but the VoiceOver and NVDA run-throughs below haven't been done for it either.
 - **Cover preview colours.** The branding cover preview draws the report's own colours, so if you choose brand colours with low contrast the preview text can be hard to read. The report itself darkens text to stay readable (see the note on the Branding step).
 - **A screen-reader pass is a human job.** The VoiceOver and NVDA run-throughs below have not been run yet; everything marked "automated" above is verified on every CI run instead.

@@ -20,12 +20,12 @@ export const fileNames = {
   assessment: (org: string, mode: Mode) => `${slug(org)}${modeSuffix[mode]}.crownguard.json`,
   report: (org: string, mode: Mode, at: Date) =>
     mode === "full" ? `${slug(org)}-crown-jewel-risk-${fileDate(at, true)}.pdf` : `${slug(org)}${modeSuffix[mode]}.pdf`,
-  accessibleReport: (org: string, mode: "full" | "ai-register", at: Date) =>
-    `${slug(org)}${mode === "full" ? "-crown-jewel-risk" : "-ai-use-case-register"}-${fileDate(at, true)}.html`,
+  accessibleReport: (org: string, mode: Mode, at: Date) =>
+    `${slug(org)}${{ full: "-crown-jewel-risk", "ai-register": "-ai-use-case-register", soc: "-soc-maturity" }[mode]}-${fileDate(at, true)}.html`,
   socDocx: (org: string) => `${slug(org)}-soc-maturity-executive-report.docx`,
   socScores: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-soc-maturity-${fileDate(at)}.${ext}`,
   /** Several SOC assessments in one report, or the set it's made from. */
-  socGroup: (org: string, ext: "pdf" | "docx" | "json", at: Date) => `${slug(org)}-soc-comparison-${ext === "json" ? "set" : "report"}-${fileDate(at)}.${ext}`,
+  socGroup: (org: string, ext: "pdf" | "docx" | "html" | "json", at: Date) => `${slug(org)}-soc-comparison-${ext === "json" ? "set" : "report"}-${fileDate(at)}.${ext}`,
   riskRegister: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-risk-register-${fileDate(at)}.${ext}`,
   dueDates: (org: string, at: Date) => `${slug(org)}-remediation-due-dates-${fileDate(at)}.ics`,
   register: (org: string, ext: "csv" | "xlsx", at: Date) => `${slug(org)}-ai-use-case-register-${fileDate(at)}.${ext}`,
