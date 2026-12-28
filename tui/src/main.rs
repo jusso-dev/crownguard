@@ -99,7 +99,12 @@ fn main() -> ExitCode {
             let result = app::run(terminal, app);
             ratatui::restore();
             match result {
-                Ok(()) => ExitCode::SUCCESS,
+                Ok(copied_to) => {
+                    if let Some(path) = copied_to {
+                        println!("Your version was saved as a copy: {}", path.display());
+                    }
+                    ExitCode::SUCCESS
+                }
                 Err(e) => {
                     eprintln!("error: {e:#}");
                     ExitCode::from(3)

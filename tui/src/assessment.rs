@@ -4,7 +4,8 @@
 //! newer) are carried through a save untouched.
 
 use std::fs;
-use std::path::Path;
+use std::io::{ErrorKind, Write};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{Datelike, NaiveDate};
@@ -289,6 +290,8 @@ pub struct Opened {
     pub read_only: bool,
     /// Sections the TUI keeps but can't edit.
     pub web_only: Vec<&'static str>,
+    /// The file as it was read.
+    pub on_disk: Option<Vec<u8>>,
 }
 
 /// Validate `soc.workbook` against the same structure and limits as `socWorkbookSchema` (`src/format/schema.ts`).
@@ -496,7 +499,9 @@ pub fn parse(text: &str) -> Result<(Assessment, Opened)> {
 
 pub fn load(path: &Path) -> Result<(Assessment, Opened)> {
     let text = fs::read_to_string(path).with_context(|| format!("can't read {}", path.display()))?;
-    parse(&text).with_context(|| path.display().to_string())
+    let (a, mut opened) = parse(&text).with_context(|| path.display().to_string())?;
+    opened.on_disk = Some(text.into_bytes());
+    Ok((a, opened))
 }
 
 /// The file contents, as `toSaveFile` in the web app: `$schema`, current `schemaVersion` and a `savedBy` stamp.
@@ -523,17 +528,63 @@ pub fn to_save_file(a: &Assessment) -> Result<String> {
     Ok(serde_json::to_string_pretty(&out)?)
 }
 
-/// Write via a temporary file and rename, so a crash mid-write never leaves half a file.
-pub fn save(a: &Assessment, path: &Path) -> Result<()> {
-    let text = to_save_file(a)?;
+/// What's in the file now, or `None` when there isn't one.
+pub fn on_disk(path: &Path) -> Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("can't read {}", path.display())),
+    }
+}
+
+/// Write via a temporary file and rename, so a crash mid-write never leaves half a file. An existing file keeps its
+/// permissions and a new one is private to its owner, as with `pnpm cg`. Returns what was written.
+pub fn save(a: &Assessment, path: &Path) -> Result<Vec<u8>> {
+    let bytes = to_save_file(a)?.into_bytes();
+    // Through a link, replace the file it points to and leave the link.
+    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     // The process id keeps two instances saving the same file from sharing one temporary file.
-    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
-    fs::write(&tmp, text).with_context(|| format!("can't write {}", tmp.display()))?;
-    if let Err(e) = fs::rename(&tmp, path) {
+    let tmp = target.with_extension(format!("json.{}.tmp", std::process::id()));
+    let written = write_private(&tmp, &bytes)
+        .and_then(|()| match fs::metadata(&target) {
+            Ok(m) => fs::set_permissions(&tmp, m.permissions()),
+            Err(_) => Ok(()),
+        })
+        .and_then(|()| fs::rename(&tmp, &target));
+    if let Err(e) = written {
         let _ = fs::remove_file(&tmp);
         return Err(e).with_context(|| format!("can't write {}", path.display()));
     }
-    Ok(())
+    Ok(bytes)
+}
+
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    // Left by a crash, it could have any permissions.
+    let _ = fs::remove_file(path);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(bytes)
+}
+
+/// A free name beside this file: `a.crownguard.json` gives `a-copy.crownguard.json`, then `a-copy-2.crownguard.json`.
+pub fn copy_path(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let ext = [".crownguard.json", ".json"]
+        .into_iter()
+        .find(|e| name.ends_with(e))
+        .unwrap_or("");
+    let stem = &name[..name.len() - ext.len()];
+    (1..)
+        .map(|n| match n {
+            1 => path.with_file_name(format!("{stem}-copy{ext}")),
+            n => path.with_file_name(format!("{stem}-copy-{n}{ext}")),
+        })
+        .find(|p| !p.exists())
+        .expect("some name is free")
 }
 
 #[cfg(test)]
@@ -745,5 +796,43 @@ mod tests {
             .insert("savedBy".into(), json!({ "contentHash": "9f2c1ab34de56780" }));
         let saved_ok: Value = serde_json::from_str(&to_save_file(&a).unwrap()).unwrap();
         assert_eq!(saved_ok["savedBy"]["contentHash"], "9f2c1ab34de56780");
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("cg-tui-{}-{name}", uuid::Uuid::new_v4()));
+        fs::create_dir(&dir).unwrap();
+        dir
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saving_keeps_permissions_and_links() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let dir = scratch("modes");
+        let (file, link) = (dir.join("a.crownguard.json"), dir.join("link.json"));
+        save(&Assessment::empty(), &file).unwrap();
+        assert_eq!(mode(&file), 0o600, "a new file is private");
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+        symlink(&file, &link).unwrap();
+        let mut a = Assessment::empty();
+        a.org.name = "Through the link".into();
+        save(&a, &link).unwrap();
+        assert_eq!(mode(&file), 0o640);
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(load(&file).unwrap().0.org.name, "Through the link");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2, "no temporary file is left");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_copy_gets_a_free_name_beside_the_file() {
+        let dir = scratch("copies");
+        let path = dir.join("v1.2 review.crownguard.json");
+        assert_eq!(copy_path(&path), dir.join("v1.2 review-copy.crownguard.json"));
+        fs::write(copy_path(&path), "").unwrap();
+        assert_eq!(copy_path(&path), dir.join("v1.2 review-copy-2.crownguard.json"));
+        assert_eq!(copy_path(&dir.join("notes")), dir.join("notes-copy"));
+        fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -60,6 +60,11 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             "Unsaved changes",
             "s  save and quit\nd  quit without saving\nEsc  keep working",
         ),
+        Some(Overlay::ConfirmReplace(_)) => confirm(
+            f,
+            "This file has changed",
+            "Something else saved it after you opened it.\n\nc  save yours as a copy beside it\nr  replace it with yours\nEsc  keep working",
+        ),
         Some(Overlay::ConfirmDelete(i)) => {
             let name = app.a.jewels.get(i).map_or("", |j| display_name(&j.name));
             confirm(

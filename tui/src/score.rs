@@ -62,6 +62,8 @@ pub fn summary(cat: &Catalogue, a: &Assessment) -> Value {
     })
 }
 
+const NO_JEWELS: &str = "no crown jewels are recorded, so none are scored. Add them in the terminal or web app.";
+
 /// Short human summary, as `cg score --format text`.
 pub fn text(cat: &Catalogue, a: &Assessment) -> String {
     let r = engine::report(cat, a);
@@ -82,9 +84,9 @@ pub fn text(cat: &Catalogue, a: &Assessment) -> String {
         r.e8.iter()
             .map(|e| {
                 format!(
-                    "{}=ML{}",
+                    "{}={}",
                     e.strategy,
-                    e.level.map_or("–".to_string(), |l| l.to_string())
+                    e.level.map_or("not assessed".to_string(), |l| format!("ML{l}"))
                 )
             })
             .collect::<Vec<_>>()
@@ -98,7 +100,7 @@ pub fn text(cat: &Catalogue, a: &Assessment) -> String {
             r.assessed,
             r.questions.len()
         ),
-        format!("Risks: {}", if risks.is_empty() { "none".into() } else { risks }),
+        format!("Risks: {}", if risks.is_empty() { NO_JEWELS.into() } else { risks }),
         format!("Essential Eight: {}", if e8.is_empty() { "n/a".into() } else { e8 }),
     ]
     .join("\n")
