@@ -106,8 +106,9 @@ export function writeFileAtomically(target: string, content: string | Uint8Array
     throw Object.assign(new Error("output path cannot be empty"), { code: "ENOENT" });
   }
   if (!allowOverwrite) {
+    let fd: number;
     try {
-      writeFileSync(target, content, { flag: "wx", mode: 0o600 });
+      fd = openSync(target, "wx", 0o600);
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === "EEXIST") {
         try {
@@ -119,6 +120,19 @@ export function writeFileAtomically(target: string, content: string | Uint8Array
         }
       }
       throw e;
+    }
+    try {
+      writeFileSync(fd, content);
+    } catch (e) {
+      // This call created the file, so half of one is never left behind to be mistaken for the whole or block a retry.
+      try {
+        unlinkSync(target);
+      } catch {
+        // Already gone.
+      }
+      throw e;
+    } finally {
+      closeSync(fd);
     }
     return;
   }

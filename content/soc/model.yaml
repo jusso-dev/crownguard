@@ -14,9 +14,9 @@ attribution: >-
   Structure: SOC-CMM® model v2.4 (assessment tool v2.4.2) by Rob van Os, Copyright (C) 2025 - SOC-CMM®, licensed
   CC BY-SA 4.0. crownguard uses the model's domain and aspect names, level names and default targets. The questions,
   level descriptions and simplified scoring (one 0–5 rating per aspect, plus a 0–3 capability rating for technology
-  and services) are crownguard's own, also licensed CC BY-SA 4.0. Results are indicative self-ratings, not SOC-CMM
-  maturity or capability scores, and are not comparable with a full SOC-CMM assessment, the SOC-CMM benchmark or
-  certification. Provided without warranty. SOC-CMM® is a registered trademark; crownguard is not affiliated with
+  and services) are crownguard's own, also licensed CC BY-SA 4.0. Ratings made with those questions are indicative,
+  not SOC-CMM maturity or capability scores, and are not comparable with a full SOC-CMM assessment, the SOC-CMM
+  benchmark or certification. Provided without warranty. SOC-CMM® is a registered trademark; crownguard is not affiliated with
   or endorsed by SOC-CMM.
 scales:
   maturity:

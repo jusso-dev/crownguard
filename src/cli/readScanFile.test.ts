@@ -162,6 +162,22 @@ it("writeTextAtomically enforces exclusive creation and preserves existing conte
   expect(fs.readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
 });
 
+it("a new file whose write fails is removed, so a retry works, and one that was already there never is", () => {
+  const dir = fs.mkdtempSync(join(tmpdir(), "cg-partial-"));
+  dirs.push(dir);
+  const path = join(dir, "set.json");
+  const write = fs.writeFileSync;
+  vi.spyOn(fs, "writeFileSync").mockImplementationOnce((fd) => {
+    write(fd, "{ half");
+    throw new Error("ENOSPC simulated failure");
+  });
+  expect(() => writeTextAtomically(path, "whole", false)).toThrow(/ENOSPC/);
+  expect(fs.existsSync(path)).toBe(false);
+  writeTextAtomically(path, "whole", false);
+  expect(() => writeTextAtomically(path, "other", false)).toThrow(/EEXIST/);
+  expect(fs.readFileSync(path, "utf8")).toBe("whole");
+});
+
 it.skipIf(process.platform === "win32")("replacing a file keeps its links and never lets another group in", () => {
   const path = file("v1");
   const link = `${path}.link`;

@@ -93,6 +93,9 @@ pnpm cg render riverbend.crownguard.json ai-register.pdf --kind ai-register
 pnpm cg render soc-assessment.crownguard.json soc-maturity.pdf --kind soc
 ```
 
+Without `--kind`, a file made for SOC maturity or the AI register alone (such as one from `cg soc import --out`) renders
+that report, and any other file renders the full one.
+
 The PDF isn't tagged for screen readers. Give an `.html` file name to write an accessible web page instead, the same one the Report step downloads:
 
 ```sh

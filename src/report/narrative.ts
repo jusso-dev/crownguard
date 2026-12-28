@@ -3,7 +3,7 @@ import { isOverdue } from "../engine/roadmap";
 import { pct } from "../engine/percent";
 import { riskScore } from "../engine/risk";
 import type { Evidence } from "../format/schema";
-import { andList, answerText, dayText, stampText } from "../format/vocab";
+import { andList, answerText, dayText, isIsoDate, stampText } from "../format/vocab";
 import type { AiRegisterReportModel, ReportModel, SocReportModel, SocSlice } from "./model";
 import { safeStampText, sentence } from "./text";
 
@@ -239,6 +239,27 @@ export function socTakeaways(soc: SocSlice): string[] {
         ? ["Every assessed in-scope aspect currently meets or exceeds its domain maturity target."]
         : []),
   ];
+}
+
+/** What a SOC-CMM workbook records about the SOC and how it was assessed, for every format of a standalone report. */
+export function socProfileRows({ workbook }: Pick<SocSlice, "workbook">): [string, string][] {
+  const p = workbook?.profile;
+  if (!p) return [];
+  const joined = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ");
+  const rows: [string, string | undefined][] = [
+    ["Assessment date", p.assessmentDate && isIsoDate(p.assessmentDate) ? dayText(p.assessmentDate) : p.assessmentDate],
+    ["Assessed by", p.assessors],
+    ["Departments", p.departments],
+    ["Type of assessment", joined(p.assessmentType, p.assessmentStyle)],
+    ["Sector and size", joined(p.sector, p.businessSize)],
+    ["SOC model and size", joined(p.organisationalModel, p.socSize)],
+    ["Years operating", p.yearsOperating],
+    ["Region", joined(p.region, p.geographicOperation)],
+    ["Purpose", p.purpose],
+    ["Scope", p.scope],
+    ["General notes", p.notes],
+  ];
+  return rows.filter((r): r is [string, string] => !!r[1]?.trim());
 }
 
 /** What a standalone SOC report is, when it's from and how its scores work. */

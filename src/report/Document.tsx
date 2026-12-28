@@ -14,7 +14,7 @@ import { IdcfSection } from "./sections/Idcf";
 import { SocSection } from "./sections/Soc";
 import { AboutSocGroup, SocGroupDomains, SocGroupPartSection, SocGroupSummary } from "./sections/SocGroup";
 import type { SocGroupReportModel } from "./socGroupReport";
-import { aboutRegister, aboutSoc, aiSummaryText, checkExamples, checkSetting, DATES_OVER_PHASES, evidenceHeader, answerAgainstScan, focusText, moreOverdue, noPassesText, OVERDUE_SHOWN, passText, planSentence, plural, protects, scopeItems, socSummaryText, socTakeaways, sourceNotices, strengthsText, tocFor } from "./narrative";
+import { aboutRegister, aboutSoc, aiSummaryText, checkExamples, checkSetting, DATES_OVER_PHASES, evidenceHeader, answerAgainstScan, focusText, moreOverdue, noPassesText, OVERDUE_SHOWN, passText, planSentence, plural, protects, scopeItems, socProfileRows, socSummaryText, socTakeaways, sourceNotices, strengthsText, tocFor } from "./narrative";
 import { exceedsLength, firstSentence, truncateText } from "./text";
 
 /**
@@ -719,20 +719,7 @@ function SocExecutiveSummary({ model }: { model: SocReportModel }) {
   const wb = soc.workbook;
   const digits = wb ? 2 : 1;
   const fmt = (n: number | null) => (n === null ? "–" : n.toFixed(digits));
-  const profileRows = wb?.profile
-    ? ([
-        ["Assessment date", wb.profile.assessmentDate],
-        ["Assessors", wb.profile.assessors],
-        ["Department(s)", wb.profile.departments],
-        ["Assessment type / style", [wb.profile.assessmentType, wb.profile.assessmentStyle].filter(Boolean).join(" · ") || undefined],
-        ["Sector / org size", [wb.profile.sector, wb.profile.businessSize].filter(Boolean).join(" · ") || undefined],
-        ["SOC model / size", [wb.profile.organisationalModel, wb.profile.socSize].filter(Boolean).join(" · ") || undefined],
-        ["Years operating / region", [wb.profile.yearsOperating ? `${wb.profile.yearsOperating} yr(s)` : undefined, wb.profile.region, wb.profile.geographicOperation].filter(Boolean).join(" · ") || undefined],
-        ["Objective", wb.profile.purpose],
-        ["Scope", wb.profile.scope],
-        ["General notes", wb.profile.notes],
-      ].filter(([, v]) => Boolean(v)) as [string, string][])
-    : [];
+  const profileRows = socProfileRows(soc);
 
   return (
     <Section

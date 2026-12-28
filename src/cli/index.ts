@@ -20,14 +20,14 @@ import { emptyAssessment } from "../format/empty";
 import { detectSchemaVersion, migrate } from "../format/migrations";
 import { parseAssessment } from "../format/parse";
 import { toSaveFile } from "../format/saveFile";
-import { isSocGroupFile, parseSocGroupFile, socGroupLimits, toSocGroupFile, type SocGroupInput } from "../format/socGroup";
+import { isSocGroupFile, parseSocGroupFile, socGroupLimits, type SocGroupInput } from "../format/socGroup";
 import { andList } from "../format/vocab";
 import { assessmentSchema, formatIssues, SCHEMA_VERSION, type Assessment } from "../format/schema";
 import { applyScan } from "../imports/apply";
 import { applySocWorkbook } from "../imports/applySoc";
 import { groupApps, importedUseCase, readConsentExport } from "../imports/consent";
 import { importSocCmmWorkbook } from "../imports/socCmm";
-import { fileLabel, socEntryOf, uniqueLabel } from "../imports/socEntry";
+import { fileLabel, socEntryOf, socSetFile, uniqueLabel } from "../imports/socEntry";
 import { detectImporter, readScan, resolveImporter, toolChoices } from "../imports";
 import { scanLeftovers } from "../imports/aggregate";
 import { buildReport } from "../report/model";
@@ -91,7 +91,8 @@ const helpFor: Record<string, string> = {
   closed gaps, regressions, Essential Eight shifts, and SOC / AI register deltas. JSON is the default.
   Pass --out to write the output to a file (needs --force to overwrite an existing file).`,
   render: `cg render <assessment> <out.pdf|out.html> [--kind full|ai-register|soc]
-  Render a PDF, or with an .html file name an accessible web page.
+  Render a PDF, or with an .html file name an accessible web page. Without --kind, a file made for SOC maturity or the
+  AI register alone renders that report, and any other file the full one.
   Branding comes from the assessment file only.`,
   "risk-register": `cg risk-register export <assessment> --format csv|xlsx --out file
   Export the crown-jewel risk register (CSV) or full risk register and roadmap workbook (XLSX).`,
@@ -525,7 +526,7 @@ async function cmdRender(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
     options: {
-      kind: { type: "string", default: "full" },
+      kind: { type: "string" },
     },
     allowPositionals: true,
   });
@@ -534,9 +535,8 @@ async function cmdRender(argv: string[]): Promise<number> {
     err("usage: cg render <assessment> <out.pdf|out.html> [--kind full|ai-register|soc]");
     return EXIT.INVALID;
   }
-  const kind = values.kind ?? "full";
-  if (kind !== "full" && kind !== "ai-register" && kind !== "soc") {
-    err(`unknown --kind '${kind}'`);
+  if (values.kind !== undefined && values.kind !== "full" && values.kind !== "ai-register" && values.kind !== "soc") {
+    err(`unknown --kind '${values.kind}'`);
     return EXIT.INVALID;
   }
   const refused = badOutput(outPath, [assessmentPath], [".pdf", ".html", ".htm"]);
@@ -549,6 +549,8 @@ async function cmdRender(argv: string[]): Promise<number> {
   const { catalogue } = catalogueOrThrow();
   const assessment = loadAssessment(assessmentPath, new Set(answerableQuestionIds(catalogue)));
   const dest = resolve(outPath);
+  // As in the app: a file made for SOC maturity or the AI register alone has nothing for the full report to say.
+  const kind = values.kind ?? assessment.mode ?? "full";
   if (kind === "ai-register" && !assessment.aiRegister?.entries.length) {
     err("assessment has no AI register entries");
     return EXIT.INVALID;
@@ -929,10 +931,11 @@ async function cmdSocCombine(argv: string[]): Promise<number> {
   };
   if (!positionals.length || !values.out?.trim()) return refuse('usage: cg soc combine <file> [file...] --out report.pdf|report.docx|report.html|set.json [--view teams|time] [--org "Name"] [--force]');
   if (values.view !== undefined && values.view !== "teams" && values.view !== "time") return refuse(`unknown --view '${values.view}' (want teams or time)`);
+  if ((values.org?.trim().length ?? 0) > socGroupLimits.org) return refuse(`--org can be up to ${socGroupLimits.org} characters`);
   const dest = values.out;
   const kind = /\.(pdf|docx|html|json)$/i.exec(dest.trim())?.[1].toLowerCase();
   if (!kind) return refuse("--out needs a name ending in .pdf, .docx, .html or .json");
-  const bad = badOutput(dest, positionals);
+  const bad = badOutput(dest, positionals, [`.${kind}`]);
   if (bad) return refuse(bad);
   const { catalogue } = catalogueOrThrow();
   if (!catalogue.soc) {
@@ -980,7 +983,7 @@ async function cmdSocCombine(argv: string[]): Promise<number> {
   }
   const now = new Date();
   const contents =
-    kind === "json" ? toSocGroupFile(input, now) : kind === "docx" ? buildSocGroupDocx(catalogue, input, now) : kind === "html" ? buildSocGroupHtml(catalogue, input, now) : await renderPdfToBytes(socGroupDocument(catalogue, input, now));
+    kind === "json" ? socSetFile(input, now) : kind === "docx" ? buildSocGroupDocx(catalogue, input, now) : kind === "html" ? buildSocGroupHtml(catalogue, input, now) : await renderPdfToBytes(socGroupDocument(catalogue, input, now));
   try {
     // A set can hold someone's written context, so replacing one is always deliberate. Reports can be made again.
     writeFileAtomically(dest, contents, kind !== "json" || Boolean(values.force));

@@ -51,7 +51,7 @@ export function sampleSocCmmXlsx({ department = "Riverbend SOC", people = "2.60"
     {
       name: "Business - BSD",
       rows: [
-        sparseRow({ 2: "Completeness (%)", 11: "1" }),
+        sparseRow({ 2: "Completeness (%)", 11: "100" }),
         sparseRow({ 1: "Comments and/or Remarks" }),
         sparseRow({ 11: "1.1", 13: "Charter approved by steering committee." }),
       ],

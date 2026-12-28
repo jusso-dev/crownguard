@@ -5,7 +5,7 @@ import { emptyAssessment } from "../format/empty";
 import { assessmentSchema } from "../format/schema";
 import { parseAssessment } from "../format/parse";
 import { buildXlsx, zipStore } from "../lib/xlsx";
-import { readXlsxWorkbook } from "../lib/xlsxRead";
+import { readXlsxWorkbook, XLSX_LIMITS } from "../lib/xlsxRead";
 import { applySocWorkbook } from "./applySoc";
 import { importSocCmmWorkbook } from "./socCmm";
 
@@ -233,6 +233,32 @@ describe("official SOC-CMM workbook importer", () => {
     expect(sheet?.cell("B4")).toBe("Hello");
   });
 
+  it("reads a sheet whose formatting runs to Excel's last row, as in the official 2.4.3 workbooks", async () => {
+    // Bigger than the most we'd ever inflate from one part, though only its first rows hold anything.
+    const emptyRows = Array.from({ length: 300_000 }, (_, i) => `<row r="${i + 200}" spans="1:18" ht="14.25" customHeight="1"/>`).join("");
+    const enc = new TextEncoder();
+    const part = (name: string, xml: string) => ({ name, data: enc.encode(xml) });
+    const cell = (ref: string, text: string) => `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
+    const sheet = part("xl/worksheets/sheet1.xml", `<worksheet><sheetData><row r="12">${cell("B12", "Comments")}</row>${emptyRows}<row r="1048576">${cell("B1048576", "Stray")}</row></sheetData></worksheet>`);
+    expect(sheet.data.length).toBeGreaterThan(XLSX_LIMITS.maxEntryBytes);
+    // Compressed as Excel does it: that's what makes stopping early worthwhile.
+    const packed = new Uint8Array(await new Response(new Blob([sheet.data]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+    const bytes = zipStore([
+      part("xl/workbook.xml", '<workbook><sheets><sheet name="Technology - END" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+      part("xl/_rels/workbook.xml.rels", '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'),
+      { name: sheet.name, data: packed },
+    ]);
+    // zipStore only stores, so mark that last entry as deflated and give its real size.
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let last = -1;
+    for (let i = 0; i + 4 <= bytes.length; i++) if (view.getUint32(i, true) === 0x02014b50) last = i;
+    view.setUint16(last + 10, 8, true);
+    view.setUint32(last + 24, sheet.data.length, true);
+
+    const read = await (await readXlsxWorkbook(bytes)).readSheet("Technology - END");
+    expect(read?.rows).toEqual([{ row: 12, cells: { B: "Comments" } }]);
+  });
+
   it("rejects workbooks whose aspect counts exceed the schema limit", async () => {
     const tooManyRows = [
       sparseRow({ 1: "Domain", 3: "Aspect", 7: "Maturity Score", 9: "Maturity Target" }),
@@ -283,18 +309,23 @@ describe("official SOC-CMM workbook importer", () => {
       sparseRow({ 1: "Domain", 3: "Aspect", 7: "Maturity Score", 9: "Maturity Target" }),
       sparseRow({ 1: "Business", 3: "1. Business Drivers", 7: "2.50" }),
       sparseRow({ 3: "2. Charter", 7: "1.00" }),
+      sparseRow({ 3: "3. Governance", 7: "1.00" }),
       sparseRow({ 2: "overall", 3: "Business", 7: "1.75", 9: "3.0" }),
     ];
     const bsdRows = [sparseRow({ 2: "Completeness (%)", 11: "85%" })];
     const chtRows = [sparseRow({ 2: "Completeness (%)", 11: "1%" })];
+    // As the official 2.4 workbooks store it: a whole number, with no percent sign.
+    const govRows = [sparseRow({ 2: "Completeness (%)", 11: "1" })];
     const bytes = buildXlsx([
       { name: "Results - OVR", rows: ovrRows },
       { name: "Business - BSD", rows: bsdRows },
       { name: "Business - CHT", rows: chtRows },
+      { name: "Business - GOV", rows: govRows },
     ]);
     const res = await importSocCmmWorkbook(bytes, "pct.xlsx", catalogue.soc);
     expect(res.workbook.domains[0].aspects.find((a) => a.id === "business-drivers")?.completeness).toBe(0.85);
     expect(res.workbook.domains[0].aspects.find((a) => a.id === "charter")?.completeness).toBe(0.01);
+    expect(res.workbook.domains[0].aspects.find((a) => a.id === "governance")?.completeness).toBe(0.01);
   });
 
   it("preserves a conflicting v6 soc.workbook extension under soc.legacyWorkbook on migration", () => {

@@ -1,9 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { catalogue } from "../content/catalogue";
-import { socGroupLimits, toSocGroupFile, type SocGroupView } from "../format/socGroup";
+import { socGroupLimits, type SocGroupView } from "../format/socGroup";
 import { isBelow } from "../engine/socGroup";
 import { platform } from "../platform";
 import { andList } from "../format/vocab";
+import { socSetFile } from "../imports/socEntry";
 import { buildSocGroupReport, profileOf } from "../report/socGroupReport";
 import { confirmAction } from "./confirmAction";
 import { fileNames } from "./files";
@@ -94,7 +95,7 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
     const now = new Date();
     try {
       let result;
-      if (kind === "set") result = await platform.saveAs(fileNames.socGroup(data.org, "json", now), toSocGroupFile(data, now), "application/json");
+      if (kind === "set") result = await platform.saveAs(fileNames.socGroup(data.org, "json", now), socSetFile(data, now), "application/json");
       else if (kind === "pdf") {
         const { renderSocGroupPdf } = await import("../report/pdfClient");
         result = await platform.saveAs(fileNames.socGroup(data.org, "pdf", now), await renderSocGroupPdf(data, now), "application/pdf");

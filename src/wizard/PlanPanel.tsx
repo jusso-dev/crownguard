@@ -19,6 +19,9 @@ const columns = "sm:grid sm:grid-cols-[minmax(0,1fr)_12rem_10rem] sm:gap-x-4";
 /** Which actions to list: all of them, or the ones a returning user is looking for. */
 export type PlanView = "all" | "overdue" | "planned" | "unowned" | `owner:${string}`;
 
+/** One choice of view. A new object each time, so choosing the same view again still counts as choosing. */
+export type PlanChoice = { view: PlanView };
+
 const inView = (view: PlanView, i: RoadmapItem, today: Date): boolean =>
   view === "all" ||
   (view === "overdue"
@@ -31,25 +34,26 @@ const inView = (view: PlanView, i: RoadmapItem, today: Date): boolean =>
 
 /** Every answered, open action by roadmap phase, with its owner and due date side by side to fill in quickly. */
 export default function PlanPanel({
-  view,
-  onView,
+  choice,
+  onChoose,
   roadmap,
   platformOf,
   onJumpToControl,
 }: {
-  view: PlanView;
-  onView: (view: PlanView) => void;
+  choice: PlanChoice;
+  onChoose: (choice: PlanChoice) => void;
   roadmap: RoadmapItem[];
   platformOf: (q: Question) => string | undefined;
   onJumpToControl: (platform: string, domain: string, questionId: string) => void;
 }) {
+  const { view } = choice;
   const assessment = useStore((s) => s.assessment);
   const { actions } = assessment;
   const setAction = useStore((s) => s.setAction);
   const setActions = useStore((s) => s.setActions);
-  /** The row being edited, and the view it was in: choosing another view, here or on the card, lets go of it. */
-  const [active, setActive] = useState<{ id: string; view: PlanView }>();
-  const activeId = active?.view === view ? active.id : undefined;
+  /** The row being edited, and the choice it was made under: choosing a view, here or on the card, lets go of it. */
+  const [active, setActive] = useState<{ id: string; choice: PlanChoice }>();
+  const activeId = active?.choice === choice ? active.id : undefined;
   /** Each phase's bulk-filled dates, by question id, with what was there before, so Undo restores exactly that. */
   const [filled, setFilled] = useState<Partial<Record<Phase, Record<string, string | undefined>>>>({});
   const [status, setStatus] = useState("");
@@ -137,10 +141,7 @@ export default function PlanPanel({
           id="plan-view"
           className={`${inputClass} min-w-52 flex-1`}
           value={view}
-          onChange={(e) => {
-            setActive(undefined);
-            onView(e.target.value as PlanView);
-          }}
+          onChange={(e) => onChoose({ view: e.target.value as PlanView })}
         >
           <option value="all">All actions ({plannable.length})</option>
           <option value="overdue">Overdue ({inThe("overdue")})</option>
@@ -224,7 +225,7 @@ export default function PlanPanel({
                 const plan = actions && Object.hasOwn(actions, id) ? actions[id] : undefined;
                 const overdue = isOverdue(item.due, today);
                 return (
-                  <li key={id} className={`py-3 ${columns}`} onFocus={() => setActive({ id, view })}>
+                  <li key={id} className={`py-3 ${columns}`} onFocus={() => setActive({ id, choice })}>
                     <div className="min-w-0">
                       <p id={`${id}-action`} className="text-sm text-ink">{firstSentence(item.question.remediation)}</p>
                       <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
