@@ -57,7 +57,7 @@ export function strengthsText(model: ReportModel) {
         : `${h.org} assessed ${st.assessed} ${plural(st.assessed, "control")}`,
     st.partial > 0 ? `, with a further ${st.partial} partly in place` : "",
     ".",
-    st.strongDomains.length > 0 ? ` Its strongest areas are ${andList(st.strongDomains.slice(0, 3).map((d) => `${d.name} (${pct(d.score)})`))}.` : "",
+    st.strongDomains.length > 0 ? ` Its strongest ${plural(st.strongDomains.length, "area is", "areas are")} ${andList(st.strongDomains.slice(0, 3).map((d) => `${d.name} (${pct(d.score)})`))}.` : "",
     st.e8Reached.length > 0 ? ` It reaches indicative Essential Eight Maturity Level 1 or above for ${andList(st.e8Reached.map((r) => `${r.title.charAt(0).toLowerCase()}${r.title.slice(1)} (ML${r.level})`))}.` : "",
     phase1.length ? ` In ASD's Essentials, the priority phase 1 domains show indicative effectiveness of ${andList(phase1)}.` : "",
     notApplicable.length > 0 ? ` ${notApplicable.length} control${plural(notApplicable.length, " was", "s were")} confirmed not applicable, each with a documented reason.` : "",

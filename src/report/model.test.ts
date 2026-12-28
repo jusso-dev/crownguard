@@ -7,6 +7,7 @@ import { fixtureAssessment } from "../engine/fixture";
 import { activeQuestions, questionPlatform } from "../engine/risk";
 import { roadmapTable } from "../engine/riskExport";
 import { buildAiRegisterReport, buildReport, buildSocReport } from "./model";
+import { strengthsText } from "./narrative";
 import { safeDayText, safeStampText } from "./text";
 
 describe("crown jewels across platforms", () => {
@@ -145,4 +146,6 @@ it("calls an area strong only once three of its controls have a definite answer"
   expect(strong(["yes", "yes", "na"])).toEqual([]);
   expect(strong(["yes", "yes", "yes"])).toEqual([domain]);
   expect(strong(["yes", "no", "no"])).toEqual([]);
+  const one = { ...a, answers: Object.fromEntries(questions.map((q) => [q.id, "yes" as const])) };
+  expect(strengthsText(buildReport(catalogue, one))).toMatch(/ Its strongest area is [^.]+ \(100%\)\./);
 });
