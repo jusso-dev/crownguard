@@ -740,6 +740,9 @@ export function App() {
     const result = await saver.save(to === "elsewhere" ? name.replace(/(\.crownguard)?\.json$/, "-copy$&") : name, contents, to);
     if (result.kind === "cancelled") return;
     if (result.kind === "changed") {
+      // The file that was saved to no longer holds this work, so stop saying it does.
+      lastSavedAssessment.current = undefined;
+      setFileSave(undefined);
       setNotice({
         kind: "warn",
         text: `Not saved: something else has changed ${result.file} since you opened it or last saved it here. Save a copy to keep both versions, or replace the file with yours.`,
@@ -1339,7 +1342,8 @@ export function App() {
           // Keyed by kind so a change between error and status remounts the live region with its new role.
           <div key={notice.kind} role={notice.kind === "error" ? "alert" : "status"} className={`border-t px-4 py-2 text-sm sm:px-6 ${noticeStyle[notice.kind]}`}>
             <div className="mx-auto flex max-w-6xl flex-wrap items-start gap-x-6 gap-y-2">
-              <div className="min-w-0 flex-1">
+              {/* The basis sends the buttons below on a phone, where they'd squeeze the message into a narrow column. */}
+              <div className="min-w-0 flex-1 basis-72 break-words">
                 <p>{notice.text}</p>
                 {notice.details && notice.details.length > 0 && (
                   <ul className="mt-1.5 space-y-0.5 font-mono text-[0.6875rem] leading-relaxed opacity-80">

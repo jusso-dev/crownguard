@@ -152,6 +152,7 @@ test("Save file asks before replacing a file something else changed", async ({ p
   await changeElsewhere(file);
   await save.click();
   await expect(warning).toBeVisible();
+  await expect(page.getByText(`Saved to ${file}`)).toHaveCount(0);
   expect(await inFile(file)).toBe("from elsewhere");
 
   // A copy keeps both, clears the message, and is where later saves go.
