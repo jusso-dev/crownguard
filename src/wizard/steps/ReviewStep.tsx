@@ -139,7 +139,7 @@ export function ReviewStep() {
       {/* The page's one dark beat: the headline numbers. */}
       <div className="grid overflow-hidden rounded-[var(--radius-card)] bg-graphite text-on-graphite sm:grid-cols-3">
         <Stat label="Control posture" value={pct(posture.score)} hint="Severity-weighted controls in place" />
-        <Stat label="Answer confidence" value={pct(posture.confidence)} hint="Share of controls with a definite answer, weighted by severity" />
+        <Stat label="Answer confidence" value={pct(posture.confidence)} hint="Definite answers, weighted by severity" />
         <Stat label="High or extreme risks" value={String(risks.filter((r) => isHighRisk(r.band)).length)} hint={`of ${risks.length} crown jewels`} />
       </div>
 
