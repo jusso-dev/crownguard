@@ -20,6 +20,7 @@ import {
   focusText,
   idcfCellText,
   idcfText,
+  noPassesText,
   planSentence,
   plural,
   protects,
@@ -138,7 +139,7 @@ ${details([
   ["High or extreme risks", m.risks.length ? `${focus.highOrExtreme} of ${m.risks.length} ${plural(m.risks.length, "crown jewel")}` : "No crown jewels recorded"],
 ])}
 <h3>What's working well</h3>
-${st.passes.length ? html`${list(st.passes.slice(0, PASSES_SHOWN).map((q) => `${firstSentence(q.yesLooksLike)} (${q.id})`))}${st.passes.length > PASSES_SHOWN && html`<p>${st.passes.length - PASSES_SHOWN} more ${plural(st.passes.length - PASSES_SHOWN, "control is", "controls are")} in place.</p>`}` : html`<p>No controls are fully in place yet. The priority actions below are the quickest wins.</p>`}
+${st.passes.length ? html`${list(st.passes.slice(0, PASSES_SHOWN).map((q) => `${firstSentence(q.yesLooksLike)} (${q.id})`))}${st.passes.length > PASSES_SHOWN && html`<p>${st.passes.length - PASSES_SHOWN} more ${plural(st.passes.length - PASSES_SHOWN, "control is", "controls are")} in place.</p>`}` : html`<p>${noPassesText(m)}</p>`}
 <h3>Where to focus</h3>
 ${
   m.risks.length
@@ -213,7 +214,7 @@ ${details([
 
 function roadmap(m: ReportModel): Part {
   const open = phases.map((phase) => ({ phase, items: m.roadmap.filter((r) => r.phase === phase) })).filter((p) => p.items.length);
-  return html`<p>Gaps ranked by how much risk they remove, per unit of effort. Critical gaps that can be fixed with small or medium effort are brought into the first 30 days.</p>
+  return html`<p>Critical gaps come first. The rest are ranked by how much risk they remove, per unit of effort. Critical gaps that can be fixed with small or medium effort are brought into the first 30 days.</p>
 ${
   open.length
     ? open.map(

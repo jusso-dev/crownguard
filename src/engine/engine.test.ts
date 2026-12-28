@@ -5,7 +5,7 @@ import { emptyAssessment } from "../format/empty";
 import { essentialEight } from "./maturity";
 import { activeQuestions, assessAll, assessJewel, bandOf, explainJewelRisk, gapStats, impactBreakdown, impactOf, isHighRisk, likelihoodOf, overallPosture, scoreOf } from "./risk";
 import { fixtureAssessment } from "./fixture";
-import { assessmentRoadmap, buildRoadmap, fixScopes, isOverdue, phaseDue, phases, plannedFor, projectFixes } from "./roadmap";
+import { assessmentRoadmap, buildRoadmap, fixScopes, isOverdue, phaseDue, phases, plannedFor, projectFixes, topActions } from "./roadmap";
 import type { Answer } from "../format/vocab";
 import type { Assessment, CrownJewel } from "../format/schema";
 
@@ -197,7 +197,7 @@ describe("essential eight", () => {
 });
 
 describe("roadmap", () => {
-  it("orders by risk reduction per unit effort and fast-tracks critical gaps", () => {
+  it("puts critical gaps first, then orders by risk reduction per unit effort", () => {
     const qs = [
       q("MS-ID-001", { severity: "low", effort: "S" }),
       q("MS-ID-002", { severity: "high", effort: "S" }),
@@ -207,9 +207,18 @@ describe("roadmap", () => {
       q("MS-ID-006", { severity: "low", effort: "L" }),
     ];
     const items = buildRoadmap(qs, [jewel()], { "MS-ID-005": "yes" }, () => "microsoft");
-    expect(items.map((i) => i.question.id)).toEqual(["MS-ID-002", "MS-ID-004", "MS-ID-001", "MS-ID-003", "MS-ID-006"]);
+    expect(items.map((i) => i.question.id)).toEqual(["MS-ID-004", "MS-ID-002", "MS-ID-001", "MS-ID-003", "MS-ID-006"]);
     expect(items.find((i) => i.question.id === "MS-ID-004")?.phase).toBe("0–30 days");
     expect(items.at(-1)?.phase).toBe("61–90 days");
+  });
+
+  it("doesn't let how many crown jewels a lesser control touches push it above a critical one", () => {
+    const broad = q("MS-ID-001", { severity: "medium", effort: "S", appliesTo: ["*"] });
+    const narrow = q("MS-ID-002", { severity: "critical", effort: "L", appliesTo: ["ms-one"] });
+    const jewels = Array.from({ length: 8 }, (_, i) => jewel({ id: `j${i}`, assetType: i ? "ms-other" : "ms-one" }));
+    const items = buildRoadmap([broad, narrow], jewels, {}, () => "microsoft");
+    expect(items[1].priority).toBeGreaterThan(items[0].priority);
+    expect(items.map((i) => i.question.id)).toEqual(["MS-ID-002", "MS-ID-001"]);
   });
 
   it("only credits a control to jewels on its own platform", () => {
@@ -260,17 +269,23 @@ describe("owners and due dates", () => {
 });
 
 describe("roadmap parts offered for projection", () => {
-  const roadmapOf = (qs: Question[]) => buildRoadmap(qs, [jewel()], {}, () => "microsoft");
-  const ids = (qs: Question[]) => Object.fromEntries(fixScopes(roadmapOf(qs)).map((s) => [s.id, s.items.map((i) => i.question.id)]));
+  const roadmapOf = (qs: Question[], blank: string[] = []) =>
+    buildRoadmap(qs, [jewel()], Object.fromEntries(qs.filter((x) => !blank.includes(x.id)).map((x) => [x.id, "no" as const])), () => "microsoft");
+  const ids = (qs: Question[], blank?: string[]) => Object.fromEntries(fixScopes(roadmapOf(qs, blank)).map((s) => [s.id, s.items.map((i) => i.question.id)]));
   const n = (count: number, over: Partial<Question>, from = 1) =>
     Array.from({ length: count }, (_, i) => q(`MS-ID-${String(from + i).padStart(3, "0")}`, over));
 
   it("keeps the first 30 days when it has as many actions as the top of the list but not the same ones", () => {
-    // Nine gaps put three in the first 30 days by rank. Two critical, medium-effort gaps rank last and are fast-tracked.
-    const qs = [...n(7, { severity: "high", effort: "S" }), ...n(2, { severity: "critical", effort: "M" }, 8)];
-    const scopes = ids(qs);
-    expect(scopes.top).toEqual(["MS-ID-001", "MS-ID-002", "MS-ID-003", "MS-ID-004", "MS-ID-005"]);
-    expect(scopes["30"]).toEqual(["MS-ID-001", "MS-ID-002", "MS-ID-003", "MS-ID-008", "MS-ID-009"]);
+    // Fifteen equal gaps put five in the first 30 days. The first isn't answered yet, so it isn't one of the top five.
+    const scopes = ids(n(15, {}), ["MS-ID-001"]);
+    expect(scopes.top).toEqual(["MS-ID-002", "MS-ID-003", "MS-ID-004", "MS-ID-005", "MS-ID-006"]);
+    expect(scopes["30"]).toEqual(["MS-ID-001", "MS-ID-002", "MS-ID-003", "MS-ID-004", "MS-ID-005"]);
+  });
+
+  it("offers no top of the list until something is answered", () => {
+    const qs = n(6, {});
+    expect(topActions(roadmapOf(qs, qs.map((x) => x.id)))).toEqual([]);
+    expect(Object.keys(ids(qs, qs.map((x) => x.id)))).toEqual(["30", "60", "all"]);
   });
 
   it("leaves out a part that repeats an earlier one, even when they aren't next to each other", () => {

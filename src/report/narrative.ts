@@ -74,7 +74,7 @@ export function focusText(model: ReportModel) {
     risks.length === 0
       ? ""
       : focus.highOrExtreme > 0
-        ? ` ${focus.highOrExtreme} ${plural(focus.highOrExtreme, "is", "are")} rated high or extreme risk${top ? `, led by “${top.jewel.name}” (${top.band.toLowerCase()}, ${riskScore(top.score)})` : ""}, and the priority actions below address them first.`
+        ? ` ${focus.highOrExtreme} ${plural(focus.highOrExtreme, "is", "are")} rated high or extreme risk${top ? `, led by “${top.jewel.name}” (${top.band.toLowerCase()}, ${riskScore(top.score)})` : ""}${focus.quickWins.length ? ". The priority actions below start with the most serious open gaps" : ""}.`
         : " None is currently rated high or extreme risk.",
     focus.unknown > 0 ? ` ${focus.unknown} control${plural(focus.unknown, " is", "s are")} still unknown and treated as gaps until confirmed.` : "",
   ].join("");
@@ -174,4 +174,14 @@ export function aboutRegister({ header: h, aiRegister }: AiRegisterReportModel):
       text: "Each use case's readiness is crownguard's severity-weighted summary of the requirements in the policy for the responsible use of AI in government, its standards and guidance, and the agentic AI addendum. It is an indicative self-check, not a policy compliance finding and not an assessment by the DTA. The risk ratings are copied from the organisation's own AI impact assessment; crownguard records them and doesn't work them out.",
     },
   ];
+}
+
+/** In place of what's working well, when nothing is fully in place, with the next step if there is one. */
+export function noPassesText({ focus, roadmap }: ReportModel): string {
+  const next = focus.quickWins.length
+    ? " Start with the priority actions below."
+    : roadmap.some((r) => r.answer === undefined)
+      ? " Answer the remaining control questions to see which actions come first."
+      : "";
+  return `No controls are fully in place yet.${next}`;
 }

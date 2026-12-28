@@ -12,7 +12,7 @@ import { AiRegisterSection } from "./sections/AiRegister";
 import { EssentialsSection } from "./sections/Essentials";
 import { IdcfSection } from "./sections/Idcf";
 import { SocSection } from "./sections/Soc";
-import { aboutRegister, aiSummaryText, checkExamples, checkSetting, evidenceHeader, focusText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
+import { aboutRegister, aiSummaryText, checkExamples, checkSetting, evidenceHeader, focusText, noPassesText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
 import { exceedsLength, firstSentence, truncateText } from "./text";
 
 /**
@@ -180,7 +180,7 @@ function ExecutiveSummary({ model }: { model: ReportModel }) {
 
       <Text style={s.h2} minPresenceAhead={60}>What's working well</Text>
       {st.passes.length === 0 ? (
-        <Text style={s.p}>No controls are fully in place yet. The priority actions below are the quickest wins.</Text>
+        <Text style={s.p}>{noPassesText(model)}</Text>
       ) : (
         <View>
           {st.passes.slice(0, PASSES_SHOWN).map((q) => (
@@ -471,7 +471,7 @@ function Roadmap({ model }: { model: ReportModel }) {
   const planned = model.roadmap.some((r) => r.owner || r.due);
   const asAt = model.header.generatedAt;
   return (
-    <Section id="roadmap" title="Remediation roadmap" lead="Gaps ranked by how much risk they remove, per unit of effort, across the crown jewels on each control's platform. Critical gaps that can be fixed with small or medium effort are brought into the first 30 days.">
+    <Section id="roadmap" title="Remediation roadmap" lead="Critical gaps come first. The rest are ranked by how much risk they remove, per unit of effort, across the crown jewels on each control's platform. Critical gaps that can be fixed with small or medium effort are brought into the first 30 days.">
       {byPhase.length === 0 ? (
         <Text style={s.p}>No remediation actions are open.</Text>
       ) : (
