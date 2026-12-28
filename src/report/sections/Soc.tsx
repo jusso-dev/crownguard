@@ -114,11 +114,11 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
                   <Text style={{ fontWeight: 600 }}>
                     {p.aspect.name} <Text style={{ fontWeight: 400, color: muted }}>({p.domain}) · {p.rating === "unknown" ? "answered Unknown, scored 0" : `now ${one(p.score)} ${maturityName(p.score)}`}, target {one(p.target)}</Text>
                   </Text>
-                  {p.next && (
+                  {p.aim && (
                     <Text style={{ fontSize: 8.5, marginTop: 1, lineHeight: 1.35 }}>
                       {p.rating === "unknown" && `${FIND_OUT_FIRST} `}
-                      <Text style={{ fontWeight: 600 }}>Next level ({p.next.level} {p.next.name}): </Text>
-                      {p.next.description}
+                      <Text style={{ fontWeight: 600 }}>Aim for {p.aim.level} {p.aim.name}: </Text>
+                      {p.aim.description}
                     </Text>
                   )}
                 </View>
@@ -143,7 +143,7 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
                 <Text style={{ fontWeight: 600 }}>{p.aspect.name}</Text>
                 <Text style={{ color: muted }}> ({p.domain}) · capability {p.rating === "unknown" ? "answered Unknown, scored 0" : `${one(p.score)} of 3`}, target {one(p.target)}. </Text>
                 {p.rating === "unknown" && `${FIND_OUT_FIRST} `}
-                {p.next && `Next: ${p.next.description}`}
+                {p.aim && `Aim for: ${p.aim.description}`}
               </Text>
               <Note text={p.question ? notes[p.question.id] : undefined} />
             </View>

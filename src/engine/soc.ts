@@ -44,10 +44,11 @@ interface SocPriority {
   score: number;
   target: number;
   gap: number;
-  /** The aspect's lowest-rated question of this kind (when mapped to crownguard's catalogue), and the description of the next level. */
+  /** The aspect's lowest-rated question of this kind (when mapped to crownguard's catalogue). */
   question?: SocQuestion;
   rating: SocAnswer | undefined;
-  next?: { level: number; name: string; description: string };
+  /** What reaching the target looks like. The next level up can still be a poor place to be, so it isn't the advice. */
+  aim?: { level: number; name: string; description: string };
 }
 
 export interface SocResult {
@@ -94,6 +95,9 @@ export function levelFor<L extends { level: number }>(scale: L[], score: number)
   return scale[Math.max(0, Math.min(scale.length - 1, Math.floor(score + 1e-9)))];
 }
 
+/** The whole level that meets a target, so 2.5 needs level 3. */
+const aimLevel = (target: number, top: number) => Math.min(top, Math.ceil(target - 1e-9));
+
 /** Build a `SocResult` directly from the exact decimal scores imported from an official SOC-CMM workbook. */
 function socFromWorkbook(model: SocModel, questions: SocQuestion[], wb: SocWorkbookImport): SocResult {
   let answered = 0;
@@ -132,7 +136,7 @@ function socFromWorkbook(model: SocModel, questions: SocQuestion[], wb: SocWorkb
         if (!aspect.inScope || score === null || goal === undefined || score >= goal) return;
         const matched = questions.find((q) => q.aspect === aspect.id && q.kind === kind);
         const top = socScaleTop[kind];
-        const nextLevel = Math.min(top, Math.floor(score + 1e-9) + 1);
+        const level = aimLevel(goal, top);
         const scale = kind === "maturity" ? model.scales.maturity : model.scales.capability;
         (kind === "maturity" ? priorities : capabilityGaps).push({
           aspect,
@@ -143,10 +147,10 @@ function socFromWorkbook(model: SocModel, questions: SocQuestion[], wb: SocWorkb
           gap: two(goal - score),
           question: matched,
           rating: Math.min(top, Math.round(score)) as SocRating,
-          next: {
-            level: nextLevel,
-            name: scale[nextLevel].name,
-            description: matched?.levels[nextLevel] ?? scale[nextLevel].description,
+          aim: {
+            level,
+            name: scale[level].name,
+            description: matched?.levels[level] ?? scale[level].description,
           },
         });
       };
@@ -235,7 +239,7 @@ export function socMaturity(model: SocModel, questions: SocQuestion[], input: So
         const qs = questions.filter((q) => q.aspect === aspect.id && q.kind === kind);
         if (!qs.length) return;
         const weakest = qs.reduce((low, q) => (ratingOf(q, input.answers[q.id]) < ratingOf(low, input.answers[low.id]) ? q : low), qs[0]);
-        const level = Math.min(maxRating(weakest), ratingOf(weakest, input.answers[weakest.id]) + 1);
+        const level = aimLevel(goal, maxRating(weakest));
         const scale = kind === "maturity" ? model.scales.maturity : model.scales.capability;
         (kind === "maturity" ? priorities : capabilityGaps).push({
           aspect,
@@ -246,7 +250,7 @@ export function socMaturity(model: SocModel, questions: SocQuestion[], input: So
           gap: two(goal - score),
           question: weakest,
           rating: input.answers[weakest.id],
-          next: { level, name: scale[level].name, description: weakest.levels[level] },
+          aim: { level, name: scale[level].name, description: weakest.levels[level] },
         });
       };
       gap("maturity", aspect.maturity, target.maturity);

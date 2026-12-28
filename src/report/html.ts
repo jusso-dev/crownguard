@@ -5,7 +5,7 @@ import { essentialsScopeNote, gapLabels, ratingLabels } from "../engine/essentia
 import { pct } from "../engine/percent";
 import { RISK_SCALE, riskScore } from "../engine/risk";
 import { effortLabels, phases } from "../engine/roadmap";
-import { levelFor } from "../engine/soc";
+import { FIND_OUT_FIRST, levelFor } from "../engine/soc";
 import { socAspectStatus } from "../engine/socExport";
 import type { Assessment } from "../format/schema";
 import { andList, answerText, classifications, dsls, exposures, regulations, socProviders, stampText } from "../format/vocab";
@@ -286,7 +286,7 @@ function soc(s: NonNullable<ReportModel["soc"]>): Part {
   const below = (title: string, scale: number, items: typeof result.priorities) =>
     items.length > 0 &&
     html`<h3>${title}, largest gap first</h3>
-<ol>${items.map((p) => html`<li><strong>${p.aspect.name}</strong> (${p.domain}): ${p.rating === "unknown" ? "answered Unknown, scored 0" : `${one(p.score)} of ${scale}`}, target ${one(p.target)}.${p.next && ` Next level, ${p.next.name}: ${p.next.description}`}${p.question && s.notes[p.question.id] && html` <span class="typed">Note: ${s.notes[p.question.id]}</span>`}</li>`)}</ol>`;
+<ol>${items.map((p) => html`<li><strong>${p.aspect.name}</strong> (${p.domain}): ${p.rating === "unknown" ? "answered Unknown, scored 0" : `${one(p.score)} of ${scale}`}, target ${one(p.target)}.${p.rating === "unknown" && ` ${FIND_OUT_FIRST}`}${p.aim && ` Aim for ${p.aim.level}, ${p.aim.name}: ${p.aim.description}`}${p.question && s.notes[p.question.id] && html` <span class="typed">Note: ${s.notes[p.question.id]}</span>`}</li>`)}</ol>`;
   return html`<p>${socSummaryText(s)}</p>
 ${s.overallCapability !== null && html`<p>Technology and services capability averages ${one(s.overallCapability)} of 3${s.overallCapabilityTarget !== null && `, against a target of ${one(s.overallCapabilityTarget)}`}.</p>`}
 ${s.provider && html`<p>Who runs security operations: ${socProviders[s.provider]}</p>`}

@@ -5,7 +5,7 @@ import { emptyAssessment } from "../format/empty";
 import { parseAssessment } from "../format/parse";
 import { toSaveFile } from "../format/saveFile";
 import { evidenceLimits } from "../format/schema";
-import { buildScanResult, type CheckRow } from "./aggregate";
+import { buildScanResult, scanLeftovers, type CheckRow } from "./aggregate";
 import { applyScan } from "./apply";
 
 const mapping = (over: Partial<ImportMapping["mappings"][number]> = {}, checks = ["A", "B", "C"]): ImportMapping => ({
@@ -104,6 +104,27 @@ describe("what the result records", () => {
     expect(r.accounts).toEqual([{ id: "[account]", name: "[account]", findings: 1 }]);
     expect(r.warnings).toEqual(["Combined accounts: [account] and [account]."]);
     expect(JSON.stringify(r)).not.toMatch(/owner@|alice@|bob@|carol@|dave@|erin@/);
+  });
+});
+
+describe("what a scan leaves for the assessor", () => {
+  it("counts the questions it couldn't settle and names the failing checks with no question", () => {
+    const r = buildScanResult(mapping(), [row("A", "review"), row("Z", "fail")], facts);
+    expect(scanLeftovers(r)).toEqual([
+      "1 question needs your review: the scan checked it but couldn't settle an answer.",
+      "1 failing check has no question in crownguard, so it isn't in this assessment or its reports: Z.",
+    ]);
+  });
+
+  it("says where the full list is when it can't name every check", () => {
+    const r = buildScanResult(mapping(), [row("A", "pass"), ..."RSTUVWXY".split("").map((id) => row(id, "fail"))], facts);
+    expect(scanLeftovers(r)).toEqual([
+      "8 failing checks have no question in crownguard, so they aren't in this assessment or its reports: R, S, T, U, V, W and 2 more. To copy the full list, choose the scan again on the Controls step.",
+    ]);
+  });
+
+  it("says nothing when the scan settled everything", () => {
+    expect(scanLeftovers(buildScanResult(mapping(), [row("A", "pass")], facts))).toEqual([]);
   });
 });
 

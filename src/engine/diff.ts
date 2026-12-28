@@ -3,7 +3,7 @@ import type { Assessment } from "../format/schema";
 import { answerText, dayText, type Answer } from "../format/vocab";
 import { aiRegisterSummary } from "./aiRegister";
 import { e8Title, essentialEight } from "./maturity";
-import { pct } from "./percent";
+import { pct, pctChange } from "./percent";
 import {
   activeQuestions,
   assessAll,
@@ -486,12 +486,6 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
   };
 }
 
-const signedPct = (delta: number | null) => {
-  if (delta === null) return "n/a";
-  const pts = Math.round(delta * 100);
-  return pts > 0 ? `+${pts}pp` : `${pts}pp`;
-};
-
 const signedNum = (n: number, decimals = 0) => (n > 0 ? `+${n.toFixed(decimals)}` : n.toFixed(decimals));
 
 /** "Of 5 actions planned in the earlier assessment, 2 are closed, 2 are still open (1 overdue) and 1 is no longer in scope." */
@@ -506,22 +500,30 @@ export function planSummary(plan: PlanDiff): string {
   return `Of ${plan.planned} action${plan.planned === 1 ? "" : "s"} planned in the earlier assessment, ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}.`;
 }
 
+/** Gaps closed by deciding a control doesn't apply, rather than by putting it in place. */
+export const closedAsNa = (diff: AssessmentDiff) => diff.controls.closed.filter((c) => c.after === "na").length;
+
+const closedText = (diff: AssessmentDiff) => {
+  const na = closedAsNa(diff);
+  return `${diff.controls.closed.length} closed${na ? ` (${na} by marking ${na === 1 ? "it" : "them"} N/A)` : ""}`;
+};
+
 /** Human-readable plain-text summary for `cg diff --format text`. */
 export function formatDiffText(diff: AssessmentDiff): string {
   const lines: string[] = [];
   const label = diff.after.org || diff.before.org || "Assessment";
   lines.push(`${label} comparison`);
   lines.push(
-    `  Posture: ${pct(diff.posture.before, "n/a")} -> ${pct(diff.posture.after, "n/a")} (${signedPct(diff.posture.delta)})`,
+    `  Posture: ${pct(diff.posture.before, "n/a")} -> ${pct(diff.posture.after, "n/a")} (${pctChange(diff.posture.before, diff.posture.after)})`,
   );
   lines.push(
-    `  Confidence: ${pct(diff.confidence.before, "n/a")} -> ${pct(diff.confidence.after, "n/a")} (${signedPct(diff.confidence.delta)})`,
+    `  Confidence: ${pct(diff.confidence.before, "n/a")} -> ${pct(diff.confidence.after, "n/a")} (${pctChange(diff.confidence.before, diff.confidence.after)})`,
   );
   lines.push(
     `  High or extreme risks: ${diff.highOrExtreme.before} -> ${diff.highOrExtreme.after} (${signedNum(diff.highOrExtreme.delta)})`,
   );
   lines.push(
-    `  Controls: ${diff.controls.closed.length} closed, ${diff.controls.improved.length} improved, ${diff.controls.regressed.length} regressed, ${diff.controls.changed.length} other changes`,
+    `  Controls: ${closedText(diff)}, ${diff.controls.improved.length} improved, ${diff.controls.regressed.length} regressed, ${diff.controls.changed.length} other changes`,
   );
 
   const changedJewels = diff.jewels.filter((j) => j.status !== "unchanged");
@@ -570,6 +572,12 @@ export function formatDiffText(diff: AssessmentDiff): string {
     if (diff.plan.open.length > 10) lines.push(`    ... and ${diff.plan.open.length - 10} more`);
   }
 
+  if (diff.controls.closed.length) {
+    lines.push("  Closed gaps:");
+    for (const c of diff.controls.closed.slice(0, 10)) lines.push(`    ${c.id} (${c.severity}): ${answerText(c.before)} -> ${answerText(c.after)} (${c.question})`);
+    if (diff.controls.closed.length > 10) lines.push(`    ... and ${diff.controls.closed.length - 10} more`);
+  }
+
   if (diff.controls.regressed.length) {
     lines.push("  Regressed controls:");
     for (const c of diff.controls.regressed.slice(0, 10)) {
@@ -594,16 +602,16 @@ export function formatDiffMarkdown(diff: AssessmentDiff): string {
   lines.push("| Metric | Baseline | Current | Change |");
   lines.push("| --- | --- | --- | --- |");
   lines.push(
-    `| Control posture | ${pct(diff.posture.before, "n/a")} | ${pct(diff.posture.after, "n/a")} | ${signedPct(diff.posture.delta)} |`,
+    `| Control posture | ${pct(diff.posture.before, "n/a")} | ${pct(diff.posture.after, "n/a")} | ${pctChange(diff.posture.before, diff.posture.after)} |`,
   );
   lines.push(
-    `| Confidence | ${pct(diff.confidence.before, "n/a")} | ${pct(diff.confidence.after, "n/a")} | ${signedPct(diff.confidence.delta)} |`,
+    `| Confidence | ${pct(diff.confidence.before, "n/a")} | ${pct(diff.confidence.after, "n/a")} | ${pctChange(diff.confidence.before, diff.confidence.after)} |`,
   );
   lines.push(
     `| High or extreme risks | ${diff.highOrExtreme.before} | ${diff.highOrExtreme.after} | ${signedNum(diff.highOrExtreme.delta)} |`,
   );
   lines.push(
-    `| Control changes | - | - | ${diff.controls.closed.length} closed, ${diff.controls.improved.length} improved, ${diff.controls.regressed.length} regressed, ${diff.controls.changed.length} other |`,
+    `| Control changes | - | - | ${closedText(diff)}, ${diff.controls.improved.length} improved, ${diff.controls.regressed.length} regressed, ${diff.controls.changed.length} other |`,
   );
 
   const changedJewels = diff.jewels.filter((j) => j.status !== "unchanged");

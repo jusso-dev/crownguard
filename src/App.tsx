@@ -15,6 +15,7 @@ import { useNow } from "./wizard/useNow";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
 import { detectImporter, readScan } from "./imports";
+import { scanLeftovers } from "./imports/aggregate";
 import { assertAssessmentBytes, assertAssessmentText, assertImportBytes, stripBom } from "./imports/limits";
 import { backupIsEncrypted, heldOnlyHere, isEphemeralMode, otherTabSnapshot, protectionSnapshot, recoveryDownload, rehydrateNotices, storageWriteFailed, subscribeProtection, unreadableBackup } from "./wizard/persistence";
 import { alsoRemovesOtherTab, OtherTabNotice } from "./wizard/OtherTabNotice";
@@ -1164,7 +1165,7 @@ export function App() {
             ? "Add your crown jewels to score risk, or go back to edit Organisation and Environment."
             : "Name your organisation to continue."
         }`,
-        details: result.warnings,
+        details: [...scanLeftovers(result), ...(result.warnings ?? [])],
       });
     } catch (e) {
       if (seq !== openSeq.current) return;

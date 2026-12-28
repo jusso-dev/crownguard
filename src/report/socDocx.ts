@@ -463,12 +463,12 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
       table(
         [600, 2300, 1650, 5088],
         [
-          [{ text: "#" }, { text: "Aspect & Domain" }, { text: "Score / Target" }, { text: "Next Maturity Milestone" }],
+          [{ text: "#" }, { text: "Aspect & Domain" }, { text: "Score / Target" }, { text: "What To Aim For" }],
           ...soc.result.priorities.slice(0, DOCX_PRIORITIES_SHOWN).map((p, i): CellSpec[] => [
             { text: String(i + 1), bold: true, color: primary },
             { text: p.aspect.name, bold: true, subtext: p.domain },
             { text: p.rating === "unknown" ? `Unknown → ${fmt(p.target)}` : `${fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(displayGap(p.target, p.score, digits))}` },
-            { text: `${p.rating === "unknown" ? `${FIND_OUT_FIRST} ` : ""}${p.next ? `Level ${p.next.level} (${p.next.name}): ${p.next.description}` : "Advance towards target level."}` },
+            { text: `${p.rating === "unknown" ? `${FIND_OUT_FIRST} ` : ""}${p.aim ? `Level ${p.aim.level} (${p.aim.name}): ${p.aim.description}` : "Advance towards target level."}` },
           ]),
         ],
         { headerFill: primary, firstRowHeader: true },
@@ -505,11 +505,11 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
       table(
         [2400, 1750, 5488],
         [
-          [{ text: "Aspect & Domain" }, { text: "Capability / Target" }, { text: "Next Capability Milestone" }],
+          [{ text: "Aspect & Domain" }, { text: "Capability / Target" }, { text: "What To Aim For" }],
           ...soc.result.capabilityGaps.map((p): CellSpec[] => [
             { text: p.aspect.name, bold: true, subtext: p.domain },
             { text: p.rating === "unknown" ? `Unknown → ${fmt(p.target)}` : `${fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(displayGap(p.target, p.score, digits))}` },
-            { text: `${p.rating === "unknown" ? `${FIND_OUT_FIRST} ` : ""}${p.next ? `Level ${p.next.level} (${p.next.name}): ${p.next.description}` : "Expand operational coverage."}` },
+            { text: `${p.rating === "unknown" ? `${FIND_OUT_FIRST} ` : ""}${p.aim ? `Level ${p.aim.level} (${p.aim.name}): ${p.aim.description}` : "Expand operational coverage."}` },
           ]),
         ],
         { headerFill: primary, firstRowHeader: true },

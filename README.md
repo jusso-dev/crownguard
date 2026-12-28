@@ -247,7 +247,7 @@ maturity and AI use-case register sections. Every page carries your marking and 
   <tr>
     <td width="33%"><img src="docs/screenshots/20-pdf-idcf.png" alt="IDCF Data Security Level rows and each labelled crown jewel checked against IDCF Rule 2"></td>
     <td width="33%"><img src="docs/screenshots/21-pdf-soc.png" alt="SOC maturity section: radar against target, headline figures, domain table and aspect profile"></td>
-    <td width="33%"><img src="docs/screenshots/22-pdf-soc-priorities.png" alt="SOC aspect profile against target, then priorities to reach target with what the next level looks like, and capability gaps"></td>
+    <td width="33%"><img src="docs/screenshots/22-pdf-soc-priorities.png" alt="SOC aspect profile against target, then priorities to reach target with what reaching the target looks like, and capability gaps"></td>
   </tr>
   <tr>
     <td>IDCF Rule 2 check per crown jewel</td>

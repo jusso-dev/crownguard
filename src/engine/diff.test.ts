@@ -54,6 +54,7 @@ describe("assessment comparison (diffAssessments)", () => {
     expect(text).toContain("Riverbend Health comparison");
     expect(text).toContain("Posture:");
     expect(text).toContain("Controls:");
+    expect(text).toContain("Closed gaps:");
     expect(text).toContain("Regressed controls:");
     expect(text).toContain(yesIds[0]);
     expect(text).not.toContain("\u2014");
@@ -304,6 +305,14 @@ describe("planned actions in a comparison", () => {
     expect(md).toContain("## Planned actions");
     expect(md).toMatch(new RegExp(`\\| \`${later}\` .* \\| Sam \\\\\\| Ops \\| 31 March 2027 \\|`));
     expect(md).toMatch(new RegExp(`\\| \`${undated}\` .* \\| Alex Chen \\| Not set \\|`));
+  });
+
+  it("says which closed gaps were closed by marking them N/A", () => {
+    const { before, after, na, done } = quarter();
+    const text = formatDiffText(diffAssessments(catalogue, before, after, AT));
+    expect(text).toMatch(/Controls: \d+ closed \(1 by marking it N\/A\)/);
+    expect(text).toMatch(new RegExp(`${na} \\(\\w+\\): .+ -> N/A`));
+    expect(text).toMatch(new RegExp(`${done} \\(\\w+\\): .+ -> Yes`));
   });
 
   it("reads naturally for a single action", () => {

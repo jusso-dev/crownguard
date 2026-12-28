@@ -188,7 +188,7 @@ export function socDomainsTable(catalogue: Catalogue, assessment: Assessment): E
 export function socPrioritiesTable(catalogue: Catalogue, assessment: Assessment): ExportTable {
   const { soc, result } = requireSoc(catalogue, assessment);
   const decimals = soc.workbook ? 2 : 1;
-  const headers = ["Kind", "Domain", "Aspect", "Current score", "Target", "Gap", "Next level", "Guidance"];
+  const headers = ["Kind", "Domain", "Aspect", "Current score", "Target", "Gap", "Aim for level", "What it looks like"];
   const all = [...result.priorities, ...result.capabilityGaps].sort((a, b) => b.gap - a.gap);
   const rows = all.map((p) => [
     p.kind === "maturity" ? "Maturity" : "Capability",
@@ -197,8 +197,8 @@ export function socPrioritiesTable(catalogue: Catalogue, assessment: Assessment)
     p.score.toFixed(decimals),
     p.target.toFixed(decimals),
     displayGap(p.target, p.score, decimals).toFixed(decimals),
-    p.next ? `${p.next.level} (${p.next.name})` : "",
-    [p.rating === "unknown" && FIND_OUT_FIRST, p.next?.description].filter(Boolean).join(" "),
+    p.aim ? `${p.aim.level} (${p.aim.name})` : "",
+    [p.rating === "unknown" && FIND_OUT_FIRST, p.aim?.description].filter(Boolean).join(" "),
   ]);
   return { headers, rows };
 }

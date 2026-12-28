@@ -5,7 +5,7 @@ import { aiAccess, aiAutonomy, aiBases, aiData, criterionShort, aiDomains, aiLif
 import { aiFieldLabels, aiRegisterSummary, isAgentic, isValidIsoDate, shareWithDta, type AiField } from "./aiRegister";
 import { pct } from "./percent";
 import { answerCredit, assessAll } from "./risk";
-import type { Assessment } from "../format/schema";
+import type { AiUseCase, Assessment } from "../format/schema";
 
 interface RegisterTable {
   headers: string[];
@@ -44,30 +44,41 @@ interface RegisterOptions {
 /** Basis label for a readiness question, so a reader can tell a binding requirement from best-practice guidance. */
 export const basisLabel = (basis?: string) => (basis && basis in aiBases ? aiBases[basis as AiBasis] : "");
 
+/** One use case's values for the Standard's minimum fields, as text. Blank when not recorded. */
+function standardValues(e: AiUseCase): Record<AiField, string> {
+  return {
+    name: e.name,
+    reference: e.reference,
+    description: e.description,
+    technology: list(e.technology.map((t) => aiTechnologies[t])),
+    lifecycle: e.lifecycle ? aiLifecycles[e.lifecycle] : "",
+    technicalStandard: e.technicalStandard ? aiStandardUse[e.technicalStandard] : "",
+    domains: list(e.domains.map((d) => aiDomains[d])),
+    usagePatterns: list(e.usagePatterns.map((u) => aiUsagePatterns[u])),
+    ownerName: e.ownerName,
+    ownerEmail: e.ownerEmail,
+    criteria: list(e.criteria.map(criterionLabel)),
+    inherentRisk: e.inherentRisk ? aiRiskRatings[e.inherentRisk] : "",
+    residualRisk: e.residualRisk ? aiRiskRatings[e.residualRisk] : "",
+    impactAssessmentDate: e.impactAssessmentDate ?? "",
+    lastReview: e.inherentRisk === "high" ? (e.lastReview ?? "") : "",
+    nextReview: e.inherentRisk === "high" ? (e.nextReview ?? "") : "",
+  };
+}
+
+/** The Standard's minimum fields that have a value for this use case, in its order. */
+export function recordedFields(e: AiUseCase): { field: AiField; label: string; value: string }[] {
+  const values = standardValues(e);
+  return standardFields.filter((f) => values[f].trim()).map((field) => ({ field, label: aiFieldLabels[field], value: values[field] }));
+}
+
 /** The register as rows an agency can paste into its own: the Standard's fields first, in its order, then crownguard's. */
 export function registerTable(catalogue: Catalogue, assessment: Assessment, opts: RegisterOptions = {}): RegisterTable {
   const asAt = opts.asAt ?? new Date();
   const summary = aiRegisterSummary(catalogue, assessment, assessAll(catalogue, assessment), asAt);
   const rows = summary.entries.map((r) => {
     const e = r.entry;
-    const standard: Record<AiField, string> = {
-      name: e.name,
-      reference: e.reference,
-      description: e.description,
-      technology: list(e.technology.map((t) => aiTechnologies[t])),
-      lifecycle: e.lifecycle ? aiLifecycles[e.lifecycle] : "",
-      technicalStandard: e.technicalStandard ? aiStandardUse[e.technicalStandard] : "",
-      domains: list(e.domains.map((d) => aiDomains[d])),
-      usagePatterns: list(e.usagePatterns.map((u) => aiUsagePatterns[u])),
-      ownerName: e.ownerName,
-      ownerEmail: e.ownerEmail,
-      criteria: list(e.criteria.map(criterionLabel)),
-      inherentRisk: e.inherentRisk ? aiRiskRatings[e.inherentRisk] : "",
-      residualRisk: e.residualRisk ? aiRiskRatings[e.residualRisk] : "",
-      impactAssessmentDate: e.impactAssessmentDate ?? "",
-      lastReview: e.inherentRisk === "high" ? (e.lastReview ?? "") : "",
-      nextReview: e.inherentRisk === "high" ? (e.nextReview ?? "") : "",
-    };
+    const standard = standardValues(e);
     return [
       ...standardFields.map((f) => standard[f]),
       // Anything but "gives output only" is treated as an agent, so its questions are asked, but that isn't an answer.

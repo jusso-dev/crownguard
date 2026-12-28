@@ -6,6 +6,7 @@ import type { ReactElement } from "react";
 import { beforeAll, describe, expect, it } from "vitest";
 import { catalogue } from "../content/catalogue";
 import { exampleEntries } from "../engine/aiExamples";
+import { recordedFields } from "../engine/aiExport";
 import { emptyAssessment } from "../format/empty";
 import type { Assessment } from "../format/schema";
 import type { SocAnswer } from "../format/vocab";
@@ -498,6 +499,31 @@ describe("standalone AI register report", () => {
     expect(text).toMatch(/Generated: \d{1,2} \w+ \d{4}/);
     for (const absent of ["Risk register", "Remediation roadmap", "Essential Eight", "Crown-jewel register", "Executive summary", "Framework alignment", "SOC maturity"])
       expect(text, `should not contain ${absent}`).not.toContain(absent);
+  }, 120_000);
+
+  it("holds every one of the Standard's minimum fields that was recorded", async () => {
+    const a = standaloneAssessment(false);
+    a.aiRegister!.entries = [
+      {
+        ...a.aiRegister!.entries[0],
+        reference: "AI-0042",
+        technology: ["generative-ai"],
+        technicalStandard: "partially-applied",
+        ownerName: "Priya Nair",
+        ownerEmail: "priya.nair@agency.example",
+        inherentRisk: "high",
+        residualRisk: "medium",
+        impactAssessmentDate: "2026-07-02",
+        lastReview: "2026-08-03",
+        nextReview: "2027-08-04",
+      },
+    ];
+    const text = await pdfText(a, "ai-register");
+    for (const { label, value } of recordedFields(a.aiRegister!.entries[0])) {
+      if (/^\d{4}-/.test(value)) continue;
+      expect(text, label).toContain(value);
+    }
+    for (const phrase of ["Accountable use case owner (email address)", "Usage pattern", "2 July 2026", "3 August 2026", "4 August 2027"]) expect(text, phrase).toContain(phrase);
   }, 120_000);
 
   it("labels example entries as examples only while any are loaded", async () => {
