@@ -2,9 +2,10 @@ import { createElement, type ReactElement } from "react";
 import type { DocumentProps } from "@react-pdf/renderer";
 import type { Catalogue } from "../content/schema";
 import type { Assessment } from "../format/schema";
+import type { SocGroupInput } from "../format/socGroup";
 import { AiRegisterDocument, ReportDocument, SocDocument, SocGroupDocument } from "./Document";
 import { buildAiRegisterReport, buildReport, buildSocReport } from "./model";
-import { buildSocGroupReport, type SocGroupInput } from "./socGroupReport";
+import { buildSocGroupReport } from "./socGroupReport";
 
 /** The full crown-jewel report, the standalone AI use-case register, or the standalone SOC maturity report. */
 export type PdfKind = "report" | "ai-register" | "soc";

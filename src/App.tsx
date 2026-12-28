@@ -14,6 +14,7 @@ import { draftNote, draftsLeftOut, hasDrafts, mayDiscardDraft } from "./wizard/d
 import { useNow } from "./wizard/useNow";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
+import { isSocGroupFile } from "./format/socGroup";
 import { detectImporter, readScan } from "./imports";
 import { scanLeftovers } from "./imports/aggregate";
 import { assertAssessmentBytes, assertAssessmentText, assertImportBytes, stripBom } from "./imports/limits";
@@ -33,7 +34,7 @@ import { hasProgress, hasWork, sameWork, storageAvailable, useReachable, useStep
 import { currentStep, modeOf, stepIndex, stepsFor, stepsOf, type StepId } from "./wizard/flow";
 import { Button, Card, Field, inputClass } from "./wizard/ui";
 import { forgetProgress } from "./wizard/unlock";
-import { fileNames, OPEN_FILE_EVENT } from "./wizard/files";
+import { fileNames, OPEN_FILE_EVENT, requestSocGroup, SOC_GROUP_EVENT } from "./wizard/files";
 import { platform, type OpenedFile, type SaveTo } from "./platform";
 import { OrgStep } from "./wizard/steps/OrgStep";
 import { EnvironmentStep } from "./wizard/steps/EnvironmentStep";
@@ -48,6 +49,7 @@ import { relativeTime } from "./wizard/time";
 import { HERE, THIS } from "./wizard/where";
 
 /** Desktop-only settings and recent files. Folded away at build time on the web, so the web bundle doesn't carry it. */
+const SocGroup = lazy(() => import("./wizard/SocGroup"));
 const DesktopPanel = import.meta.env.MODE === "desktop" ? lazy(() => import("./wizard/DesktopPanel")) : null;
 
 
@@ -110,6 +112,13 @@ const linkedStandalone: Exclude<Mode, "full"> | null = (() => {
   if (!mode) return null;
   history.replaceState(null, "", window.location.pathname + window.location.search);
   return mode;
+})();
+
+/** `#/soc-report` opens the screen that combines SOC-CMM assessments, whatever else is open. */
+const linkedSocGroup = (() => {
+  if (window.location.hash !== "#/soc-report") return false;
+  history.replaceState(null, "", window.location.pathname + window.location.search);
+  return true;
 })();
 
 /** A message in the header bar. `details` are the individual problems; `actions` are what the user can do about it. */
@@ -189,7 +198,9 @@ function SaveStatus({
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-function useDocumentTitle(screen: "start" | "resume" | "wizard", stepName: string, orgName: string, locked: boolean) {
+type Screen = "start" | "resume" | "wizard" | "soc-group";
+
+function useDocumentTitle(screen: Screen, stepName: string, orgName: string, locked: boolean) {
   useEffect(() => {
     if (locked) {
       document.title = "Enter passphrase | crownguard";
@@ -197,6 +208,7 @@ function useDocumentTitle(screen: "start" | "resume" | "wizard", stepName: strin
     }
     const org = orgName.trim() || "New assessment";
     if (screen === "start") document.title = `Start | ${org} | crownguard`;
+    else if (screen === "soc-group") document.title = "Combine SOC-CMM assessments | crownguard";
     else if (screen === "resume") document.title = `Welcome back | ${org} | crownguard`;
     else document.title = `${stepName} | ${org} | crownguard`;
   }, [screen, stepName, orgName, locked]);
@@ -453,6 +465,9 @@ function StartCard({
                     <Button variant="ghost" disabled={busy} onClick={() => onPick(item.choice)}>
                       {item.action}
                     </Button>
+                    <Button variant="ghost" disabled={busy} onClick={requestSocGroup}>
+                      Combine several in one report
+                    </Button>
                     <input
                       ref={socInput}
                       type="file"
@@ -650,7 +665,9 @@ export function App() {
   const [pendingEncrypted, setPendingEncrypted] = useState<{ id: number; envelope: unknown } | null>(null);
   const [startImport, setStartImport] = useState<StartImportState>(null);
   const startImportBusy = useRef(false);
-  const [screen, setScreen] = useState<"start" | "resume" | "wizard">("start");
+  const [screen, setScreen] = useState<Screen>("start");
+  /** Where Back goes from the combined SOC report, which can be opened from anywhere. */
+  const beforeSocGroup = useRef<Screen>("start");
   const [fileSave, setFileSave] = useState<{ file: string; at: string; downloaded: boolean }>();
   const [saver] = useState(() => platform.createFileSaver());
   /** The assessment as its file last held it, from a save or from opening it; undefined when it was never in one. */
@@ -692,6 +709,20 @@ export function App() {
     return () => observer.disconnect();
   }, [hydrated, locked]);
 
+  const openSocGroup = useEffectEvent(() => {
+    setNotice(undefined);
+    setScreen((now) => {
+      if (now !== "soc-group") beforeSocGroup.current = now;
+      return "soc-group";
+    });
+    window.scrollTo(0, 0);
+  });
+  useEffect(() => {
+    const open = () => openSocGroup();
+    window.addEventListener(SOC_GROUP_EVENT, open);
+    return () => window.removeEventListener(SOC_GROUP_EVENT, open);
+  }, []);
+
   // Deep link: start the standalone register only when hydration finds no progress (ResumeCard asks otherwise).
   const linked = useRef(false);
   useEffect(() => {
@@ -713,6 +744,7 @@ export function App() {
       } else {
         setScreen("start");
       }
+      if (linkedSocGroup && !hasLockedEnvelope()) openSocGroup();
     };
     if (useStore.persist.hasHydrated()) finish();
     return useStore.persist.onFinishHydration(finish);
@@ -915,6 +947,10 @@ export function App() {
   }
 
   function openAssessmentJson(raw: unknown, opened?: OpenedFile, passphrase?: string) {
+    if (opened && isSocGroupFile(raw)) {
+      setNotice({ kind: "error", text: `${opened.name} is a saved SOC report set, not an assessment. To use it, add it on the Combine SOC-CMM assessments screen.`, actions: [{ label: "Go there", onClick: requestSocGroup }] });
+      return;
+    }
     if (opened && detectSchemaVersion(raw) === undefined) {
       notAnAssessment(opened);
       return;
@@ -1304,10 +1340,11 @@ export function App() {
             <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-7 w-7 shrink-0" />
             <div className="min-w-0">
               <div className="font-display text-[0.9375rem] font-semibold leading-tight tracking-[-0.01em] text-ink">crownguard</div>
-              <SaveStatus persisted={persisted} ephemeral={ephemeral} fileSave={fileSave} />
+              {screen !== "soc-group" && <SaveStatus persisted={persisted} ephemeral={ephemeral} fileSave={fileSave} />}
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          {/* These act on the open assessment, which isn't what the combined report is showing. */}
+          <div className={screen === "soc-group" ? "hidden" : "flex flex-wrap gap-2"}>
             <Button
               variant="secondary"
               disabled={readOnly}
@@ -1378,7 +1415,18 @@ export function App() {
         )}
       </header>
 
-      {screen === "resume" ? (
+      {screen === "soc-group" ? (
+        <main id="main-content" tabIndex={-1} className="px-4 py-10 outline-none sm:px-6">
+          <Suspense fallback={<p className="mx-auto max-w-4xl text-sm text-muted">Loading…</p>}>
+            <SocGroup
+              onBack={() => {
+                setScreen(beforeSocGroup.current);
+                requestAnimationFrame(() => document.getElementById("step-heading")?.focus());
+              }}
+            />
+          </Suspense>
+        </main>
+      ) : screen === "resume" ? (
         <main id="main-content" tabIndex={-1} className="px-4 py-10 outline-none sm:px-6">
           <ResumeCard
             onContinue={() => {

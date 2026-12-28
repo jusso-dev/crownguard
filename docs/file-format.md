@@ -161,3 +161,11 @@ If you write `.crownguard.json` files yourself (the Hermes `crown-jewel-risk-ass
 1. Set `schemaVersion: 7` and fill in `savedBy`.
 2. Validate against the published JSON Schema before writing.
 3. Don't drop fields you don't recognise. crownguard keeps them, so keep them too.
+
+## SOC report sets
+
+**Save this set** on the Combine SOC-CMM assessments screen writes a different file, marked by
+`"crownguardSocReport": 1`. It holds the report's organisation, branding, view (`teams` or `time`) and introduction, and
+for each assessment its name, date, context and `soc` scores in the same form as above. Nothing else is copied from the
+files the scores came from: no crown jewels, answers or notes about other controls. It isn't encrypted, even when a file
+it was made from was. The format is in `src/format/socGroup.ts`.

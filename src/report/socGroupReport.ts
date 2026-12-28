@@ -1,20 +1,10 @@
 import type { Catalogue, SocModel, Source } from "../content/schema";
 import { aspectLevel, firstStep, levelName, unratedText } from "../engine/soc";
-import { socGroup, type SocGroupResult, type SocGroupView } from "../engine/socGroup";
+import { socGroup, type SocGroupResult } from "../engine/socGroup";
 import { emptyAssessment } from "../format/empty";
-import type { Assessment } from "../format/schema";
+import type { SocGroupInput } from "../format/socGroup";
 import { dayText, isIsoDate, socProviders } from "../format/vocab";
 import { buildSocReport, type DocumentHeader, type SocSlice } from "./model";
-
-/** What the user gathered: two or more assessments with SOC scores, and the words that explain them. */
-export interface SocGroupInput {
-  org: string;
-  branding: Assessment["branding"];
-  view: SocGroupView;
-  /** The author's own introduction: why these were done, and what the reader should decide. */
-  about: string;
-  entries: { label: string; date?: string; context: string; assessment: Assessment }[];
-}
 
 interface SocGroupPart {
   label: string;
@@ -73,7 +63,7 @@ export function buildSocGroupReport(catalogue: Catalogue, input: SocGroupInput, 
   const cover = { ...emptyAssessment(), branding: input.branding };
   cover.org.name = input.org;
   const { header, sources } = buildSocReport(catalogue, cover, generatedAt);
-  const entries = input.entries.map((e) => ({ ...e, label: e.label.trim() || "Untitled assessment", date: e.date && isIsoDate(e.date) ? e.date : undefined, soc: buildSocReport(catalogue, e.assessment, generatedAt).soc }));
+  const entries = input.entries.map((e) => ({ ...e, label: e.label.trim() || "Untitled assessment", date: e.date && isIsoDate(e.date) ? e.date : undefined, soc: buildSocReport(catalogue, { ...emptyAssessment(), soc: e.soc }, generatedAt).soc }));
   const digits = entries.some((e) => e.soc.workbook) ? 2 : 1;
   const say = (n: number | null) => (n === null ? "–" : n.toFixed(digits));
   const group = socGroup(

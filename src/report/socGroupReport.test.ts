@@ -4,20 +4,20 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { emptyAssessment } from "../format/empty";
-import type { Assessment } from "../format/schema";
+import type { SocGroupInput, SocScores } from "../format/socGroup";
 import type { SocRating } from "../format/vocab";
 import { registerFontsFromDisk } from "./fonts";
 import { socGroupDocument } from "./render";
 import { buildSocGroupDocx } from "./socGroupDocx";
-import { buildSocGroupReport, type SocGroupInput } from "./socGroupReport";
+import { buildSocGroupReport } from "./socGroupReport";
 
 const { catalogue } = loadCatalogueFromDisk();
 const { questions } = catalogue.soc!;
 const AT = new Date("2026-12-28T06:00:00Z");
 
-function rated(rating: SocRating, notRated = 0): Assessment {
+function rated(rating: SocRating, notRated = 0): SocScores {
   const answers = Object.fromEntries(questions.slice(notRated).map((q) => [q.id, Math.min(rating, q.kind === "capability" ? 3 : 5) as SocRating]));
-  return { ...emptyAssessment(), mode: "soc", soc: { answers, outOfScope: [] } };
+  return { answers, outOfScope: [] };
 }
 
 const input = (over: Partial<SocGroupInput> = {}): SocGroupInput => ({
@@ -26,9 +26,9 @@ const input = (over: Partial<SocGroupInput> = {}): SocGroupInput => ({
   view: "teams",
   about: "Decide where next year's funding goes.",
   entries: [
-    { label: "Sydney", date: "2026-11-12", context: "Runs around the clock.\nNew SIEM & sensors.", assessment: rated(4) },
-    { label: "Perth", date: "2026-10-02", context: "", assessment: rated(2, 1) },
-    { label: "  ", date: "not a date", context: "Managed by <Acme>.", assessment: rated(1) },
+    { label: "Sydney", date: "2026-11-12", context: "Runs around the clock.\nNew SIEM & sensors.", soc: rated(4) },
+    { label: "Perth", date: "2026-10-02", context: "", soc: rated(2, 1) },
+    { label: "  ", date: "not a date", context: "Managed by <Acme>.", soc: rated(1) },
   ],
   ...over,
 });
@@ -89,14 +89,14 @@ describe("the combined SOC report", () => {
 
   it("shows two decimals when any score came from a workbook, and that workbook's own context", () => {
     const wb = rated(2);
-    wb.soc!.workbook = {
+    wb.workbook = {
       fileName: "perth.xlsx",
       importedAt: AT.toISOString(),
       version: "2.3.1",
       profile: { scope: "West coast only", assessors: "Internal audit" },
       domains: [{ id: "business", name: "Business", maturity: 1.85, targetMaturity: 3, capability: null, aspects: [{ id: "drivers", name: "Business drivers", maturity: 1.85, capability: null, inScope: true }] }],
     };
-    const r = buildSocGroupReport(catalogue, input({ entries: [input().entries[0], { label: "Perth", date: "2026-10-02", context: "", assessment: wb }] }), AT);
+    const r = buildSocGroupReport(catalogue, input({ entries: [input().entries[0], { label: "Perth", date: "2026-10-02", context: "", soc: wb }] }), AT);
     expect(r.glance.map((g) => g.maturity)).toEqual(["4.00", "1.85"]);
     expect(r.parts[1].profile).toEqual(expect.arrayContaining([["Scope", "West coast only"], ["Assessed by", "Internal audit"], ["Source", "perth.xlsx (SOC-CMM v2.3.1)"]]));
   });

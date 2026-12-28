@@ -1,4 +1,5 @@
 import type { SocModel } from "../content/schema";
+import type { SocGroupView } from "../format/socGroup";
 import { andList } from "../format/vocab";
 import { levelName, type SocResult } from "./soc";
 
@@ -16,9 +17,6 @@ export interface SocGroupEntry {
   /** Scored in an official SOC-CMM workbook, rather than with crownguard's own questions. */
   fromWorkbook: boolean;
 }
-
-/** Different teams assessed around the same time, or the same SOC assessed again. */
-export type SocGroupView = "teams" | "time";
 
 interface DomainRow {
   id: string;

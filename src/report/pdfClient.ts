@@ -1,4 +1,6 @@
 import type { Assessment } from "../format/schema";
+import type { SocGroupInput } from "../format/socGroup";
+import type { PdfJob } from "./browserPdf";
 import type { PdfWorkerRequest, PdfWorkerResponse } from "./pdf.worker";
 import type { PdfKind } from "./render";
 
@@ -19,10 +21,10 @@ function getWorker(): Worker | null {
   return worker;
 }
 
-function renderInWorker(kind: PdfKind, assessment: Assessment, generatedAt: Date): Promise<Blob> {
+function renderInWorker(job: PdfJob, generatedAt: Date): Promise<Blob> {
   const w = getWorker();
   if (!w) return Promise.reject(new Error("PDF worker unavailable"));
-  const message: PdfWorkerRequest = { id: nextId++, kind, assessment, generatedAt: generatedAt.toISOString() };
+  const message: PdfWorkerRequest = { id: nextId++, job, generatedAt: generatedAt.toISOString() };
   return new Promise<Blob>((resolve, reject) => {
     const done = () => {
       w.removeEventListener("message", onMessage);
@@ -68,14 +70,19 @@ function publishPath(path: PdfRenderPath) {
  * Render a PDF, in a module worker when possible so the page stays responsive. Falls back to the main thread when the
  * worker can't start or a worker render fails (react-pdf's layout engine doesn't run in every worker).
  */
-export async function renderPdf(kind: PdfKind, assessment: Assessment, generatedAt = new Date()): Promise<Blob> {
+export const renderPdf = (kind: PdfKind, assessment: Assessment, generatedAt = new Date()) => renderJob({ kind, assessment }, generatedAt);
+
+/** Several SOC assessments in one PDF. */
+export const renderSocGroupPdf = (input: SocGroupInput, generatedAt = new Date()) => renderJob({ kind: "soc-group", input }, generatedAt);
+
+async function renderJob(job: PdfJob, generatedAt: Date): Promise<Blob> {
   try {
-    const blob = await renderInWorker(kind, assessment, generatedAt);
+    const blob = await renderInWorker(job, generatedAt);
     publishPath("worker");
     return blob;
   } catch {
     publishPath("main-thread");
     const { renderPdfBlob } = await import("./browserPdf");
-    return renderPdfBlob(kind, assessment, generatedAt);
+    return renderPdfBlob(job, generatedAt);
   }
 }

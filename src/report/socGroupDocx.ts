@@ -1,7 +1,8 @@
 import type { Catalogue } from "../content/schema";
+import type { SocGroupInput } from "../format/socGroup";
 import { stampText } from "../format/vocab";
 import { buildDocx, bullet, docxColours, logoDrawing, para, run, table, type CellSpec } from "./docx";
-import { aboutGroup, buildSocGroupReport, groupLead, SHARED_GAPS_SHOWN, sharedGapScores, sharedGapsText, type SocGroupInput, type SocGroupReportModel } from "./socGroupReport";
+import { aboutGroup, buildSocGroupReport, groupLead, SHARED_GAPS_SHOWN, sharedGapScores, sharedGapsText, type SocGroupReportModel } from "./socGroupReport";
 
 /** The printable width of an A4 page, in twips. */
 const WIDTH = 9638;
