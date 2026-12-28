@@ -158,7 +158,8 @@ function cautionsOf(entries: SocGroupEntry[]): string[] {
       `${labels(own)} ${own.length === 1 ? "was" : "were"} rated with crownguard's own, shorter questions. ${own.length === 1 ? "That score is" : "Those scores are"} indicative, and not comparable with the full SOC-CMM ${official.length === 1 ? "score" : "scores"} for ${labels(official)}. Use this report to see where to look, not to rank them.`,
     );
   else if (own.length) cautions.push("They were all rated with crownguard's own questions, aligned to SOC-CMM. The scores are indicative, not formal SOC-CMM scores.");
-  const versions = [...new Set(entries.map((e) => e.version))];
+  // 2.4 and 2.4.2 are the same model: only the tool was updated.
+  const versions = [...new Set(entries.map((e) => e.version.split(".").slice(0, 2).join(".")))];
   if (versions.length > 1) cautions.push(`They follow different versions of SOC-CMM (${andList(versions.sort())}), so an aspect may be defined or weighted differently.`);
   const outOf = entries.map((e) => new Set(e.result.domains.flatMap((d) => d.aspects.filter((a) => !a.inScope).map((a) => `${d.id}/${a.id}`))));
   if (outOf.some((s) => s.size !== outOf[0].size || [...s].some((id) => !outOf[0].has(id))))

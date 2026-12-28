@@ -81,7 +81,7 @@ test("a saved set reopens as it was left, and holds no crown jewels from the fil
   await addFiles(page, [json(set.name, set.bytes.toString("utf8"))]);
   await expect(page.getByLabel("Name in the report").first()).toHaveValue("November 2026");
   await expect(page.getByRole("radio", { name: /One SOC over time/ })).toBeChecked();
-  await expect(page.getByTestId("soc-group-preview")).toContainText("on 16 April 2026 to");
+  await expect(page.getByTestId("soc-group-preview")).toContainText("These assessments were scored in different ways, so this report can't say whether maturity rose or fell.");
 });
 
 test("files that can't be used are named, and a protected one asks for its passphrase", async ({ page }) => {

@@ -142,6 +142,12 @@ describe("combining SOC assessments", () => {
     expect([isBelow(2.999, 3, 2), isBelow(2.99, 3, 2), isBelow(2.96, 3, 1)]).toEqual([false, true, false]);
   });
 
+  it("doesn't call an update to the tool a different version of the model", () => {
+    const at = (version: string) => entry(version, 3, { version, fromWorkbook: true });
+    expect(socGroup(model, [at("2.4"), at("2.4.2")], "teams").cautions).toEqual([]);
+    expect(socGroup(model, [at("2.3.1"), at("2.4.2")], "teams").cautions).toEqual([expect.stringContaining("(2.3 and 2.4)")]);
+  });
+
   it("warns when only the capability targets differ", () => {
     const [a, b] = [entry("A", 3, { fromWorkbook: true }), entry("B", 3, { fromWorkbook: true })];
     b.result.domains.find((d) => d.target.capability !== undefined)!.target.capability = 1;
