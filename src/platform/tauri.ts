@@ -117,19 +117,28 @@ async function readOpened(path: string): Promise<OpenedFile> {
 /** `.crownguard.json` save: a native dialog the first time, then straight back to the same file, like ⌘/Ctrl S in any app. */
 export function createNativeFileSaver(): FileSaver {
   let path: string | null = null;
+  let known: string | undefined;
   return {
     reset() {
       path = null;
+      known = undefined;
     },
     get fileName() {
       return path ? basename(path) : undefined;
     },
     adopt(file) {
-      if (file.path) path = file.path;
+      if (!file.path) return;
+      path = file.path;
+      known = file.text;
     },
-    async save(suggestedName, contents): Promise<SaveResult> {
-      const reused = path !== null;
-      const target = path ?? (await save({ defaultPath: suggestedName, filters: [ASSESSMENT_FILTER] }));
+    async save(suggestedName, contents, to = "same"): Promise<SaveResult> {
+      const reused = path !== null && to !== "elsewhere";
+      if (path && reused && to === "same") {
+        // A file that can't be read has moved or gone, which the write below finds out and handles.
+        const now = await readTextFile(path).catch(() => undefined);
+        if (now !== undefined && now !== known) return { kind: "changed", file: basename(path) };
+      }
+      const target = (reused ? path : null) ?? (await save({ defaultPath: suggestedName, filters: [ASSESSMENT_FILTER] }));
       if (!target) return { kind: "cancelled" };
       try {
         await writeTextFile(target, contents);
@@ -139,6 +148,7 @@ export function createNativeFileSaver(): FileSaver {
         return { kind: "failed", file: basename(target), error: describe(e) };
       }
       path = target;
+      known = contents;
       await recordRecent(target, contents);
       return { kind: "saved", file: basename(target), reused };
     },

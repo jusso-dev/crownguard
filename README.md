@@ -45,7 +45,8 @@ logo and colours.
   offers the SOC Word (`.docx`), CSV and XLSX downloads and the AI register CSV and XLSX downloads.
 - **Save and come back.** Progress saves automatically in your browser as you go. Return later and you pick up on the
   same step and section. **Save file** (or Ctrl/⌘ S) writes a `.crownguard.json` copy without moving you off the
-  question you're on; in Chrome and Edge later saves update the same file. **Open file** carries on from a saved copy,
+  question you're on; in Chrome and Edge later saves update the same file, and ask first if something else changed it.
+  **Open file** carries on from a saved copy,
   including older ones: open it, add a logo or ABN, and regenerate the report. If the assessment you have open may not
   be saved to a file, it asks before replacing it.
 - **Optional scan import.** Already run a scanner? Import its results on the Controls step to pre-fill answers where its
@@ -398,7 +399,7 @@ See [docs/cli.md](docs/cli.md) for every command, exit codes, and how to replace
 
 crownguard also comes as an offline desktop app for macOS, Windows and Linux, built with Tauri v2 from the same code.
 It keeps assessments in local files and a local SQLite database instead of browser storage, saves through the system's
-own dialogs (Ctrl/⌘ S saves back to the same file), and makes no network connections at all unless you turn on the
+own dialogs (Ctrl/⌘ S saves back to the same file, and asks first if something else changed it), and makes no network connections at all unless you turn on the
 optional update check. Files move freely between the web and desktop apps.
 
 ```sh
