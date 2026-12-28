@@ -2,7 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { catalogue } from "../content/catalogue";
 import { socGroupLimits, toSocGroupFile, type SocGroupView } from "../format/socGroup";
 import { platform } from "../platform";
-import { buildSocGroupReport } from "../report/socGroupReport";
+import { andList } from "../format/vocab";
+import { buildSocGroupReport, profileOf } from "../report/socGroupReport";
 import { confirmAction } from "./confirmAction";
 import { fileNames } from "./files";
 import { readLogo } from "./LogoField";
@@ -27,27 +28,26 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
   const logoInput = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [locked, setLocked] = useState<Locked[]>([]);
   const [working, setWorking] = useState<Output>();
   const [done, setDone] = useState<string>();
   const [error, setError] = useState<string>();
   const [logoError, setLogoError] = useState<string>();
   const { entries, branding } = draft;
-  const ready = entries.length >= 2;
+  const enough = entries.length >= 2;
+  // Without every date, "over time" would be a guess, and could turn an improvement into a decline.
+  const undated = draft.view === "time" ? entries.filter((e) => !e.date) : [];
+  const ready = enough && undated.length === 0;
+  const todo = !enough
+    ? "Add at least two assessments to build the report."
+    : undated.length
+      ? `To show change over time, add the date assessed for ${andList(undated.map((e) => e.label.trim() || "the unnamed assessment"))}.`
+      : undefined;
   const report = useMemo(() => (ready ? buildSocGroupReport(catalogue, toInput(draft)) : undefined), [ready, draft]);
 
   // The screen loads on demand, so it takes focus itself once it's there.
   useEffect(() => heading.current?.focus(), []);
-
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (!socGroupUnsaved()) return;
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, []);
 
   /** Put what was read into the set. */
   async function take(source: Exclude<SocSource, Locked>) {
@@ -66,16 +66,21 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
     setReading(true);
     setDone(undefined);
     const failed: string[] = [];
+    const toCheck: string[] = [];
     for (const file of files) {
       try {
         const source = await readSocSource(file);
         if (source.kind === "locked") setLocked((l) => [...l, source]);
-        else await take(source);
+        else {
+          await take(source);
+          if (source.kind === "entry" && source.warning) toCheck.push(source.warning);
+        }
       } catch (e) {
         failed.push(`Couldn't add ${file.name}: ${(e as Error).message.replace(/\.$/, "")}.`);
       }
     }
     setProblems(failed);
+    setWarnings(toCheck);
     setReading(false);
   }
 
@@ -152,6 +157,13 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
           <div role="alert" className="mt-3 space-y-1 text-sm text-danger">
             {problems.map((p) => (
               <p key={p}>{p}</p>
+            ))}
+          </div>
+        )}
+        {warnings.length > 0 && (
+          <div role="status" className="mt-3 space-y-1 text-sm text-warn">
+            {warnings.map((w) => (
+              <p key={w}>{w}</p>
             ))}
           </div>
         )}
@@ -245,6 +257,12 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
             </div>
           </Card>
 
+          {enough && !report && (
+            <Card>
+              <h2 className="text-base font-semibold">Main findings</h2>
+              <p className="mt-2 text-sm text-ink-2">{todo}</p>
+            </Card>
+          )}
           {report && (
             <Card data-testid="soc-group-preview">
               <h2 className="text-base font-semibold">Main findings</h2>
@@ -258,7 +276,7 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
                   <thead className="mono-label text-left text-muted [&_th]:pb-2 [&_th]:pr-4 [&_th]:font-medium">
                     <tr>
                       <th scope="col">Assessment</th>
-                      <th scope="col">Maturity</th>
+                      <th scope="col">Overall</th>
                       {report.group.domains.map((d) => (
                         <th scope="col" key={d.id}>{d.name}</th>
                       ))}
@@ -269,7 +287,7 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
                       <tr key={i}>
                         <th scope="row" className="text-left font-medium text-ink">
                           {g.label}
-                          <span className="block text-xs font-normal text-muted">{g.date}</span>
+                          <span className="block text-xs font-normal text-muted">{g.date} · {g.basis}</span>
                         </th>
                         <td className="font-medium text-ink">{g.maturity}</td>
                         {report.group.domains.map((d) => {
@@ -303,7 +321,7 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
 
           <Card>
             <h2 className="text-base font-semibold">Share it</h2>
-            {!ready && <p className="mt-2 text-sm text-ink-2">Add at least two assessments to build the report.</p>}
+            {todo && <p className="mt-2 text-sm text-ink-2">{todo}</p>}
             <div className="mt-3 flex flex-wrap gap-3">
               <Button disabled={!ready || !!working} loading={working === "pdf"} onClick={() => void make("pdf")}>
                 Download PDF
@@ -339,7 +357,8 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
 function Entry({ entry: e, index, count, ordered }: { entry: SocGroupDraft; index: number; count: number; ordered: boolean }) {
   const { edit, move, remove } = useSocGroup();
   const name = e.label.trim() || `Assessment ${index + 1}`;
-  const scope = e.soc.workbook?.profile?.scope;
+  const included = profileOf(e.soc);
+  const notes = e.soc.workbook?.profile?.notes;
   return (
     <li className="rounded-[var(--radius-control)] border border-rule bg-paper p-4">
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
@@ -355,11 +374,31 @@ function Entry({ entry: e, index, count, ordered }: { entry: SocGroupDraft; inde
           <textarea className={`${inputClass} min-h-20`} maxLength={socGroupLimits.context} value={e.context} onChange={(x) => edit(e.id, { context: x.target.value })} />
         </Field>
       </div>
+      {notes && (
+        <div className="mt-3 rounded-[var(--radius-control)] border border-rule bg-surface p-3">
+          <p className="text-xs font-medium text-ink">Notes in the workbook</p>
+          <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-line text-xs leading-relaxed text-ink-2">{notes}</p>
+          <label className="mt-2 flex items-center gap-2 text-sm text-ink">
+            <input type="checkbox" checked={e.includeNotes ?? false} onChange={(x) => edit(e.id, { includeNotes: x.target.checked || undefined })} />
+            Print these notes in the report
+          </label>
+        </div>
+      )}
+      {included.length > 0 && (
+        <details className="mt-3 text-xs">
+          <summary className="cursor-pointer font-medium text-ink-2">Also printed from this file ({included.length})</summary>
+          <dl className="mt-2 space-y-1 text-ink-2">
+            {included.map(([label, value]) => (
+              <div key={label}>
+                <dt className="inline font-medium text-ink">{label}: </dt>
+                <dd className="inline">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="min-w-0 flex-1 basis-60 text-xs text-muted">
-          {e.soc.workbook ? `From ${e.soc.workbook.fileName}.` : "Scored with crownguard's own questions."}
-          {scope && ` The workbook's scope and notes are included.`}
-        </p>
+        <p className="min-w-0 flex-1 basis-60 text-xs text-muted">{e.soc.workbook ? `From ${e.soc.workbook.fileName}.` : "Rated with crownguard's own questions."}</p>
         <div className="flex flex-wrap gap-1">
           {ordered && count > 1 && (
             <>
@@ -371,7 +410,9 @@ function Entry({ entry: e, index, count, ordered }: { entry: SocGroupDraft; inde
               </Button>
             </>
           )}
-          <Button variant="ghost" aria-label={`Remove ${name}`} onClick={() => remove(e.id)}>
+          <Button variant="ghost" aria-label={`Remove ${name}`} onClick={async () => {
+              if (!e.context.trim() || (await confirmAction(`Remove ${name}? The context you wrote for it will be removed too.`))) remove(e.id);
+            }}>
             Remove
           </Button>
         </div>

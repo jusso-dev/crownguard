@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { emptyAssessment } from "../format/empty";
 import type { Assessment } from "../format/schema";
-import type { SocGroupInput, SocGroupItem } from "../format/socGroup";
+import { socGroupLimits, type SocGroupInput, type SocGroupItem } from "../format/socGroup";
+import { dayText } from "../format/vocab";
 
 /** An assessment in the set being put together. `id` is only for this session. */
 export type SocGroupDraft = SocGroupItem & { id: string };
@@ -17,7 +18,7 @@ interface State {
    * has them. The same results are never added twice.
    */
   add: (entry: SocGroupItem, from: Assessment) => void;
-  edit: (id: string, patch: Partial<Pick<SocGroupItem, "label" | "date" | "context">>) => void;
+  edit: (id: string, patch: Partial<Pick<SocGroupItem, "label" | "date" | "context" | "includeNotes">>) => void;
   move: (id: string, by: -1 | 1) => void;
   remove: (id: string) => void;
   open: (input: SocGroupInput) => void;
@@ -31,11 +32,13 @@ const withId = (e: SocGroupItem): SocGroupDraft => ({ ...e, id: crypto.randomUUI
 /** The set without session ids, as reports and files take it. */
 export const toInput = ({ entries, ...rest }: Draft): SocGroupInput => ({ ...rest, entries: entries.map(({ id, ...e }) => (void id, e)) });
 
-/** The label, numbered if another assessment already has it, so two are never confused in a report. */
-function unique(label: string, taken: string[]): string {
-  let name = label;
-  for (let n = 2; taken.includes(name); n++) name = `${label} (${n})`;
-  return name;
+/** The label, with its date or a number if another assessment already has it, so two are never confused in a report. */
+function unique({ label, date }: SocGroupItem, taken: string[]): string {
+  if (!taken.includes(label)) return label;
+  const base = date ? `${label}, ${dayText(date)}` : label;
+  let name = base;
+  for (let n = 2; taken.includes(name); n++) name = `${base} (${n})`;
+  return name.slice(0, socGroupLimits.label);
 }
 
 /**
@@ -54,7 +57,7 @@ export const useSocGroup = create<State>()((set) => {
         const plain = emptyAssessment().branding;
         const unstyled = !d.branding.logoDataUrl && d.branding.primary === plain.primary;
         return {
-          entries: [...d.entries, withId({ ...entry, label: unique(entry.label, d.entries.map((e) => e.label)) })],
+          entries: [...d.entries, withId({ ...entry, label: unique(entry, d.entries.map((e) => e.label)) })],
           // A workbook names the department it covers, not the organisation this report is for.
           org: d.org || (entry.soc.workbook ? "" : org.name),
           branding: {

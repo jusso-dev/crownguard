@@ -29,6 +29,8 @@ const socGroupSchema = z.object({
         date: z.string().regex(ISO_DATE).optional(),
         context: z.string().max(L.context),
         soc: assessmentSchema.shape.soc.unwrap(),
+        /** Print the free-text notes from its workbook. Off unless the author has read them and said so. */
+        includeNotes: z.boolean().optional(),
       }),
     )
     .max(L.entries),

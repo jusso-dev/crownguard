@@ -8,8 +8,8 @@ import { isIsoDate, localDay } from "../format/vocab";
 import { assertAssessmentBytes, stripBom } from "../imports/limits";
 
 export type SocSource =
-  /** `from` is the assessment it came from, for its organisation and branding. */
-  | { kind: "entry"; entry: SocGroupItem; from: Assessment }
+  /** `from` is the assessment it came from, for its organisation and branding. `warning` is worth checking before relying on it. */
+  | { kind: "entry"; entry: SocGroupItem; from: Assessment; warning?: string }
   | { kind: "set"; input: SocGroupInput }
   | { kind: "locked"; name: string; envelope: EncryptedEnvelope };
 
@@ -48,7 +48,12 @@ export async function readSocSource(file: File): Promise<SocSource> {
     assertXlsxBytes(file.size);
     const imported = await importSocCmmWorkbook(new Uint8Array(await file.arrayBuffer()), file.name, catalogue.soc);
     const from = applySocWorkbook(emptyAssessment(), imported);
-    return { kind: "entry", entry: socEntryOf({ ...from, org: { ...from.org, name: "" } }, baseName(file.name))!, from };
+    return {
+      kind: "entry",
+      entry: socEntryOf({ ...from, org: { ...from.org, name: "" } }, baseName(file.name))!,
+      from,
+      ...(imported.allZero && { warning: `Every score in ${file.name} reads 0. If it was filled in or saved outside Excel, open it in Excel, save it, then remove it here and add it again.` }),
+    };
   }
   assertAssessmentBytes(file.size);
   let raw: unknown;

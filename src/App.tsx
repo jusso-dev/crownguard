@@ -11,6 +11,7 @@ import { SCHEMA_VERSION, type Assessment } from "./format/schema";
 import { afterStepChange } from "./wizard/a11y";
 import { confirmAction } from "./wizard/confirmAction";
 import { draftNote, draftsLeftOut, hasDrafts, mayDiscardDraft } from "./wizard/drafts";
+import { socGroupUnsaved } from "./wizard/socGroupStore";
 import { useNow } from "./wizard/useNow";
 import { decryptJson, isEncryptedEnvelope } from "./format/crypto";
 import { parseAssessment } from "./format/parse";
@@ -825,6 +826,12 @@ export function App() {
   // Warn before unload only when in-memory work would be lost: this browser isn't keeping it, or couldn't save it.
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      // A combined SOC report lives only in this tab, whichever screen is showing.
+      if (socGroupUnsaved()) {
+        e.preventDefault();
+        e.returnValue = "";
+        return;
+      }
       if (!hasDrafts() && !isEphemeralMode() && !heldOnlyHere(useStore.getState().assessment)) return;
       if (!hasUnsavedWork()) return;
       e.preventDefault();

@@ -3,22 +3,24 @@ import { aspectLevel, firstStep, levelName, unratedText } from "../engine/soc";
 import { socGroup, type SocGroupResult } from "../engine/socGroup";
 import { emptyAssessment } from "../format/empty";
 import type { SocGroupInput } from "../format/socGroup";
-import { dayText, isIsoDate, socProviders } from "../format/vocab";
+import { andList, dayText, isIsoDate, socProviders } from "../format/vocab";
 import { buildSocReport, type DocumentHeader, type SocSlice } from "./model";
 
 interface SocGroupPart {
   label: string;
-  /** "12 March 2026", or "Date not recorded". */
-  dateText: string;
+  /** "12 March 2026. SOC-CMM workbook perth.xlsx, version 2.3.1." */
+  subtitle: string;
   context: string;
+  capability: string;
+  capabilityHint: string;
   soc: SocSlice;
-  /** "Scope", "Assessed by" and so on, from the workbook. */
+  /** "Scope", "Assessed by" and so on. */
   profile: [string, string][];
   /** Domain by domain, as text ready to print. */
   domains: { name: string; score: string; level: string; target: string; gap: string; capability: string; below: boolean }[];
   priorities: { name: string; domain: string; score: string; target: string; advice: string }[];
-  /** Aspects below target that `priorities` leaves out. */
-  morePriorities: number;
+  /** Names of the aspects below target that `priorities` leaves out. */
+  otherGaps: string[];
 }
 
 export interface SocGroupReportModel {
@@ -29,7 +31,7 @@ export interface SocGroupReportModel {
   group: SocGroupResult;
   parts: SocGroupPart[];
   /** The one-line summary of each assessment, in order. */
-  glance: { label: string; date: string; maturity: string; target: string; level: string; capability: string; onTarget: string; gaps: string }[];
+  glance: { label: string; date: string; basis: string; maturity: string; target: string; level: string; capability: string; onTarget: string; gaps: string }[];
   sources: Source[];
   /** Decimals to show: two when any score came from a workbook, as SOC-CMM reports them. */
   digits: number;
@@ -37,9 +39,12 @@ export interface SocGroupReportModel {
 
 const PRIORITIES_SHOWN = 5;
 /** Shared gaps listed before the rest are counted. */
-export const SHARED_GAPS_SHOWN = 8;
+export const SHARED_GAPS_SHOWN = 6;
 
-const profileOf = (soc: SocSlice): [string, string][] => {
+const basisOf = (soc: SocSlice) => (soc.workbook ? "SOC-CMM workbook" : "crownguard self-rating");
+
+/** What the report prints about how an assessment was done. Free-text notes only when the author has chosen to. */
+export const profileOf = (soc: Pick<SocSlice, "workbook" | "provider">, includeNotes = false): [string, string][] => {
   const p = soc.workbook?.profile;
   const joined = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ");
   return (
@@ -50,8 +55,7 @@ const profileOf = (soc: SocSlice): [string, string][] => {
       ["Assessed by", p?.assessors],
       ["Type of assessment", joined(p?.assessmentType, p?.assessmentStyle)],
       ["How the SOC is run", joined(p?.organisationalModel ?? (soc.provider && socProviders[soc.provider]), p?.socSize, p?.yearsOperating && `${p.yearsOperating} years operating`)],
-      ["Notes in the workbook", p?.notes],
-      ["Source", soc.workbook ? `${soc.workbook.fileName} (SOC-CMM v${soc.version})` : `crownguard's own questions, aligned to SOC-CMM v${soc.version}`],
+      ["Notes in the workbook", includeNotes ? p?.notes : undefined],
     ] as [string, string | undefined][]
   ).filter((row): row is [string, string] => !!row[1]?.trim());
 };
@@ -68,19 +72,22 @@ export function buildSocGroupReport(catalogue: Catalogue, input: SocGroupInput, 
   const say = (n: number | null) => (n === null ? "–" : n.toFixed(digits));
   const group = socGroup(
     model,
-    entries.map((e) => ({ label: e.label, date: e.date, result: e.soc.result, capability: e.soc.overallCapability, capabilityTarget: e.soc.overallCapabilityTarget, version: e.soc.version, fromWorkbook: !!e.soc.workbook })),
+    entries.map((e) => ({ label: e.label, date: e.date, result: e.soc.result, capability: e.soc.overallCapability, capabilityTarget: e.soc.overallCapabilityTarget, version: e.soc.version, fromWorkbook: !!e.soc.workbook, outsourced: e.soc.provider === "outsourced" || e.soc.provider === "hybrid" })),
     input.view,
+    digits,
   );
   const ordered = group.entries.map((g) => entries.find((e) => e.soc.result === g.result)!);
 
-  const parts = ordered.map(({ label, date, context, soc }): SocGroupPart => {
+  const parts = ordered.map(({ label, date, context, soc, includeNotes }): SocGroupPart => {
     const { result } = soc;
     return {
       label,
-      dateText: date ? dayText(date) : "Date not recorded",
+      subtitle: `${date ? dayText(date) : "Date not recorded"}. ${soc.workbook ? `SOC-CMM workbook ${soc.workbook.fileName}, version ${soc.version}` : `Rated with crownguard's own questions, aligned to SOC-CMM ${soc.version}`}.`,
       context: context.trim(),
+      capability: say(soc.overallCapability),
+      capabilityHint: `of 3${soc.overallCapabilityTarget === null ? "" : `, target ${say(soc.overallCapabilityTarget)}`}. Technology and services`,
       soc,
-      profile: profileOf(soc),
+      profile: profileOf(soc, includeNotes),
       domains: result.domains.map((d) => ({
         name: d.name,
         score: say(d.maturity),
@@ -97,7 +104,7 @@ export function buildSocGroupReport(catalogue: Catalogue, input: SocGroupInput, 
         target: say(p.target),
         advice: [p.unrated && firstStep[p.unrated], p.aim && `Aim for ${p.aim.level}, ${p.aim.name}: ${p.aim.description}`].filter(Boolean).join(" "),
       })),
-      morePriorities: Math.max(0, result.priorities.length - PRIORITIES_SHOWN),
+      otherGaps: result.priorities.slice(PRIORITIES_SHOWN).map((p) => p.aspect.name),
     };
   });
 
@@ -111,10 +118,11 @@ export function buildSocGroupReport(catalogue: Catalogue, input: SocGroupInput, 
     glance: ordered.map(({ label, date, soc }) => ({
       label,
       date: date ? dayText(date) : "Not recorded",
+      basis: basisOf(soc),
       maturity: say(soc.result.overall),
       target: say(soc.result.overallTarget),
       level: soc.result.overall === null ? "Not assessed" : levelName(model, "maturity", soc.result.overall, soc.result.domains.flatMap((d) => d.aspects)),
-      capability: soc.overallCapability === null ? "–" : say(soc.overallCapability),
+      capability: soc.overallCapability === null ? "–" : `${say(soc.overallCapability)}${soc.overallCapabilityTarget === null ? "" : ` / ${say(soc.overallCapabilityTarget)}`}`,
       onTarget: `${soc.onTarget} of ${soc.assessed}`,
       gaps: String(soc.result.priorities.length),
     })),
@@ -131,15 +139,45 @@ export const sharedGapScores = (r: SocGroupReportModel, gap: SocGroupResult["sha
 export const sharedGapsText = ({ group }: SocGroupReportModel): [title: string, intro: string] =>
   group.view === "time"
     ? [`Gaps still open (${group.sharedGaps.length})`, "Aspects below target now that were also below target before. These are the ones past work hasn't closed."]
-    : [`Gaps they share (${group.sharedGaps.length})`, "Aspects below target in more than one assessment, the most widespread first. These are where one piece of work can help most."];
+    : [`Gaps they share (${group.sharedGaps.length})`, "Aspects below target in more than one assessment, the most widespread first. A shared gap can have different causes, so check those before planning shared work."];
 
-/** The introduction under the title: how many assessments, and how they're being compared. */
-export const groupLead = ({ header, group, parts }: SocGroupReportModel) =>
-  `${parts.length} SOC-CMM® assessments for ${header.org}, ${group.view === "time" ? "in the order they were done, to show what has changed" : "side by side, to show where teams differ and what they share"}.`;
+/** The shared gaps there wasn't room to describe, by name, so none goes unmentioned. */
+export const otherSharedGaps = ({ group }: SocGroupReportModel) => group.sharedGaps.slice(SHARED_GAPS_SHOWN).map((g) => g.aspect);
+
+/** Lists of what closed, opened and fell, over time. Empty lists are left out. */
+export function changeLists({ group: { changes }, digits }: SocGroupReportModel): [title: string, items: string[]][] {
+  if (!changes) return [];
+  const lists: [string, string[]][] = [
+    [`Gaps closed (${changes.closed.length})`, changes.closed],
+    [`New gaps (${changes.opened.length})`, changes.opened],
+    [`Aspects that scored lower (${changes.fell.length})`, changes.fell.map((f) => `${f.aspect} (${f.from.toFixed(digits)} to ${f.to.toFixed(digits)})`)],
+  ];
+  return lists.filter(([, items]) => items.length > 0);
+}
+
+/** The introduction under the title: how many assessments, what they're based on and how they're being compared. */
+export function groupLead({ header, group, parts }: SocGroupReportModel): string {
+  const official = parts.filter((p) => p.soc.workbook).length;
+  const own = parts.length - official;
+  const basis = own === 0 ? "each from a SOC-CMM® workbook" : official === 0 ? "each rated with crownguard's own questions, aligned to SOC-CMM®" : `${official} from ${official === 1 ? "a SOC-CMM® workbook" : "SOC-CMM® workbooks"} and ${own} rated with crownguard's own questions`;
+  return `${parts.length} assessments of security operations maturity for ${header.org}, ${basis}. ${group.view === "time" ? "They're in the order they were done, to show what has changed." : "They're side by side, to show where teams differ and what they share."}`;
+}
+
+/** What the two scales mean, for a reader who has never seen SOC-CMM. */
+export const SCALES_NOTE =
+  "Maturity, from 0 to 5, is how well the work is defined, repeated and improved. Capability, from 0 to 3, is how fully the technology and services do their job. Each score is shown against its target. Gaps are aspects below their maturity target.";
 
 /** Printed at the end of both documents. */
-export const aboutGroup = (r: SocGroupReportModel): string[] => [
-  `This report brings together ${r.parts.length} assessments of security operations maturity. Each score is the one recorded in that assessment: nothing is averaged across them, because SOC-CMM describes each SOC against its own scope and targets. It isn't an audit or a certification.`,
-  "Each aspect in scope is rated from 0 (Non-existent) to 5 (Optimising) for maturity and, for technology and services, from 0 (Incomplete) to 3 (Defined) for capability. A domain's score is the mean of its aspects in scope, and an assessment's overall maturity is the mean of its domains.",
-  "Teams, tools, providers and targets change, so read each score with its date, and assess again after a major change.",
-];
+export function aboutGroup(r: SocGroupReportModel): string[] {
+  const own = r.parts.filter((p) => !p.soc.workbook).map((p) => p.label);
+  return [
+    `This report brings together ${r.parts.length} assessments. Each score is the one recorded in that assessment: nothing is averaged across them, because each describes a SOC against its own scope and targets. It isn't an audit or a certification.`,
+    "Each aspect in scope is rated from 0 (Non-existent) to 5 (Optimising) for maturity and, for technology and services, from 0 (Incomplete) to 3 (Defined) for capability. A domain's score is the mean of its aspects in scope, and an assessment's overall maturity is the mean of its domains.",
+    "Teams, tools, providers and targets change, so read each score with its date, and assess again after a major change.",
+    own.length === r.parts.length
+      ? "The statement below applies to every assessment in this report."
+      : own.length
+        ? `The statement below about crownguard's own questions applies to ${andList(own)}. The other scores come from SOC-CMM workbooks.`
+        : "The scores in this report come from SOC-CMM workbooks. The statement below describes the model, and crownguard's own questions, which supply the advice on what to aim for.",
+  ];
+}

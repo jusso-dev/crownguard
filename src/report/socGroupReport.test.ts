@@ -70,6 +70,8 @@ describe("the combined SOC report", () => {
         ...r.group.cautions,
         "Domains side by side",
         "Highest minus lowest",
+        "crownguard self-rating",
+        "how well the work is defined, repeated and improved",
         `Gaps they share (${r.group.sharedGaps.length})`,
         "Rate it first: this question wasn't answered.",
         "nothing is averaged across them",
@@ -82,7 +84,8 @@ describe("the combined SOC report", () => {
     const group = input({ view: "time", entries: [input().entries[0], { ...input().entries[1], date: "2025-02-01" }] });
     for (const text of [await pdfText(group), wordText(group)]) {
       expect(text).toContain("Change, first to last");
-      expect(text).toContain("in Perth to 4.0 in Sydney");
+      expect(text).toMatch(/rose from \d\.\d on 1 February 2025 to 4\.0 on 12 November 2026/);
+      expect(text).toMatch(/Gaps closed \(\d+\)/);
       expect(text).not.toContain("Gaps they share");
     }
   }, 120_000);
@@ -93,11 +96,15 @@ describe("the combined SOC report", () => {
       fileName: "perth.xlsx",
       importedAt: AT.toISOString(),
       version: "2.3.1",
-      profile: { scope: "West coast only", assessors: "Internal audit" },
+      profile: { scope: "West coast only", assessors: "Internal audit", notes: "Not for the board." },
       domains: [{ id: "business", name: "Business", maturity: 1.85, targetMaturity: 3, capability: null, aspects: [{ id: "drivers", name: "Business drivers", maturity: 1.85, capability: null, inScope: true }] }],
     };
     const r = buildSocGroupReport(catalogue, input({ entries: [input().entries[0], { label: "Perth", date: "2026-10-02", context: "", soc: wb }] }), AT);
     expect(r.glance.map((g) => g.maturity)).toEqual(["4.00", "1.85"]);
-    expect(r.parts[1].profile).toEqual(expect.arrayContaining([["Scope", "West coast only"], ["Assessed by", "Internal audit"], ["Source", "perth.xlsx (SOC-CMM v2.3.1)"]]));
+    expect(r.parts[1].profile).toEqual([["Scope", "West coast only"], ["Assessed by", "Internal audit"]]);
+    expect(r.parts[1].subtitle).toBe("2 October 2026. SOC-CMM workbook perth.xlsx, version 2.3.1.");
+    // Free-text notes print only once the author has chosen to.
+    const chosen = buildSocGroupReport(catalogue, input({ entries: [{ label: "Perth", context: "", soc: wb, includeNotes: true }] }), AT);
+    expect(chosen.parts[0].profile).toContainEqual(["Notes in the workbook", "Not for the board."]);
   });
 });

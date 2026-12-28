@@ -24,25 +24,52 @@ describe("combining SOC assessments", () => {
   it("ranks different teams, names where they differ most and what all of them fall short in", () => {
     const r = socGroup(model, [entry("Sydney", 4, { domains: { process: 2 } }), entry("Perth", 2), entry("Retail", 3, { domains: { process: 2 } })], "teams");
     expect(r.entries.map((e) => e.label)).toEqual(["Sydney", "Perth", "Retail"]);
-    expect(r.findings[0]).toBe("Overall maturity ranges from 2.0 (Perth, Managed) to 3.6 (Sydney, Defined) out of 5.");
-    expect(r.findings[1]).toMatch(/^They differ most in .+ \(2\.0 apart\), where Sydney is strongest/);
+    expect(r.findings[0]).toBe("Overall maturity ranges from 2.0 (Perth, Managed) to 3.6 (Sydney, Defined), out of 5.");
+    expect(r.findings[1]).toMatch(/^They differ most in .+ \(2\.0 apart in each\)\.$/);
     expect(r.findings).toContain("Process is below target in every assessment.");
-    const process = r.domains.find((d) => d.id === "process")!;
-    expect(process).toMatchObject({ spread: 0, scores: [{ maturity: 2, target: 3 }, { maturity: 2, target: 3 }, { maturity: 2, target: 3 }] });
-    // Gaps in all three come before the ones only Perth has, which aren't shared at all.
+    expect(r.domains.find((d) => d.id === "process")).toMatchObject({ spread: 0, scores: Array(3).fill({ maturity: 2, target: 3 }) });
+    // Only Perth falls short elsewhere, so those aren't shared.
     expect(new Set(r.sharedGaps.map((g) => g.domain))).toEqual(new Set(["Process"]));
     expect(r.sharedGaps[0].entries.map((e) => e.index)).toEqual([0, 1, 2]);
     expect(r.sharedGaps[0].aim).toMatchObject({ level: 3, name: "Defined" });
-    expect(r.cautions).toEqual([]);
+    expect(r.changes).toBeUndefined();
   });
 
-  it("puts one SOC's assessments in date order and says what rose and fell", () => {
-    const r = socGroup(model, [entry("November 2026", 3, { domains: { people: 1 } }), entry("March 2025", 2, { date: "2025-03-01" })], "time");
-    expect(r.entries.map((e) => e.label)).toEqual(["March 2025", "November 2026"]);
-    expect(r.findings[0]).toBe("Overall maturity rose from 2.0 in March 2025 to 2.6 in November 2026, against an average target of 3.0.");
-    expect(r.findings[1]).toMatch(/ improved most \(\+1\.0\)\. .+ also improved\.$/);
-    expect(r.findings[2]).toBe("People (-1.0) went backwards.");
-    expect(r.domains.find((d) => d.id === "people")!.change).toBe(-1);
+  it("names every team that shares the best score, and never invents a ranking between equals", () => {
+    const tied = socGroup(model, [entry("A", 3, { domains: { people: 4 } }), entry("B", 3, { domains: { people: 4 } }), entry("C", 3)], "teams");
+    expect(tied.findings).toContain("They differ most in People (1.0 apart), where A and B score highest and may have practices the others can use.");
+    expect(tied.findings[0]).toBe("Overall maturity ranges from 3.0 (C, Defined) to 3.2 (A and B, Defined), out of 5.");
+    const [a, b] = [entry("A", 2), entry("B", 2)];
+    // The same score as printed, though not underneath.
+    b.result.overall = 1.96;
+    expect(socGroup(model, [a, b], "teams").findings[0]).toBe("They all score 2.0 of 5 overall.");
+    expect(socGroup(model, [a, b], "teams", 2).findings[0]).toBe("Overall maturity ranges from 1.96 (B, Initial) to 2.00 (A, Managed), out of 5.");
+  });
+
+  it("puts one SOC's assessments in date order and says what rose, fell, closed and opened", () => {
+    const r = socGroup(model, [entry("Now", 3, { domains: { people: 1 } }), entry("Then", 2, { date: "2025-03-01", domains: { people: 3 } })], "time");
+    expect(r.entries.map((e) => e.label)).toEqual(["Then", "Now"]);
+    expect(r.findings[0]).toBe("Overall maturity rose from 2.2 on 1 March 2025 to 2.6 on 1 November 2026, out of 5. The average target is now 3.0.");
+    expect(r.findings[1]).toMatch(/^Business, Process, .+ improved most \(\+1\.0 each\)\.$/);
+    expect(r.findings[2]).toBe("People (-2.0) went backwards.");
+    expect(r.findings[3]).toMatch(/^\d+ gaps have closed since the first assessment: .+ and \d+ more\.$/);
+    expect(r.findings[4]).toMatch(/^\d+ aspects have dropped below target: /);
+    expect(r.changes!.fell[0]).toMatchObject({ from: 3, to: 1 });
+  });
+
+  it("says when overall maturity hasn't moved, and what the latest assessment did", () => {
+    const same = socGroup(model, [entry("First", 2, { date: "2025-01-01" }), entry("Second", 2)], "time");
+    expect(same.findings[0]).toBe("Overall maturity is 2.0 of 5, the same on 1 November 2026 as on 1 January 2025. The average target is now 3.0.");
+    const upDown = socGroup(model, [entry("1", 1, { date: "2024-01-01" }), entry("2", 3, { date: "2025-01-01" }), entry("3", 2)], "time");
+    expect(upDown.findings.slice(0, 2)).toEqual([
+      "Overall maturity rose from 1.0 on 1 January 2024 to 2.0 on 1 November 2026, out of 5. The average target is now 3.0.",
+      "Since the assessment before, on 1 January 2025, it fell by 1.0.",
+    ]);
+  });
+
+  it("names a score that fell even when it's still on target", () => {
+    const [then, now] = [entry("Then", 5, { date: "2025-01-01" }), entry("Now", 5, { domains: { people: 4 } })];
+    expect(socGroup(model, [then, now], "time").findings.join(" ")).toMatch(/\(5\.0 to 4\.0\).* scored lower than before\./);
   });
 
   it("lists only the gaps still open when comparing over time", () => {
@@ -54,12 +81,20 @@ describe("combining SOC assessments", () => {
     expect(socGroup(model, [entry("First", 4, { date: "2025-01-01" }), entry("Second", 2)], "time").sharedGaps).toEqual([]);
   });
 
-  it("says when overall maturity hasn't moved", () => {
-    const r = socGroup(model, [entry("First", 2, { date: "2025-01-01" }), entry("Second", 2)], "time");
-    expect(r.findings[0]).toBe("Overall maturity stayed the same, at 2.0, against an average target of 3.0.");
+  it("reports a missed capability target, and doesn't say every target is met", () => {
+    const [a, b] = [entry("A", 4, { capability: 1.4, capabilityTarget: 2 }), entry("B", 4, { capability: 2.5, capabilityTarget: 2 })];
+    expect(socGroup(model, [a, b], "teams").findings).toContain("A (1.4 against 2.0) is below target for capability, which measures how fully its technology and services do their job.");
+    expect(socGroup(model, [entry("A", 4), entry("B", 4)], "teams").findings).toContain("Every aspect assessed meets its targets.");
+    a.result.capabilityGaps = entry("Low", 1).result.capabilityGaps;
+    expect(socGroup(model, [a, b], "teams").findings.join()).not.toContain("meets its targets");
   });
 
-  it("warns about everything that stops the scores being like for like", () => {
+  it("suggests checking causes before shared work, and says when a provider is involved", () => {
+    const last = socGroup(model, [entry("Sydney", 2), entry("Retail", 2, { outsourced: true })], "teams").findings.at(-1);
+    expect(last).toMatch(/fall short in all of them, led by .+\. Check whether the causes are the same before planning one programme of work\. Retail relies on a provider, so changes there may need a contract change\.$/);
+  });
+
+  it("warns first that self-ratings aren't SOC-CMM scores, then about everything else that isn't like for like", () => {
     const scopable = model.domains.find((d) => d.scopable)!;
     const r = socGroup(
       model,
@@ -70,22 +105,29 @@ describe("combining SOC assessments", () => {
       "teams",
     );
     expect(r.cautions).toHaveLength(6);
+    expect(r.cautions[0]).toBe("Branch was rated with crownguard's own, shorter questions. That score is indicative, and not comparable with the full SOC-CMM score for Head office. Use this report to see where to look, not to rank them.");
     const all = r.cautions.join("\n");
     expect(all).toContain("different versions of SOC-CMM (2.3 and 2.4)");
-    expect(all).toContain("Branch was scored with crownguard's own questions");
     expect(all).toContain("don't all cover the same aspects");
     expect(all).toContain("Their targets differ");
     expect(all).toMatch(/Branch has \d+ questions of \d+ with no rating\. Each scores 0/);
     expect(all).toContain("There's no assessment date for Branch.");
+    expect(socGroup(model, [entry("A", 3, { fromWorkbook: true }), entry("B", 3, { fromWorkbook: true })], "teams").cautions).toEqual([]);
   });
 
-  it("copes with a domain only some of them assessed, and with nothing scored at all", () => {
-    const scopable = model.domains.find((d) => d.scopable)!;
-    const r = socGroup(model, [entry("A", 3), entry("B", 2, { outOfScope: scopable.aspects.map((a) => a.id) })], "time");
-    expect(r.domains.find((d) => d.id === scopable.id)).toMatchObject({ spread: null, change: null });
-    const none = { ...entry("Empty", 3), result: socMaturity(model, questions, { answers: {}, outOfScope: [] }) };
+  it("says a workbook's blank scores are left out, not scored 0", () => {
+    const wb = entry("Perth", 3, { fromWorkbook: true, unanswered: ["business", "people"] });
+    expect(socGroup(model, [wb, entry("Sydney", 3, { fromWorkbook: true })], "teams").cautions).toEqual([expect.stringMatching(/^Perth has \d+ scores of \d+ blank in its workbook\. Those are left out of its averages/)]);
+  });
+
+  it("always has something to say about an assessment with no score", () => {
+    const none = entry("Empty", 3);
     none.result.overall = null;
     none.result.domains.forEach((d) => (d.maturity = null));
+    expect(socGroup(model, [entry("Sydney", 3), none], "teams").findings.slice(0, 2)).toEqual(["Only Sydney has a maturity score: 3.0 of 5.", "Empty has no maturity score, so it isn't part of the comparison."]);
     expect(socGroup(model, [none, none], "teams")).toMatchObject({ domains: [], findings: ["None of these assessments has a maturity score yet."] });
+    const scopable = model.domains.find((d) => d.scopable)!;
+    const partly = socGroup(model, [entry("A", 3), entry("B", 2, { outOfScope: scopable.aspects.map((a) => a.id) })], "time");
+    expect(partly.domains.find((d) => d.id === scopable.id)).toMatchObject({ spread: null, change: null });
   });
 });

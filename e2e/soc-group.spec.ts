@@ -38,7 +38,7 @@ test("two workbooks become one executive report, with the context written for ea
   await page.getByLabel("Organisation").fill("Riverbend Health");
 
   const preview = page.getByTestId("soc-group-preview");
-  await expect(preview).toContainText("They differ most in People (2.40 apart), where Sydney SOC is strongest");
+  await expect(preview).toContainText("They differ most in People (2.40 apart), where Sydney SOC scores highest");
   await expect(preview.getByRole("row", { name: /Perth SOC/ })).toContainText("1.20 (below target)");
 
   const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
@@ -66,6 +66,10 @@ test("a saved set reopens as it was left, and holds no crown jewels from the fil
   await expect(page.getByRole("heading", { name: "Assessments (2)" })).toBeVisible();
   await page.getByRole("radio", { name: /One SOC over time/ }).click();
   await page.getByLabel("Name in the report").first().fill("November 2026");
+  // Without a date it can't say what came first, so it asks instead of guessing.
+  await page.getByLabel("Date assessed").first().fill("");
+  await expect(page.getByText("To show change over time, add the date assessed for November 2026.").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download PDF" })).toBeDisabled();
   await page.getByLabel("Date assessed").first().fill("2026-11-05");
   const set = await download(page, "Save this set");
   expect(set.name).toMatch(/-soc-comparison-set-.*\.json$/);
@@ -77,7 +81,7 @@ test("a saved set reopens as it was left, and holds no crown jewels from the fil
   await addFiles(page, [json(set.name, set.bytes.toString("utf8"))]);
   await expect(page.getByLabel("Name in the report").first()).toHaveValue("November 2026");
   await expect(page.getByRole("radio", { name: /One SOC over time/ })).toBeChecked();
-  await expect(page.getByTestId("soc-group-preview")).toContainText("in Perth SOC to");
+  await expect(page.getByTestId("soc-group-preview")).toContainText("on 16 April 2026 to");
 });
 
 test("files that can't be used are named, and a protected one asks for its passphrase", async ({ page }) => {
@@ -110,6 +114,14 @@ test("the Report step starts a combined report with the open assessment, and Bac
   await expect(heading(page)).toBeFocused();
   await expect(page.getByLabel("Name in the report")).toHaveValue("Sydney SOC");
   await expect(page.getByText("Add at least one more to compare it with.")).toBeVisible();
+  // Removing it asks once there's writing to lose.
+  await page.getByLabel(/^Context/).fill("Runs around the clock.");
+  page.once("dialog", (d) => d.dismiss());
+  await page.getByRole("button", { name: "Remove Sydney SOC" }).click();
+  await expect(page.getByLabel(/^Context/)).toHaveValue("Runs around the clock.");
   await page.getByRole("button", { name: "← Back" }).click();
   await expect(page.getByRole("heading", { name: "Download your executive SOC report" })).toBeVisible();
+  // The unsaved report is still protected from here.
+  const prevented = await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+  expect(prevented).toBe(true);
 });

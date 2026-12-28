@@ -1,7 +1,7 @@
 import { Link, Text, View } from "@react-pdf/renderer";
 import { Bullets, Section } from "../layout";
 import { caution, Meter, muted, SourceList, StatTiles, Table, useTheme } from "../primitives";
-import { aboutGroup, groupLead, SHARED_GAPS_SHOWN, sharedGapScores, sharedGapsText, type SocGroupReportModel } from "../socGroupReport";
+import { aboutGroup, changeLists, groupLead, otherSharedGaps, SCALES_NOTE, SHARED_GAPS_SHOWN, sharedGapScores, sharedGapsText, type SocGroupReportModel } from "../socGroupReport";
 
 /** Every assessment at a glance, what it adds up to, and what to be careful of. The page an executive reads first. */
 export function SocGroupSummary({ report: r }: { report: SocGroupReportModel }) {
@@ -11,26 +11,34 @@ export function SocGroupSummary({ report: r }: { report: SocGroupReportModel }) 
       {r.about && <Text style={{ ...s.p, marginBottom: 10 }}>{r.about}</Text>}
       <Text style={s.h2} minPresenceAhead={60}>Main findings</Text>
       <Bullets items={r.group.findings} />
-      <Text style={s.h2} minPresenceAhead={90}>Results at a glance</Text>
-      <Table
-        rows={r.glance}
-        columns={[
-          { header: "Assessment", width: "27%", render: (g) => <Text style={{ fontWeight: 600 }}>{g.label}</Text> },
-          { header: "Assessed", width: "16%", render: (g) => g.date },
-          { header: "Maturity (0-5)", width: "19%", render: (g) => `${g.maturity}, ${g.level}` },
-          { header: "Target", width: "9%", render: (g) => g.target },
-          { header: "Capability (0-3)", width: "11%", render: (g) => g.capability },
-          { header: "Domains at target", width: "10%", render: (g) => g.onTarget },
-          { header: "Gaps", width: "8%", render: (g) => g.gaps },
-        ]}
-      />
-      <Text style={s.small}>Gaps are aspects below their maturity target.</Text>
       {r.group.cautions.length > 0 && (
         <>
           <Text style={s.h2} minPresenceAhead={50}>Read with care</Text>
           <Bullets items={r.group.cautions} />
         </>
       )}
+      <Text style={s.h2} minPresenceAhead={90}>Results at a glance</Text>
+      <Table
+        rows={r.glance}
+        columns={[
+          {
+            header: "Assessment",
+            width: "31%",
+            render: (g) => (
+              <View>
+                <Text style={{ fontWeight: 600 }}>{g.label}</Text>
+                <Text style={s.small}>{g.basis}</Text>
+              </View>
+            ),
+          },
+          { header: "Assessed", width: "17%", render: (g) => g.date },
+          { header: "Maturity", width: "20%", render: (g) => `${g.maturity} / ${g.target}, ${g.level}` },
+          { header: "Capability", width: "13%", render: (g) => g.capability },
+          { header: "Domains at target", width: "11%", render: (g) => g.onTarget },
+          { header: "Gaps", width: "8%", render: (g) => g.gaps },
+        ]}
+      />
+      <Text style={s.small}>{SCALES_NOTE}</Text>
     </Section>
   );
 }
@@ -80,6 +88,12 @@ export function SocGroupDomains({ report: r }: { report: SocGroupReportModel }) 
           })),
         ]}
       />
+      {changeLists(r).map(([title, items]) => (
+        <View key={title}>
+          <Text style={s.h2} minPresenceAhead={40}>{title}</Text>
+          <Text style={s.p}>{items.join(", ")}.</Text>
+        </View>
+      ))}
       {r.group.sharedGaps.length > 0 && (
         <>
           <Text style={s.h2} minPresenceAhead={100}>{sharedTitle}</Text>
@@ -101,7 +115,7 @@ export function SocGroupDomains({ report: r }: { report: SocGroupReportModel }) 
               { header: "What to aim for", width: "44%", render: (g) => (g.aim ? `Level ${g.aim.level}, ${g.aim.name}: ${g.aim.description}` : "Reach the target level") },
             ]}
           />
-          {r.group.sharedGaps.length > SHARED_GAPS_SHOWN && <Text style={s.small}>+ {r.group.sharedGaps.length - SHARED_GAPS_SHOWN} more. Each assessment&apos;s own page lists its priorities.</Text>}
+          {otherSharedGaps(r).length > 0 && <Text style={{ ...s.p, fontSize: 8.5, marginTop: 5 }}>Also: {otherSharedGaps(r).join(", ")}.</Text>}
         </>
       )}
     </Section>
@@ -115,7 +129,7 @@ export function SocGroupPartSection({ report: r, index }: { report: SocGroupRepo
   const g = r.glance[index];
   const { result } = part.soc;
   return (
-    <Section id={`group-${index}`} title={part.label} lead={part.dateText}>
+    <Section id={`group-${index}`} title={part.label} lead={part.subtitle}>
       {part.context !== "" && (
         <>
           <Text style={s.h2}>Context</Text>
@@ -124,8 +138,8 @@ export function SocGroupPartSection({ report: r, index }: { report: SocGroupRepo
       )}
       <StatTiles
         tiles={[
-          ["Overall maturity", `${g.maturity} / 5`, `${g.level}, target ${g.target}`],
-          ["Capability", g.capability === "–" ? "–" : `${g.capability} / 3`, "technology and services"],
+          ["Overall maturity", g.maturity, `of 5. ${g.level}, target ${g.target}`],
+          ["Capability", part.capability, part.capabilityHint],
           ["Domains at target", g.onTarget, "for maturity"],
           ["Rated", `${Math.round(result.confidence * result.total)} of ${result.total}`, "questions or scores in scope"],
         ]}
@@ -155,10 +169,10 @@ export function SocGroupPartSection({ report: r, index }: { report: SocGroupRepo
               </View>
             </View>
           ))}
-          {part.morePriorities > 0 && <Text style={s.small}>+ {part.morePriorities} more aspects below target.</Text>}
+          {part.otherGaps.length > 0 && <Text style={{ ...s.p, fontSize: 8.5 }}>Also below target: {part.otherGaps.join(", ")}.</Text>}
         </>
       )}
-      <Text style={s.h2} minPresenceAhead={50}>About this assessment</Text>
+      {part.profile.length > 0 && <Text style={s.h2} minPresenceAhead={50}>About this assessment</Text>}
       {part.profile.map(([label, value]) => (
         <Text key={label} style={{ ...s.p, fontSize: 8.5, marginBottom: 3 }}>
           <Text style={{ fontWeight: 600 }}>{label}: </Text>
