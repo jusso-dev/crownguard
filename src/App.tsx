@@ -1289,7 +1289,10 @@ export function App() {
               }}
             />
             <Button variant="danger" disabled={readOnly} onClick={onClear}>
-              Remove from {THIS}
+              {/* The full name is always read out. On a phone the short one keeps the three buttons on one row. */}
+              <span>
+                Remove<span className="max-sm:sr-only"> from {THIS}</span>
+              </span>
             </Button>
           </div>
         </div>
