@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { sampleSocCmmXlsx } from "../src/imports/socCmmSample";
 import { answerSoc, fillAiRegister, pdfText } from "./journey";
 
 /**
@@ -266,5 +267,37 @@ test("standalone AI register screenshots", async ({ page }) => {
     ["34-pdf-ai-register-dates", report.withText("Where the sources are unclear")],
   ];
   renderPages(pdfPath, wanted);
+  rmSync(pdfPath);
+});
+
+test("combined SOC-CMM report screenshots", async ({ page }) => {
+  mkdirSync(OUT, { recursive: true });
+  const workbook = (name: string, department: string, people: string) => ({
+    name,
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: sampleSocCmmXlsx({ department, people }),
+  });
+  await page.goto("./#/soc-report");
+  await page.getByTestId("soc-group-input").setInputFiles([workbook("sydney.xlsx", "Sydney SOC", "3.60"), workbook("perth.xlsx", "Perth SOC", "1.20")]);
+  await page.getByLabel(/^Context/).nth(0).fill("Our largest team. It covers hospitals and head office around the clock.");
+  await page.getByLabel(/^Context/).nth(1).fill("Covers the west coast in business hours, and hands over to Sydney overnight.");
+  await page.getByLabel(/^Introduction for the reader/).fill("We assessed both security operations teams to decide where next year's uplift funding goes.");
+  await page.getByLabel("Organisation").fill("Riverbend Health");
+  await page.getByLabel("Prepared for").fill("Executive Leadership Team");
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    window.scrollTo(0, 0);
+  });
+  await shot(page, "38-soc-combine");
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download PDF" }).click();
+  const pdfPath = join(OUT, "soc-combined.pdf");
+  await (await download).saveAs(pdfPath);
+  const report = pageFinder(await pdfText(new Uint8Array(readFileSync(pdfPath))));
+  renderPages(pdfPath, [
+    ["39-pdf-soc-combined-summary", report.ofSection("Executive summary")],
+    ["40-pdf-soc-combined-domains", report.ofSection("Domains side by side")],
+  ]);
   rmSync(pdfPath);
 });

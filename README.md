@@ -155,6 +155,17 @@ capability 2).
 
 <p align="center"><img src="docs/screenshots/05-soc-maturity.png" alt="SOC maturity step: who runs security operations, targets, progress, and the five domain tabs" width="100%"></p>
 
+Assessed more than one SOC, or the same one twice? **Combine several in one report** on the Home Screen turns SOC-CMM
+workbooks and saved files into one executive report, with the context you write for each.
+
+<table>
+  <tr>
+    <td width="34%"><img src="docs/screenshots/38-soc-combine.png" alt="Combining SOC-CMM assessments: two workbooks added, each with a name, date and context"></td>
+    <td width="33%"><img src="docs/screenshots/39-pdf-soc-combined-summary.png" alt="Combined SOC report, executive summary: introduction, main findings, and each assessment's results against target"></td>
+    <td width="33%"><img src="docs/screenshots/40-pdf-soc-combined-domains.png" alt="Combined SOC report, domains side by side with targets, then the gaps the teams share and what to aim for"></td>
+  </tr>
+</table>
+
 ### 5. AI register (optional)
 
 Add each AI use case from a preset, which fills in the usual technology type, usage pattern and access. Then record
