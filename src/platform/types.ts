@@ -42,13 +42,21 @@ export type SaveResult =
   | { kind: "saved"; file: string; reused: boolean }
   | { kind: "downloaded"; file: string }
   | { kind: "cancelled" }
+  /** Something else has changed the file since it was opened or last saved here. Nothing was written. */
+  | { kind: "changed"; file: string }
   | { kind: "failed"; file: string; error: string };
+
+/**
+ * Where a save goes: back to the same file unless something else has changed it, back to it whatever it holds now, or
+ * to a place the user picks.
+ */
+export type SaveTo = "same" | "replace" | "elsewhere";
 
 /** Save (⌘/Ctrl S) for `.crownguard.json`: the first save asks where, later saves go back to the same file. */
 export interface FileSaver {
   reset(): void;
   readonly fileName: string | undefined;
-  save(suggestedName: string, contents: string): Promise<SaveResult>;
+  save(suggestedName: string, contents: string, to?: SaveTo): Promise<SaveResult>;
   /** Treat a file that was just opened as the one to save back to. Only desktop knows a file's path. */
   adopt(file: OpenedFile): void;
 }

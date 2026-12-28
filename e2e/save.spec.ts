@@ -124,6 +124,48 @@ test("an older saved file can be reopened to add a logo and ABN, then regenerate
   expect(pages.join("\n")).toContain("About this report");
 });
 
+test("Save file asks before replacing a file something else changed", async ({ page }) => {
+  await page.addInitScript(() => {
+    const files = new Map<string, string>();
+    const w = window as unknown as { __files: Map<string, string>; showSaveFilePicker: unknown };
+    w.__files = files;
+    w.showSaveFilePicker = async ({ suggestedName: name }: { suggestedName: string }) => ({
+      name,
+      getFile: async () => new Blob([files.get(name) ?? ""]),
+      createWritable: async () => ({ write: async (d: string) => void files.set(name, d), close: async () => {} }),
+    });
+  });
+  const inFile = (name: string) => page.evaluate((n) => (window as unknown as { __files: Map<string, string> }).__files.get(n), name);
+  const file = "save-health.crownguard.json";
+  const copy = "save-health-copy.crownguard.json";
+  const changeElsewhere = (name: string) => page.evaluate((n) => void (window as unknown as { __files: Map<string, string> }).__files.set(n, "from elsewhere"), name);
+  await toSecondControlsSection(page);
+  const save = page.getByRole("button", { name: "Save file" });
+  const warning = page.getByRole("status").filter({ hasText: `Not saved: something else has changed ${file}` });
+
+  // Saving twice with nothing else touching the file never asks.
+  await save.click();
+  await expect.poll(() => inFile(file)).toContain("Save Health");
+  await save.click();
+  await expect(warning).toHaveCount(0);
+
+  await changeElsewhere(file);
+  await save.click();
+  await expect(warning).toBeVisible();
+  expect(await inFile(file)).toBe("from elsewhere");
+
+  // A copy keeps both, clears the message, and is where later saves go.
+  await page.getByRole("button", { name: "Save a copy" }).click();
+  await expect.poll(() => inFile(copy)).toContain("Save Health");
+  await expect(warning).toHaveCount(0);
+  expect(await inFile(file)).toBe("from elsewhere");
+
+  await changeElsewhere(copy);
+  await page.keyboard.press("ControlOrMeta+s");
+  await page.getByRole("button", { name: "Replace the file" }).click();
+  await expect.poll(() => inFile(copy)).toContain("Save Health");
+});
+
 test("the file it writes matches the published JSON Schema", async ({ page, request }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { __writes: string[]; showSaveFilePicker: unknown };

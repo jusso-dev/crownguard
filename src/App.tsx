@@ -34,7 +34,7 @@ import { currentStep, modeOf, stepIndex, stepsFor, stepsOf, type StepId } from "
 import { Button, Card, Field, inputClass } from "./wizard/ui";
 import { forgetProgress } from "./wizard/unlock";
 import { fileNames, OPEN_FILE_EVENT } from "./wizard/files";
-import { platform, type OpenedFile } from "./platform";
+import { platform, type OpenedFile, type SaveTo } from "./platform";
 import { OrgStep } from "./wizard/steps/OrgStep";
 import { EnvironmentStep } from "./wizard/steps/EnvironmentStep";
 import { JewelsStep } from "./wizard/steps/JewelsStep";
@@ -120,6 +120,8 @@ interface Notice {
   actions?: { label: string; onClick: () => void }[];
   /** About a form the last saved file left out, so the next complete save clears it. */
   leftOut?: true;
+  /** About a file something else changed, so the next save that goes through clears it. */
+  fileChanged?: true;
 }
 
 const noticeStyle: Record<Notice["kind"], string> = {
@@ -715,7 +717,7 @@ export function App() {
   }, []);
 
   /** Save to a file without leaving the current step, question or scroll position. */
-  const saveFile = useCallback(async () => {
+  const saveFile = useCallback(async function saveFile(to: SaveTo = "same") {
     const a = useStore.getState().assessment;
     if (useStore.getState().readOnly) {
       setNotice({
@@ -734,8 +736,21 @@ export function App() {
       setNotice({ kind: "error", text: `Couldn't save that assessment: ${(e as Error).message}` });
       return;
     }
-    const result = await saver.save(saveFileName(a), contents);
+    const name = saveFileName(a);
+    const result = await saver.save(to === "elsewhere" ? name.replace(/(\.crownguard)?\.json$/, "-copy$&") : name, contents, to);
     if (result.kind === "cancelled") return;
+    if (result.kind === "changed") {
+      setNotice({
+        kind: "warn",
+        text: `Not saved: something else has changed ${result.file} since you opened it or last saved it here. Save a copy to keep both versions, or replace the file with yours.`,
+        actions: [
+          { label: "Save a copy", onClick: () => void saveFile("elsewhere") },
+          { label: "Replace the file", onClick: () => void saveFile("replace") },
+        ],
+        fileChanged: true,
+      });
+      return;
+    }
     if (result.kind === "failed") {
       setNotice({ kind: "error", text: `Couldn't save ${result.file}: ${result.error}. Choose Save file to pick another location.` });
       return;
@@ -750,7 +765,7 @@ export function App() {
             leftOut: true,
           }
         : // The form for an encrypted file's passphrase shows with the message, so leave it up while one is waiting.
-          current?.leftOut && !pendingFile.current
+          (current?.leftOut || current?.fileChanged) && !pendingFile.current
           ? undefined
           : current,
     );

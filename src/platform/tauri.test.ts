@@ -339,6 +339,35 @@ describe("createTauriPlatform", () => {
     stop();
   });
 
+  it("won't save over a file something else changed until told to replace it or save elsewhere", async () => {
+    const platform = await createTauriPlatform();
+    const path = "/d/a.crownguard.json";
+    tauri.files.set(path, "opened");
+    const saver = platform.createFileSaver();
+    saver.adopt({ name: "a.crownguard.json", text: "opened", path });
+    expect(await saver.save("a.json", "mine")).toMatchObject({ kind: "saved" });
+    tauri.files.set(path, "theirs");
+    expect(await saver.save("a.json", "mine 2")).toEqual({ kind: "changed", file: "a.crownguard.json" });
+    expect(tauri.files.get(path)).toBe("theirs");
+
+    // Cancelling the copy changes nothing: the next save still goes to the first file, and still asks.
+    tauri.saveAnswer = null;
+    expect(await saver.save("a-copy.json", "mine 2", "elsewhere")).toEqual({ kind: "cancelled" });
+    expect(await saver.save("a.json", "mine 2")).toMatchObject({ kind: "changed" });
+
+    tauri.saveAnswer = "/d/a-copy.crownguard.json";
+    expect(await saver.save("a-copy.json", "mine 2", "elsewhere")).toMatchObject({ kind: "saved", file: "a-copy.crownguard.json", reused: false });
+    expect(await saver.save("a.json", "mine 3")).toMatchObject({ kind: "saved", file: "a-copy.crownguard.json", reused: true });
+    expect([tauri.files.get(path), tauri.files.get("/d/a-copy.crownguard.json")]).toEqual(["theirs", "mine 3"]);
+
+    tauri.files.set("/d/a-copy.crownguard.json", "theirs too");
+    expect(await saver.save("a.json", "mine 4", "replace")).toMatchObject({ kind: "saved", reused: true });
+    expect(tauri.files.get("/d/a-copy.crownguard.json")).toBe("mine 4");
+    // A file that has been deleted holds nothing to lose.
+    tauri.files.delete("/d/a-copy.crownguard.json");
+    expect(await saver.save("a.json", "mine 5")).toMatchObject({ kind: "saved" });
+  });
+
   it("keeps nothing in the recent list while the assessment isn't to be kept on this device", async () => {
     tauri.db.set("crownguard:v1:ephemeral", "1");
     const platform = await createTauriPlatform();

@@ -1,4 +1,4 @@
-import type { AutosaveStore, FileSaver, Platform, SaveResult } from "./types";
+import type { AutosaveStore, FileSaver, Platform, SaveResult, SaveTo } from "./types";
 
 /**
  * Trigger a browser download without leaving the page. The anchor is attached to the document (some browsers
@@ -18,6 +18,7 @@ export function download(filename: string, data: BlobPart, type: string) {
 }
 
 interface WritableFile {
+  getFile?(): Promise<{ text(): Promise<string> }>;
   createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }>;
   name: string;
 }
@@ -33,31 +34,41 @@ type SavePicker = (options: {
  */
 export function createFileSaver(): FileSaver {
   let handle: WritableFile | null = null;
+  let written: string | undefined;
 
   return {
     reset() {
       handle = null;
+      written = undefined;
     },
     get fileName() {
       return handle?.name;
     },
     // A file opened through <input type="file"> gives no handle to write back to.
     adopt() {},
-    async save(suggestedName: string, contents: string): Promise<SaveResult> {
+    async save(suggestedName: string, contents: string, to: SaveTo = "same"): Promise<SaveResult> {
       const picker = (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
       if (!picker) {
         download(suggestedName, contents, "application/octet-stream");
         return { kind: "downloaded", file: suggestedName };
       }
-      const reused = handle !== null;
+      const reused = handle !== null && to !== "elsewhere";
+      if (handle && reused && to === "same") {
+        // A file that can't be read has moved or gone, which the write below finds out and handles.
+        const now = await handle.getFile?.().then((f) => f.text()).catch(() => undefined);
+        if (now !== undefined && now !== written) return { kind: "changed", file: handle.name };
+      }
       try {
-        handle ??= await picker({
-          suggestedName,
-          types: [{ description: "crownguard assessment", accept: { "application/json": [".json"] } }],
-        });
+        // Kept only once picked, so cancelling a copy leaves the first file as the one to save to.
+        if (!handle || !reused)
+          handle = await picker({
+            suggestedName,
+            types: [{ description: "crownguard assessment", accept: { "application/json": [".json"] } }],
+          });
         const w = await handle.createWritable();
         await w.write(contents);
         await w.close();
+        written = contents;
         return { kind: "saved", file: handle.name, reused };
       } catch (e) {
         if ((e as Error).name === "AbortError") return { kind: "cancelled" };
