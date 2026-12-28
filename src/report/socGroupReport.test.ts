@@ -9,7 +9,7 @@ import type { SocRating } from "../format/vocab";
 import { registerFontsFromDisk } from "./fonts";
 import { socGroupDocument } from "./render";
 import { buildSocGroupDocx } from "./socGroupDocx";
-import { buildSocGroupReport } from "./socGroupReport";
+import { buildSocGroupReport, sharedGapScores } from "./socGroupReport";
 
 const { catalogue } = loadCatalogueFromDisk();
 const { questions } = catalogue.soc!;
@@ -100,6 +100,16 @@ describe("the combined SOC report", () => {
     expect(text).toContain("; and 18 more below target");
     for (const e of many.entries) expect(text).toContain(e.label);
   }, 240_000);
+
+  it("never ranks self-ratings among workbook scores when it can't list them all", () => {
+    const official = (rating: SocRating): SocScores => ({
+      ...rated(rating),
+      workbook: { fileName: `w${rating}.xlsx`, importedAt: AT.toISOString(), domains: catalogue.soc!.model.domains.map((d) => ({ id: d.id, name: d.name, maturity: rating, targetMaturity: 3, capability: null, aspects: d.aspects.map((a) => ({ id: a.id, name: a.name, maturity: rating, capability: null, inScope: true })) })) },
+    });
+    const entry = (label: string, soc: SocScores) => ({ label, date: "2026-11-12", context: "", soc });
+    const r = buildSocGroupReport(catalogue, input({ entries: [entry("W2", official(2)), entry("S1", rated(1)), entry("S2", rated(2)), entry("W1", official(1)), entry("S3", rated(2)), entry("S4", rated(0)), entry("S5", rated(2))] }), AT);
+    expect(sharedGapScores(r, r.group.sharedGaps[0])).toBe("SOC-CMM workbooks: W1 1.00; W2 2.00. Self-ratings, lowest: S4 0.00; S1 1.00; S2 2.00; and 2 more below target.");
+  });
 
   it("shows two decimals when any score came from a workbook, and that workbook's own context", () => {
     const wb = rated(2);

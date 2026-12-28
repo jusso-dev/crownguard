@@ -137,11 +137,25 @@ export function buildSocGroupReport(catalogue: Catalogue, input: SocGroupInput, 
 /** Scores listed for one shared gap. A table row can't cross a page, so many long names would run off the end of it. */
 const GAP_SCORES_SHOWN = 6;
 
-/** "Sydney 2.0; Perth not answered, scored 0": how each assessment does on a shared gap, the lowest first when there are too many to list. */
+/**
+ * "Sydney 2.0; Perth not answered, scored 0": how each assessment does on a shared gap. With too many to list, the lowest
+ * of each kind of score, kept apart because a self-rating can't be ranked against a workbook score.
+ */
 export function sharedGapScores(r: SocGroupReportModel, gap: SocGroupResult["sharedGaps"][number]): string {
-  const more = gap.entries.length - GAP_SCORES_SHOWN;
-  const shown = more > 0 ? [...gap.entries].sort((a, b) => a.score - b.score).slice(0, GAP_SCORES_SHOWN) : gap.entries;
-  return `${more > 0 ? "Lowest: " : ""}${shown.map((e) => `${r.group.entries[e.index].label} ${e.unrated ? unratedText(e.unrated) : e.score.toFixed(r.digits)}`).join("; ")}${more > 0 ? `; and ${more} more below target` : ""}`;
+  const say = (entries: typeof gap.entries) => entries.map((e) => `${r.group.entries[e.index].label} ${e.unrated ? unratedText(e.unrated) : e.score.toFixed(r.digits)}`).join("; ");
+  if (gap.entries.length <= GAP_SCORES_SHOWN) return say(gap.entries);
+  const kinds = [
+    { name: "SOC-CMM workbooks", entries: gap.entries.filter((e) => r.group.entries[e.index].fromWorkbook) },
+    { name: "Self-ratings", entries: gap.entries.filter((e) => !r.group.entries[e.index].fromWorkbook) },
+  ].filter((k) => k.entries.length > 0);
+  const each = GAP_SCORES_SHOWN / kinds.length;
+  return kinds
+    .map(({ name, entries }) => {
+      const more = entries.length - each;
+      const shown = [...entries].sort((a, b) => a.score - b.score).slice(0, each);
+      return `${name}${more > 0 ? ", lowest" : ""}: ${say(shown)}${more > 0 ? `; and ${more} more below target` : ""}.`;
+    })
+    .join(" ");
 }
 
 /** The heading and introduction for the gaps more than one assessment has. */
