@@ -4,7 +4,7 @@
  * dependencies, themed with the organisation's logo, colours and protective marking.
  */
 import type { Catalogue } from "../content/schema";
-import { FIND_OUT_FIRST, levelFor } from "../engine/soc";
+import { aspectLevel, firstStep, levelFor, levelName } from "../engine/soc";
 import { displayGap, socAspectStatus } from "../engine/socExport";
 import type { Assessment } from "../format/schema";
 import { andList, socProviders, stampText } from "../format/vocab";
@@ -304,7 +304,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
   if (soc.result.overall !== null) {
     parts.push(
       bullet(
-        `Overall maturity is ${fmt(soc.result.overall)} / 5 (${maturityName(soc.result.overall)}) against an average target of ${fmt(soc.result.overallTarget)}, with ${soc.onTarget} of ${soc.assessed} ${soc.assessed === 1 ? "domain" : "domains"} at or above target.`,
+        `Overall maturity is ${fmt(soc.result.overall)} / 5 (${levelName(soc.model, "maturity", soc.result.overall, soc.result.domains.flatMap((d) => d.aspects))}) against an average target of ${fmt(soc.result.overallTarget)}, with ${soc.onTarget} of ${soc.assessed} ${soc.assessed === 1 ? "domain" : "domains"} at or above target.`,
         "Current posture: ",
       ),
     );
@@ -330,7 +330,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
   if (topPriorities.length > 0) {
     parts.push(
       bullet(
-        `${andList(topPriorities.map((p) => `${p.aspect.name} (${p.rating === "unknown" ? "Unknown" : fmt(p.score)} vs ${fmt(p.target)})`))}.`,
+        `${andList(topPriorities.map((p) => `${p.aspect.name} (${p.unrated ?? fmt(p.score)} vs ${fmt(p.target)})`))}.`,
         "Top maturity priorities: ",
       ),
     );
@@ -389,7 +389,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
           return [
             { text: d.name, bold: true },
             { text: d.maturity === null ? "–" : `${fmt(d.maturity)} / 5` },
-            { text: d.maturity === null ? "Not assessed" : maturityName(d.maturity) },
+            { text: d.maturity === null ? "Not assessed" : levelName(soc.model, "maturity", d.maturity, d.aspects) },
             { text: fmt(d.target.maturity) },
             { text: gap === null ? "–" : fmt(gap), color: gap !== null && gap > 0 ? "B45309" : "15803D", bold: gap !== null && gap > 0 },
             { text: d.target.capability === undefined ? "–" : d.capability === null ? "–" : `${fmt(d.capability)} / 3` },
@@ -443,7 +443,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
             return [
               { text: a.name, bold: a.inScope },
               { text: !a.inScope || a.maturity === null ? "–" : `${fmt(a.maturity)} / 5` },
-              { text: !a.inScope || a.maturity === null ? "–" : (soc.unknownMaturity.has(a.id) ? "Unknown, scored 0" : maturityName(a.maturity)) },
+              { text: !a.inScope || a.maturity === null ? "–" : aspectLevel(soc.model, "maturity", a) },
               { text: !a.inScope || a.capability === null ? "–" : `${fmt(a.capability)} / 3` },
               { text: status, color: statusColor, bold: below || capBelow },
               { text: comp !== undefined ? `${Math.round(comp * 100)}%` : "–" },
@@ -467,8 +467,8 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
           ...soc.result.priorities.slice(0, DOCX_PRIORITIES_SHOWN).map((p, i): CellSpec[] => [
             { text: String(i + 1), bold: true, color: primary },
             { text: p.aspect.name, bold: true, subtext: p.domain },
-            { text: p.rating === "unknown" ? `Unknown → ${fmt(p.target)}` : `${fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(displayGap(p.target, p.score, digits))}` },
-            { text: `${p.rating === "unknown" ? `${FIND_OUT_FIRST} ` : ""}${p.aim ? `Level ${p.aim.level} (${p.aim.name}): ${p.aim.description}` : "Advance towards target level."}` },
+            { text: `${p.unrated ?? fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(displayGap(p.target, p.score, digits))}` },
+            { text: `${p.unrated ? `${firstStep[p.unrated]} ` : ""}${p.aim ? `Level ${p.aim.level} (${p.aim.name}): ${p.aim.description}` : "Advance towards target level."}` },
           ]),
         ],
         { headerFill: primary, firstRowHeader: true },
@@ -508,8 +508,8 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
           [{ text: "Aspect & Domain" }, { text: "Capability / Target" }, { text: "What To Aim For" }],
           ...soc.result.capabilityGaps.map((p): CellSpec[] => [
             { text: p.aspect.name, bold: true, subtext: p.domain },
-            { text: p.rating === "unknown" ? `Unknown → ${fmt(p.target)}` : `${fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(displayGap(p.target, p.score, digits))}` },
-            { text: `${p.rating === "unknown" ? `${FIND_OUT_FIRST} ` : ""}${p.aim ? `Level ${p.aim.level} (${p.aim.name}): ${p.aim.description}` : "Expand operational coverage."}` },
+            { text: `${p.unrated ?? fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(displayGap(p.target, p.score, digits))}` },
+            { text: `${p.unrated ? `${firstStep[p.unrated]} ` : ""}${p.aim ? `Level ${p.aim.level} (${p.aim.name}): ${p.aim.description}` : "Expand operational coverage."}` },
           ]),
         ],
         { headerFill: primary, firstRowHeader: true },

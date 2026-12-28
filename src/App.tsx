@@ -887,7 +887,7 @@ export function App() {
     setNotice({
       kind: "error",
       text: scan
-        ? `${name} is a scan result, not a saved assessment. To use it, choose ${screen === "start" ? "Import scan file on this screen" : "Import scan results on the Controls step"}.`
+        ? `${name} is a scan result, not a saved assessment. To use it, choose Import scan file on the start screen, or Import scan results on the Controls step.`
         : /\.crownguard\.json$/i.test(name)
           ? `${name} is damaged or incomplete, so it can't be opened. Try another saved copy.`
           : `${name} isn't a saved crownguard assessment. Choose a file ending in .crownguard.json.`,

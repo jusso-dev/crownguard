@@ -114,6 +114,16 @@ describe("the accessible web page report", () => {
     expect(page).not.toContain("reviewed by the assessor");
   });
 
+  it("doesn't call an N/A with no reason a disagreement with the scan, as it doesn't count as an answer", () => {
+    const a = everything();
+    const q = catalogue.platforms.get("microsoft")!.questions.find((x) => a.answers[x.id] === "yes")!;
+    a.answers[q.id] = "na";
+    a.notes = { ...a.notes, [q.id]: "" };
+    a.evidence = { [q.id]: { source: "Prowler", scannedAt: "2026-12-01", suggested: "no", checks: [{ id: "c1", status: "fail", setting: "Public access" }] } } as unknown as Assessment["evidence"];
+    expect(buildReport(catalogue, a, at).changedFromScan).toEqual({});
+    expect(buildReportHtml(catalogue, a, at)).not.toContain("although the scan suggested");
+  });
+
   it("loads nothing and runs nothing", () => {
     const page = buildReportHtml(catalogue, everything(), at);
     expect(page).toContain(`content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"`);

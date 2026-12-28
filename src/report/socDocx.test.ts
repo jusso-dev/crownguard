@@ -376,6 +376,9 @@ it("says Unknown in the Word report and the spreadsheets, never the name of leve
   const rated = { ...a, soc: { ...a.soc, answers: { ...a.soc.answers, [unknown.id]: 3 as const } } };
   const mentions = (t: string) => t.split(levelZero).length;
   expect(mentions(text)).toBe(mentions(new TextDecoder().decode(buildSocDocx(catalogue, rated))));
+  // A domain, and the overall result, made up only of unrated questions isn't at the bottom level either.
+  for (const answers of [Object.fromEntries(questions.map((q) => [q.id, "unknown" as const])), {}])
+    expect(mentions(new TextDecoder().decode(buildSocDocx(catalogue, { ...a, soc: { ...a.soc, answers } })))).toBe(mentions(text));
   // The target's own level, not the current score's.
   expect(text).toContain("Target 3.0 (Defined)");
 

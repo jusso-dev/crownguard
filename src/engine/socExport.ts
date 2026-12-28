@@ -5,7 +5,7 @@ import { formatAbn, isValidAbn } from "./abn";
 import { toCsv } from "./aiExport";
 import { pct } from "./percent";
 import type { ExportTable } from "./riskExport";
-import { FIND_OUT_FIRST, unknownAspects, levelFor, socMaturity } from "./soc";
+import { aspectLevel, firstStep, levelName, socMaturity } from "./soc";
 
 const fmt = (n: number | null, decimals = 2) => (n === null ? "" : n.toFixed(decimals));
 const mean2 = (ns: number[]) => (ns.length ? Math.round((ns.reduce((a, b) => a + b, 0) / ns.length + Number.EPSILON) * 100) / 100 : null);
@@ -62,8 +62,6 @@ function requireSoc(catalogue: Catalogue, assessment: Assessment) {
 /** One row per SOC aspect across all domains, ready for CSV or XLSX export. */
 export function socAspectsTable(catalogue: Catalogue, assessment: Assessment): ExportTable {
   const { model, questions, soc, result } = requireSoc(catalogue, assessment);
-  const noMaturity = soc.workbook ? new Set<string>() : unknownAspects(questions, soc.answers);
-  const noCapability = soc.workbook ? new Set<string>() : unknownAspects(questions, soc.answers, "capability");
   const wb = soc.workbook;
   const decimals = wb ? 2 : 1;
 
@@ -130,11 +128,11 @@ export function socAspectsTable(catalogue: Catalogue, assessment: Assessment): E
         aspect.name,
         aspect.inScope ? "In scope" : "Out of scope",
         aspect.inScope ? fmt(aspect.maturity, decimals) : "",
-        aspect.inScope && aspect.maturity !== null ? (noMaturity.has(aspect.id) ? "Unknown, scored 0" : levelFor(model.scales.maturity, aspect.maturity).name) : "",
+        aspect.inScope && aspect.maturity !== null ? aspectLevel(model, "maturity", aspect) : "",
         aspect.inScope ? fmt(domain.target.maturity, decimals) : "",
         matGap !== null ? fmt(matGap, decimals) : "",
         aspect.inScope ? fmt(aspect.capability, decimals) : "",
-        aspect.inScope && aspect.capability !== null ? (noCapability.has(aspect.id) ? "Unknown, scored 0" : levelFor(model.scales.capability, aspect.capability).name) : "",
+        aspect.inScope && aspect.capability !== null ? aspectLevel(model, "capability", aspect) : "",
         aspect.inScope && domain.target.capability !== undefined ? fmt(domain.target.capability, decimals) : "",
         capGap !== null ? fmt(capGap, decimals) : "",
         status,
@@ -170,11 +168,11 @@ export function socDomainsTable(catalogue: Catalogue, assessment: Assessment): E
     return [
       d.name,
       fmt(d.maturity, decimals),
-      d.maturity !== null ? levelFor(model.scales.maturity, d.maturity).name : "",
+      d.maturity !== null ? levelName(model, "maturity", d.maturity, d.aspects) : "",
       fmt(d.target.maturity, decimals),
       matGap !== null ? fmt(matGap, decimals) : "",
       fmt(d.capability, decimals),
-      d.capability !== null ? levelFor(model.scales.capability, d.capability).name : "",
+      d.capability !== null ? levelName(model, "capability", d.capability, d.aspects) : "",
       d.target.capability !== undefined ? fmt(d.target.capability, decimals) : "",
       capGap !== null ? fmt(capGap, decimals) : "",
       String(d.aspects.filter((a) => a.inScope).length),
@@ -198,7 +196,7 @@ export function socPrioritiesTable(catalogue: Catalogue, assessment: Assessment)
     p.target.toFixed(decimals),
     displayGap(p.target, p.score, decimals).toFixed(decimals),
     p.aim ? `${p.aim.level} (${p.aim.name})` : "",
-    [p.rating === "unknown" && FIND_OUT_FIRST, p.aim?.description].filter(Boolean).join(" "),
+    [p.unrated && firstStep[p.unrated], p.aim?.description].filter(Boolean).join(" "),
   ]);
   return { headers, rows };
 }
@@ -228,7 +226,7 @@ export function socSummaryRows(catalogue: Catalogue, assessment: Assessment, asA
   const overallText =
     result.overall === null
       ? "Not assessed"
-      : `${result.overall.toFixed(decimals)} / 5 (${levelFor(model.scales.maturity, result.overall).name})`;
+      : `${result.overall.toFixed(decimals)} / 5 (${levelName(model, "maturity", result.overall, result.domains.flatMap((d) => d.aspects))})`;
   const capDomains = result.domains.filter((d) => d.capability !== null);
   const overallCapability = mean2(capDomains.map((d) => d.capability!));
   const overallCapabilityTarget = mean2(capDomains.map((d) => d.target.capability).filter((v): v is number => v !== undefined));
@@ -236,7 +234,7 @@ export function socSummaryRows(catalogue: Catalogue, assessment: Assessment, asA
   const overallCapText =
     overallCapability === null
       ? "Not assessed"
-      : `${overallCapability.toFixed(decimals)} / 3 (${levelFor(model.scales.capability, overallCapability).name})`;
+      : `${overallCapability.toFixed(decimals)} / 3 (${levelName(model, "capability", overallCapability, capDomains.flatMap((d) => d.aspects))})`;
   const answersAsAt = safeUpdatedStamp(assessment.updatedAt);
 
   return [

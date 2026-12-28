@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SocModel, SocQuestion } from "../content/schema";
-import { isRating, levelFor, socMaturity } from "./soc";
+import type { SocAnswer } from "../format/vocab";
+import { isRating, levelFor, levelName, socMaturity } from "./soc";
 
 const level = (n: number, name: string) => ({ level: n, name, description: `Level ${n} looks like this.` });
 const model = {
@@ -97,6 +98,22 @@ describe("socMaturity", () => {
     expect(r.priorities[0].aim).toEqual({ level: 3, name: "Defined", description: "secops at level 3" });
     expect(r.capabilityGaps.map((p) => [p.aspect.id, p.score, p.aim?.name])).toEqual([["secops", 1, "Managed"]]);
     expect(r.overallTarget).toBe(2.75);
+  });
+
+  it("never names the bottom level when nobody rated the aspects behind a 0", () => {
+    const name = (answers: Record<string, SocAnswer>) => {
+      const d = socMaturity(model, questions, { answers, outOfScope: [] }).domains[0];
+      return levelName(model, "maturity", d.maturity!, d.aspects);
+    };
+    const all = (answer: SocAnswer) => Object.fromEntries(Object.keys(business).map((id) => [id, answer]));
+    const [first] = Object.keys(business);
+    expect(name(all("unknown"))).toBe("Unknown");
+    expect(name({})).toBe("Not answered");
+    expect(name({ [first]: "unknown" })).toBe("Unknown");
+    // One real rating of 0 is an answer, so the level stands.
+    expect(name({ ...all("unknown"), [first]: 0 })).toBe(model.scales.maturity[0].name);
+    const r = socMaturity(model, questions, { answers: { [first]: "unknown" }, outOfScope: [] });
+    expect(new Set(r.priorities.map((p) => p.unrated))).toEqual(new Set(["Unknown", "Not answered"]));
   });
 
   it("names the level a score falls in without rounding up", () => {

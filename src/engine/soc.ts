@@ -24,6 +24,8 @@ interface SocAspectResult {
   answered: number;
   unknown: number;
   total: number;
+  /** Why a score of 0 isn't a rating of 0, for each kind of question nobody rated. Never set for a workbook. */
+  unrated?: { maturity?: Unrated; capability?: Unrated };
 }
 
 interface SocDomainResult {
@@ -47,6 +49,7 @@ interface SocPriority {
   /** The aspect's lowest-rated question of this kind (when mapped to crownguard's catalogue). */
   question?: SocQuestion;
   rating: SocAnswer | undefined;
+  unrated?: Unrated;
   /** What reaching the target looks like. The next level up can still be a poor place to be, so it isn't the advice. */
   aim?: { level: number; name: string; description: string };
 }
@@ -80,12 +83,23 @@ const maxRating = (q: SocQuestion) => socScaleTop[q.kind];
 export const isRating = (q: SocQuestion, answer: SocAnswer | undefined): answer is SocRating =>
   typeof answer === "number" && Number.isInteger(answer) && answer >= 0 && answer <= maxRating(q);
 
-/** Aspects whose question of this kind was answered Unknown. It scores 0, but nobody said the capability doesn't exist. */
-export const unknownAspects = (questions: SocQuestion[], answers: Record<string, SocAnswer>, kind: SocQuestion["kind"] = "maturity"): Set<string> =>
-  new Set(questions.filter((q) => q.kind === kind && answers[q.id] === "unknown").map((q) => q.aspect));
+/** Both score 0, but nobody said the practice doesn't exist, so neither is reported as the bottom level. */
+export type Unrated = "Unknown" | "Not answered";
 
-/** What to do about a gap nobody could rate, before any advice about closing it. */
-export const FIND_OUT_FIRST = "Find out first: this was answered Unknown.";
+/** Why none of these questions gives a rating, or undefined when one does. */
+const unratedOf = (qs: SocQuestion[], answers: Record<string, SocAnswer>): Unrated | undefined => {
+  if (!qs.length || qs.some((q) => isRating(q, answers[q.id]))) return undefined;
+  return qs.some((q) => answers[q.id] === "unknown") ? "Unknown" : "Not answered";
+};
+
+/** "answered Unknown, scored 0", for a sentence. */
+export const unratedText = (unrated: Unrated) => `${unrated === "Unknown" ? "answered Unknown" : "not answered"}, scored 0`;
+
+/** What to do about a gap nobody rated, before any advice about closing it. */
+export const firstStep: Record<Unrated, string> = {
+  Unknown: "Find out first: this was answered Unknown.",
+  "Not answered": "Rate it first: this question wasn't answered.",
+};
 
 /** The rating a question scores: Unknown, unanswered and out-of-range answers all score 0. */
 const ratingOf = (q: SocQuestion, answer: SocAnswer | undefined): number => (isRating(q, answer) ? answer : 0);
@@ -94,6 +108,19 @@ const ratingOf = (q: SocQuestion, answer: SocAnswer | undefined): number => (isR
 export function levelFor<L extends { level: number }>(scale: L[], score: number): L {
   return scale[Math.max(0, Math.min(scale.length - 1, Math.floor(score + 1e-9)))];
 }
+
+/** The name of the level a score falls in, or why there isn't one when none of the aspects behind a 0 was rated. */
+export function levelName(model: SocModel, kind: SocQuestion["kind"], score: number, aspects: SocAspectResult[]): string {
+  const scored = aspects.filter((a) => a[kind] !== null);
+  if (score === 0 && scored.length && scored.every((a) => a.unrated?.[kind])) return scored.some((a) => a.unrated?.[kind] === "Unknown") ? "Unknown" : "Not answered";
+  return levelFor<{ level: number; name: string }>(model.scales[kind], score).name;
+}
+
+/** One aspect's level for a table: "Defined", or "Unknown, scored 0" when nobody rated it. */
+export const aspectLevel = (model: SocModel, kind: SocQuestion["kind"], a: SocAspectResult): string => {
+  if (a[kind] === null) return "";
+  return a.unrated?.[kind] ? `${a.unrated[kind]}, scored 0` : levelName(model, kind, a[kind], [a]);
+};
 
 /** The whole level that meets a target, so 2.5 needs level 3. */
 const aimLevel = (target: number, top: number) => Math.min(top, Math.ceil(target - 1e-9));
@@ -230,6 +257,10 @@ export function socMaturity(model: SocModel, questions: SocQuestion[], input: So
         answered: given.length,
         unknown: unsure,
         total: qs.length,
+        unrated: {
+          maturity: unratedOf(qs.filter((q) => q.kind === "maturity"), input.answers),
+          capability: unratedOf(qs.filter((q) => q.kind === "capability"), input.answers),
+        },
       };
     });
 
@@ -250,6 +281,7 @@ export function socMaturity(model: SocModel, questions: SocQuestion[], input: So
           gap: two(goal - score),
           question: weakest,
           rating: input.answers[weakest.id],
+          unrated: unratedOf([weakest], input.answers),
           aim: { level, name: scale[level].name, description: weakest.levels[level] },
         });
       };

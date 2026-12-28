@@ -24,7 +24,7 @@ import {
 } from "../../engine/risk";
 import { e8Title, essentialEight } from "../../engine/maturity";
 import { pct } from "../../engine/percent";
-import { FIND_OUT_FIRST, levelFor, socMaturity, type SocResult } from "../../engine/soc";
+import { firstStep, levelName, socMaturity, type SocResult } from "../../engine/soc";
 import { answerText, exposures } from "../../format/vocab";
 import { useStore } from "../store";
 import { modeOf, stepIndex } from "../flow";
@@ -375,7 +375,7 @@ function SocCard() {
               <div className="absolute -top-0.5 h-2 w-px bg-accent" style={{ left: `${(d.target.maturity / 5) * 100}%` }} />
             </div>
             <div className="mt-1 text-xs text-muted">
-              {d.maturity !== null && `${levelFor(module.model.scales.maturity, d.maturity).name} · `}target {d.target.maturity.toFixed(digits)}
+              {d.maturity !== null && `${levelName(module.model, "maturity", d.maturity, d.aspects)} · `}target {d.target.maturity.toFixed(digits)}
             </div>
           </li>
         ))}
@@ -498,7 +498,7 @@ function SocReview() {
                 <div className="absolute -top-0.5 h-2 w-px bg-accent" style={{ left: `${(d.target.maturity / 5) * 100}%` }} />
               </div>
               <div className="mt-1 text-xs text-muted">
-                {d.maturity !== null && `${levelFor(module.model.scales.maturity, d.maturity).name} · `}target {fmt(d.target.maturity)}
+                {d.maturity !== null && `${levelName(module.model, "maturity", d.maturity, d.aspects)} · `}target {fmt(d.target.maturity)}
               </div>
             </li>
           ))}
@@ -544,11 +544,11 @@ function SocGaps({ testId, title, gaps, fmt }: { testId: string; title: string; 
             <div>
               <div className="font-medium text-ink">{p.aspect.name}</div>
               <div className="font-mono text-[0.6875rem] text-muted">
-                {p.domain} · {p.rating === "unknown" ? "Unknown" : fmt(p.score)}, target {fmt(p.target)}
+                {p.domain} · {p.unrated ?? fmt(p.score)}, target {fmt(p.target)}
               </div>
             </div>
             <div className="text-ink-2">
-              {p.rating === "unknown" && <span className="font-medium text-ink">{FIND_OUT_FIRST} </span>}
+              {p.unrated && <span className="font-medium text-ink">{firstStep[p.unrated]} </span>}
               {p.aim ? (
                 <>
                   <span className="font-medium text-ink">Aim for {p.aim.level} {p.aim.name}: </span>

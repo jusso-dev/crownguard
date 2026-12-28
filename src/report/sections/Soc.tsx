@@ -1,5 +1,5 @@
 import { Circle, Line, Link, Polygon, Svg, Text, View } from "@react-pdf/renderer";
-import { FIND_OUT_FIRST, levelFor, type SocResult } from "../../engine/soc";
+import { firstStep, levelFor, levelName, unratedText, type SocResult } from "../../engine/soc";
 import { displayGap, socAspectStatus } from "../../engine/socExport";
 import type { SocProvider } from "../../format/vocab";
 import { Section } from "../layout";
@@ -64,7 +64,7 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
         columns={[
           { header: "Domain", width: "16%", render: (d) => <Text style={{ fontWeight: 600 }}>{d.name}</Text> },
           { header: "Maturity", width: "13%", render: (d) => (d.maturity === null ? "Not assessed" : `${one(d.maturity)} / 5`) },
-          { header: "Level", width: "19%", render: (d) => (d.maturity === null ? "–" : maturityName(d.maturity)) },
+          { header: "Level", width: "19%", render: (d) => (d.maturity === null ? "–" : levelName(model, "maturity", d.maturity, d.aspects)) },
           { header: "Target", width: "9%", render: (d) => one(d.target.maturity) },
           // From the rounded figures beside it, so the row adds up.
           { header: "Gap", width: "8%", render: (d) => (d.maturity === null ? "–" : one(displayGap(d.target.maturity, d.maturity, digits))) },
@@ -112,11 +112,11 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
                 <Text style={{ width: 12, fontWeight: 700, color: theme.heading }}>{i + 1}.</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontWeight: 600 }}>
-                    {p.aspect.name} <Text style={{ fontWeight: 400, color: muted }}>({p.domain}) · {p.rating === "unknown" ? "answered Unknown, scored 0" : `now ${one(p.score)} ${maturityName(p.score)}`}, target {one(p.target)}</Text>
+                    {p.aspect.name} <Text style={{ fontWeight: 400, color: muted }}>({p.domain}) · {p.unrated ? unratedText(p.unrated) : `now ${one(p.score)} ${maturityName(p.score)}`}, target {one(p.target)}</Text>
                   </Text>
                   {p.aim && (
                     <Text style={{ fontSize: 8.5, marginTop: 1, lineHeight: 1.35 }}>
-                      {p.rating === "unknown" && `${FIND_OUT_FIRST} `}
+                      {p.unrated && `${firstStep[p.unrated]} `}
                       <Text style={{ fontWeight: 600 }}>Aim for {p.aim.level} {p.aim.name}: </Text>
                       {p.aim.description}
                     </Text>
@@ -141,8 +141,8 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
             <View key={p.aspect.id} style={{ marginBottom: 4 }}>
               <Text wrap={false} style={{ fontSize: 8.5, lineHeight: 1.35 }}>
                 <Text style={{ fontWeight: 600 }}>{p.aspect.name}</Text>
-                <Text style={{ color: muted }}> ({p.domain}) · capability {p.rating === "unknown" ? "answered Unknown, scored 0" : `${one(p.score)} of 3`}, target {one(p.target)}. </Text>
-                {p.rating === "unknown" && `${FIND_OUT_FIRST} `}
+                <Text style={{ color: muted }}> ({p.domain}) · capability {p.unrated ? unratedText(p.unrated) : `${one(p.score)} of 3`}, target {one(p.target)}. </Text>
+                {p.unrated && `${firstStep[p.unrated]} `}
                 {p.aim && `Aim for: ${p.aim.description}`}
               </Text>
               <Note text={p.question ? notes[p.question.id] : undefined} />

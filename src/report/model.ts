@@ -23,7 +23,7 @@ import {
 } from "../engine/risk";
 import { licenceNeed, licenceNeedText } from "../engine/licence";
 import { buildRoadmap, phases, plannedFor, topActions, type RoadmapItem } from "../engine/roadmap";
-import { socMaturity, unknownAspects, type SocResult } from "../engine/soc";
+import { socMaturity, type SocResult } from "../engine/soc";
 import { ISO_DATE, type SocProvider, type Answer } from "../format/vocab";
 import { idcfRows, jewelDsl, systemCell, type IdcfCell, type IdcfRow, type JewelDsl } from "../engine/idcf";
 import { ismBaselineReport, type IsmBaselineSummary } from "../engine/ism";
@@ -103,8 +103,6 @@ export interface SocSlice {
   unsure: number;
   /** Each question's note, trimmed, when it has one. */
   notes: Record<string, string>;
-  /** Aspects whose maturity question was answered Unknown: scored 0, but nobody said they don't exist. */
-  unknownMaturity: Set<string>;
   /** Notes not already shown beside a printed priority or capability gap, in question order. */
   otherNotes: { id: string; aspect: string; kind: SocQuestion["kind"]; note: string }[];
   /** Official SOC-CMM workbook metadata, exact NIST CSF scores and comments, when imported from `.xlsx`. */
@@ -193,7 +191,7 @@ export interface ReportModel {
     /** Technical domains ASD puts in priority phase 1. */
     priorityDomains: DomainResult[];
   };
-  /** The answer a scan suggested, by question id, where the assessment now says something else. */
+  /** The answer a scan suggested, by question id, where the assessment gives a different one. An answer that doesn't count isn't one. */
   changedFromScan: Record<string, Answer>;
   /** Scans imported into the assessment. */
   imports: ImportRecord[];
@@ -289,7 +287,6 @@ function socSliceOf(catalogue: Catalogue, model: SocModel, socQuestions: SocQues
     assessed: assessed.length,
     onTarget: assessed.filter((d) => d.maturity! >= d.target.maturity).length,
     unsure: result.total - result.answered + result.unknown,
-    unknownMaturity: workbook ? new Set() : unknownAspects(socQuestions, input.answers),
     notes,
     otherNotes: workbook
       ? []
@@ -486,7 +483,7 @@ export function buildReport(catalogue: Catalogue, assessment: Assessment, genera
   const changedFromScan: Record<string, Answer> = Object.fromEntries(
     questions.flatMap((q) => {
       const suggested = evidenceOf(q)?.suggested;
-      return suggested && suggested !== answers[q.id] ? [[q.id, suggested]] : [];
+      return suggested && answers[q.id] && suggested !== answers[q.id] ? [[q.id, suggested]] : [];
     }),
   );
   const domains = domainPosture(catalogue, assessment);
