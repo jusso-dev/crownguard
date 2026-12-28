@@ -1,3 +1,4 @@
+import { licenceNeed } from "../../engine/licence";
 import { useRef, useState } from "react";
 import { catalogue } from "../../content/catalogue";
 import { useEnsurePlatforms } from "../../content/useCatalogue";
@@ -240,8 +241,7 @@ function QuestionCard({
   const planned = Object.hasOwn(assessment.actions ?? {}, q.id);
   const showPlan = (answer !== undefined && !isSatisfied(answer)) || (planned && (answer === undefined || missingReason));
   const platform = [...catalogue.platforms.values()].find((b) => b.questions.includes(q))!.platform;
-  const tierFeatures = new Set(platform.licenceTiers.find((t) => t.id === assessment.licence[platform.id])?.features ?? []);
-  const missing = q.licence.filter((l) => !tierFeatures.has(l)).map((l) => platform.licenceFeatures.find((f) => f.id === l)?.name ?? l);
+  const { names: missing, tierKnown } = licenceNeed(platform, assessment.licence[platform.id], q);
 
   return (
     <article
@@ -278,7 +278,7 @@ function QuestionCard({
           <p><span className="font-medium text-ink">Yes looks like: </span>{q.yesLooksLike}</p>
           <p><span className="font-medium text-ink">How to fix: </span>{q.remediation}</p>
           {missing.length > 0 && (
-            <p className="rounded-[var(--radius-control)] border border-warn/20 bg-warn-soft px-3 py-2 text-warn">Needs {missing.join(", ")}, which your selected licence tier doesn't include.</p>
+            <p className="rounded-[var(--radius-control)] border border-warn/20 bg-warn-soft px-3 py-2 text-warn">Needs {missing.join(", ")}{tierKnown ? ", which your selected licence tier doesn't include." : ". Choose your licence tier on the Environment step to see whether you have it."}</p>
           )}
           <References
             refs={q.refs}

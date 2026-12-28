@@ -3,7 +3,9 @@ import { catalogue } from "../content/catalogue";
 import { emptyAssessment } from "../format/empty";
 import type { Assessment } from "../format/schema";
 import type { Answer } from "../format/vocab";
+import { fixtureAssessment } from "../engine/fixture";
 import { activeQuestions, questionPlatform } from "../engine/risk";
+import { roadmapTable } from "../engine/riskExport";
 import { buildAiRegisterReport, buildReport, buildSocReport } from "./model";
 import { safeDayText, safeStampText } from "./text";
 
@@ -112,4 +114,17 @@ describe("report model guards and SOC capability targets", () => {
     expect(safeStampText("2026-10-08T04:00:00.000Z")).not.toContain("Invalid Date");
     expect(safeStampText("")).toBe("");
   });
+});
+
+it("says a fix's licence isn't compared with anything when no tier is chosen, here and in the workbook", () => {
+  const a = { ...fixtureAssessment(catalogue, ["microsoft"]), licence: {} };
+  const report = buildReport(catalogue, a);
+  expect(report.licenceNames).toEqual([`${catalogue.platforms.get("microsoft")!.platform.name}: not specified`]);
+  const gaps = report.findings.flatMap((f) => f.items).map((f) => f.licenceGap).filter(Boolean);
+  expect(gaps.length).toBeGreaterThan(0);
+  for (const gap of gaps) expect(gap).toMatch(/ \(licence tier not specified\)$/);
+  const { headers, rows } = roadmapTable(catalogue, a);
+  const cells = rows.map((r) => r[headers.indexOf("Licence needed")]).filter(Boolean);
+  expect(cells).toHaveLength(gaps.length);
+  for (const cell of cells) expect(cell).toMatch(/ \(licence tier not specified\)$/);
 });
