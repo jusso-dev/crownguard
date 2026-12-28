@@ -95,8 +95,8 @@ mappings:
     checks: [ENTRA-ENTAPP-020]
     rationale: >-
       Flags foreign (other-tenant) service principals impersonating Microsoft product names, the shape fake
-      "Copilot", "Outlook" and AI assistant apps take. A fail shows unsanctioned or deceptive apps are present and
-      discovery and sanctioning aren't holding.
+      "Copilot", "Outlook" and AI assistant apps take. A fail can mean a deceptive app is present, but a partner's
+      app can have a similar name, so a fail needs checking by hand.
     # The check looks at app names, not the Defender for Cloud Apps catalogue or the sanction/block decisions, so a
     # pass only partly answers the question. Name matching has false positives (a partner app called "Outlook ..."),
     # so a fail sends the question to review rather than straight to No.

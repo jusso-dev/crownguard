@@ -45,6 +45,19 @@ describe("why a scan suggested an answer", () => {
     expect(reason({ A: "pass" }, "yes", { checks: ["A", ..."BCDEFG"] }).lines[1]).toContain("6 of the 7 checks for this question weren't in the scan: B, C, D, E and 2 more.");
   });
 
+  it("doesn't claim every check passed when the saved list may have been cut", () => {
+    const r = reason(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`A${i}`, "pass" as const])), "partial", { cap: "partial" });
+    expect(r.partOnly).toBe(false);
+    expect(r.lines).toEqual(["Only the first 50 results are kept here. The scan may have had more, and the suggestion took all of them into account.", about]);
+  });
+
+  it("doesn't contradict evidence saved under an older mapping", () => {
+    expect(reason({ A: "fail", B: "review" }, undefined).lines[0]).toBe("The checks gave a result, but crownguard didn't suggest an answer from it when this scan was imported.");
+    const r = reason({ A: "pass", B: "pass" }, "partial");
+    expect(r.partOnly).toBe(false);
+    expect(r.lines[0]).toBe("The checks passed, but crownguard suggested only Partial when this scan was imported.");
+  });
+
   it("matches a ScubaGoggles policy whatever its version", () => {
     expect(reason({ "GWS.GMAIL.7.3v0.6": "pass" }, "yes", { checks: ["GWS.GMAIL.7.3v1"] }).lines).toEqual([about]);
   });
