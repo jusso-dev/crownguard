@@ -2,8 +2,9 @@ import { createElement, type ReactElement } from "react";
 import type { DocumentProps } from "@react-pdf/renderer";
 import type { Catalogue } from "../content/schema";
 import type { Assessment } from "../format/schema";
-import { AiRegisterDocument, ReportDocument, SocDocument } from "./Document";
+import { AiRegisterDocument, ReportDocument, SocDocument, SocGroupDocument } from "./Document";
 import { buildAiRegisterReport, buildReport, buildSocReport } from "./model";
+import { buildSocGroupReport, type SocGroupInput } from "./socGroupReport";
 
 /** The full crown-jewel report, the standalone AI use-case register, or the standalone SOC maturity report. */
 export type PdfKind = "report" | "ai-register" | "soc";
@@ -18,3 +19,7 @@ export function documentFor(catalogue: Catalogue, kind: PdfKind, assessment: Ass
         : createElement(ReportDocument, { model: buildReport(catalogue, assessment, generatedAt) });
   return element as unknown as ReactElement<DocumentProps>;
 }
+
+/** The PDF document for several SOC-CMM assessments together. */
+export const socGroupDocument = (catalogue: Catalogue, input: SocGroupInput, generatedAt = new Date()) =>
+  createElement(SocGroupDocument, { report: buildSocGroupReport(catalogue, input, generatedAt) }) as unknown as ReactElement<DocumentProps>;

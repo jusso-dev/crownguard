@@ -12,6 +12,8 @@ import { AiRegisterSection } from "./sections/AiRegister";
 import { EssentialsSection } from "./sections/Essentials";
 import { IdcfSection } from "./sections/Idcf";
 import { SocSection } from "./sections/Soc";
+import { AboutSocGroup, SocGroupDomains, SocGroupPartSection, SocGroupSummary } from "./sections/SocGroup";
+import type { SocGroupReportModel } from "./socGroupReport";
 import { aboutRegister, aiSummaryText, checkExamples, checkSetting, evidenceHeader, answerAgainstScan, focusText, moreOverdue, noPassesText, OVERDUE_SHOWN, passText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
 import { exceedsLength, firstSentence, truncateText } from "./text";
 
@@ -92,6 +94,20 @@ export function SocDocument({ model }: { model: SocReportModel }) {
       <SocExecutiveSummary model={model} />
       <SocSection soc={soc} />
       <AboutSoc model={model} />
+    </ReportShell>
+  );
+}
+
+/** Several SOC-CMM assessments in one executive report: findings, side-by-side results, then a section for each. */
+export function SocGroupDocument({ report }: { report: SocGroupReportModel }) {
+  return (
+    <ReportShell header={report.header} title={report.title} coverLine={`${report.parts.length} assessments: ${report.parts.map((p) => p.label).join(", ")}`}>
+      <SocGroupSummary report={report} />
+      <SocGroupDomains report={report} />
+      {report.parts.map((_, index) => (
+        <SocGroupPartSection key={index} report={report} index={index} />
+      ))}
+      <AboutSocGroup report={report} />
     </ReportShell>
   );
 }

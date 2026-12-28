@@ -3,7 +3,8 @@ import { catalogue } from "../content/catalogue";
 import { socAspectsTable, socPrioritiesTable } from "../engine/socExport";
 import { emptyAssessment } from "../format/empty";
 import { buildSocReport } from "./model";
-import { buildSocDocx, decodeLogo } from "./socDocx";
+import { decodeLogo } from "./docx";
+import { buildSocDocx } from "./socDocx";
 
 /** Extract stored text files from a zip archive created by zipStore so header, footer and document XML can be checked individually. */
 function unzipText(zip: Uint8Array): Map<string, string> {
