@@ -79,6 +79,13 @@ const maxRating = (q: SocQuestion) => socScaleTop[q.kind];
 export const isRating = (q: SocQuestion, answer: SocAnswer | undefined): answer is SocRating =>
   typeof answer === "number" && Number.isInteger(answer) && answer >= 0 && answer <= maxRating(q);
 
+/** Aspects whose question of this kind was answered Unknown. It scores 0, but nobody said the capability doesn't exist. */
+export const unknownAspects = (questions: SocQuestion[], answers: Record<string, SocAnswer>, kind: SocQuestion["kind"] = "maturity"): Set<string> =>
+  new Set(questions.filter((q) => q.kind === kind && answers[q.id] === "unknown").map((q) => q.aspect));
+
+/** What to do about a gap nobody could rate, before any advice about closing it. */
+export const FIND_OUT_FIRST = "Find out first: this was answered Unknown.";
+
 /** The rating a question scores: Unknown, unanswered and out-of-range answers all score 0. */
 const ratingOf = (q: SocQuestion, answer: SocAnswer | undefined): number => (isRating(q, answer) ? answer : 0);
 

@@ -100,6 +100,9 @@ test("a saved file reopens at the same place, even after clearing the browser", 
 
 test("a bad file is rejected and the current assessment is untouched", async ({ page }) => {
   await page.goto("./");
+  // On the start screen the import is right there.
+  await page.getByTestId("import-input").setInputFiles("e2e/fixtures/ScubaResults.json");
+  await expect(page.getByRole("alert")).toHaveText("ScubaResults.json is a scan result, not a saved assessment. To use it, choose Import scan file on this screen.");
   await page.getByRole("button", { name: "Full crown-jewel assessment" }).click();
   await page.getByLabel("Organisation name").fill("Keep Me Pty Ltd");
   const open = (name: string, contents: string | Buffer) =>

@@ -70,7 +70,8 @@ export function registerTable(catalogue: Catalogue, assessment: Assessment, opts
     };
     return [
       ...standardFields.map((f) => standard[f]),
-      isAgentic(e) ? "Yes" : "No",
+      // Anything but "gives output only" is treated as an agent, so its questions are asked, but that isn't an answer.
+      !e.autonomy ? "Not recorded" : e.autonomy === "unknown" ? "Not sure" : isAgentic(e) ? "Yes" : "No",
       e.groupOf ?? "",
       e.example ? "Yes: example data, not a real use case" : "No",
       r.kind?.name ?? e.kind,

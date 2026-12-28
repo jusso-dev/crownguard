@@ -93,7 +93,6 @@ export function SocSection({ soc }: { soc: NonNullable<ReportModel["soc"]> }) {
                 <Text style={{ width: 62, textAlign: "right", fontSize: 7.5, color: muted }}>{a.capability === null ? "" : `capability ${one(a.capability)}`}</Text>
                 <Text style={{ width: 84, fontSize: 7.5, color: statusColor }}>
                   {status}
-                  {a.unknown ? " · unknown" : ""}
                 </Text>
               </View>
             );

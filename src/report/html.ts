@@ -13,6 +13,7 @@ import { methodParagraphs } from "./method";
 import { buildAiRegisterReport, buildReport, type AiRegisterSlice, type DocumentHeader, type ReportModel } from "./model";
 import {
   aboutRegister,
+  answerAgainstScan,
   aiSummaryText,
   checkExamples,
   checkSetting,
@@ -21,6 +22,7 @@ import {
   idcfCellText,
   idcfText,
   noPassesText,
+  passText,
   planSentence,
   plural,
   protects,
@@ -139,7 +141,7 @@ ${details([
   ["High or extreme risks", m.risks.length ? `${focus.highOrExtreme} of ${m.risks.length} ${plural(m.risks.length, "crown jewel")}` : "No crown jewels recorded"],
 ])}
 <h3>What's working well</h3>
-${st.passes.length ? html`${list(st.passes.slice(0, PASSES_SHOWN).map((q) => `${firstSentence(q.yesLooksLike)} (${q.id})`))}${st.passes.length > PASSES_SHOWN && html`<p>${st.passes.length - PASSES_SHOWN} more ${plural(st.passes.length - PASSES_SHOWN, "control is", "controls are")} in place.</p>`}` : html`<p>${noPassesText(m)}</p>`}
+${st.passes.length ? html`${list(st.passes.slice(0, PASSES_SHOWN).map((q) => `${passText(m, q)} (${q.id})`))}${st.passes.length > PASSES_SHOWN && html`<p>${st.passes.length - PASSES_SHOWN} more ${plural(st.passes.length - PASSES_SHOWN, "control is", "controls are")} in place.</p>`}` : html`<p>${noPassesText(m)}</p>`}
 <h3>Where to focus</h3>
 ${
   m.risks.length
@@ -284,12 +286,12 @@ function soc(s: NonNullable<ReportModel["soc"]>): Part {
   const below = (title: string, scale: number, items: typeof result.priorities) =>
     items.length > 0 &&
     html`<h3>${title}, largest gap first</h3>
-<ol>${items.map((p) => html`<li><strong>${p.aspect.name}</strong> (${p.domain}): ${one(p.score)} of ${scale}, target ${one(p.target)}.${p.next && ` Next level, ${p.next.name}: ${p.next.description}`}${p.question && s.notes[p.question.id] && html` <span class="typed">Note: ${s.notes[p.question.id]}</span>`}</li>`)}</ol>`;
+<ol>${items.map((p) => html`<li><strong>${p.aspect.name}</strong> (${p.domain}): ${p.rating === "unknown" ? "answered Unknown, scored 0" : `${one(p.score)} of ${scale}`}, target ${one(p.target)}.${p.next && ` Next level, ${p.next.name}: ${p.next.description}`}${p.question && s.notes[p.question.id] && html` <span class="typed">Note: ${s.notes[p.question.id]}</span>`}</li>`)}</ol>`;
   return html`<p>${socSummaryText(s)}</p>
 ${s.overallCapability !== null && html`<p>Technology and services capability averages ${one(s.overallCapability)} of 3${s.overallCapabilityTarget !== null && `, against a target of ${one(s.overallCapabilityTarget)}`}.</p>`}
 ${s.provider && html`<p>Who runs security operations: ${socProviders[s.provider]}</p>`}
 ${table("SOC domains", ["Domain", "Maturity", "Target", "Capability", "Aspects scored"], result.domains.map((d) => [d.name, maturity(d.maturity), one(d.target.maturity), capability(d.capability, d.target.capability), `${d.aspects.filter((a) => a.inScope).length} of ${d.aspects.length}`]))}
-${result.domains.map((d) => table(`${d.name}: aspects`, ["Aspect", "Maturity", "Capability", "Status"], d.aspects.map((a) => [a.name, a.inScope ? maturity(a.maturity) : "Left out of scoring", a.inScope ? capability(a.capability, d.target.capability) : "Left out of scoring", `${socAspectStatus(a, d.target)}${a.unknown ? ", answered Unknown" : ""}`])))}
+${result.domains.map((d) => table(`${d.name}: aspects`, ["Aspect", "Maturity", "Capability", "Status"], d.aspects.map((a) => [a.name, !a.inScope ? "Left out of scoring" : s.unknownMaturity.has(a.id) ? "Unknown, scored 0" : maturity(a.maturity), a.inScope ? capability(a.capability, d.target.capability) : "Left out of scoring", socAspectStatus(a, d.target)])))}
 ${below("Below maturity target", 5, result.priorities)}
 ${below("Below capability target", 3, result.capabilityGaps)}
 ${
@@ -348,6 +350,7 @@ const evidence = (m: ReportModel): Part =>
 ${m.scanEvidence.map(
   ({ question: q, evidence: ev }) => html`<h3>${q.id}: ${q.question}</h3>
 <p>${evidenceHeader(ev)}</p>
+${answerAgainstScan(m, q.id) && html`<p><strong>${answerAgainstScan(m, q.id)}</strong></p>`}
 ${table(`Checks for ${q.id}`, ["Setting", "Status", "Expected", "Examples"], ev.checks.map((c) => [checkSetting(c), c.status, c.expected || "Not stated", checkExamples(c) || "None listed"]))}`,
 )}`;
 

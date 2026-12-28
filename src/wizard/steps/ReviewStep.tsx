@@ -24,7 +24,7 @@ import {
 } from "../../engine/risk";
 import { e8Title, essentialEight } from "../../engine/maturity";
 import { pct } from "../../engine/percent";
-import { levelFor, socMaturity } from "../../engine/soc";
+import { FIND_OUT_FIRST, levelFor, socMaturity } from "../../engine/soc";
 import { answerText, exposures } from "../../format/vocab";
 import { useStore } from "../store";
 import { modeOf, stepIndex } from "../flow";
@@ -530,10 +530,11 @@ function SocReview() {
                 <div>
                   <div className="font-medium text-ink">{p.aspect.name}</div>
                   <div className="font-mono text-[0.6875rem] text-muted">
-                    {p.domain} · {fmt(p.score)} / {fmt(p.target)}
+                    {p.domain} · {p.rating === "unknown" ? "Unknown" : fmt(p.score)} / {fmt(p.target)}
                   </div>
                 </div>
                 <div className="text-ink-2">
+                  {p.rating === "unknown" && <span className="font-medium text-ink">{FIND_OUT_FIRST} </span>}
                   {p.next ? (
                     <>
                       <span className="font-medium text-ink">Next ({p.next.level} {p.next.name}): </span>

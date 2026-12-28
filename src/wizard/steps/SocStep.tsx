@@ -509,6 +509,7 @@ export function SocStep() {
 }
 
 function Provider({ value }: { value: SocProvider | undefined }) {
+  const standalone = useStore((s) => modeOf(s.assessment) === "soc");
   const setSocProvider = useStore((s) => s.setSocProvider);
   return (
     <Card>
@@ -533,7 +534,7 @@ function Provider({ value }: { value: SocProvider | undefined }) {
       </FieldGroup>
       {value === "none" && (
         <p className="mt-3 max-w-[68ch] text-sm text-ink-2">
-          Without a SOC most aspects will rate low. That is still a useful baseline for a business case, or you can remove this section below.
+          Without a SOC most aspects will rate low. That is still a useful baseline for a business case{standalone ? "." : ", or you can remove this section below."}
         </p>
       )}
     </Card>
@@ -571,8 +572,9 @@ function Targets() {
   return (
     <details className="mt-4 rounded-[var(--radius-card)] border border-rule bg-surface px-5 py-3 text-sm" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="text-ink-2 transition-colors [@media(hover:hover)]:hover:text-ink">
-        Targets: maturity {model.targets.maturity} in every domain and capability {model.targets.capability} for technology and services
-        {changed ? " (changed)" : ""}
+        {changed
+          ? `Targets: changed from maturity ${model.targets.maturity} in every domain and capability ${model.targets.capability} for technology and services`
+          : `Targets: maturity ${model.targets.maturity} in every domain and capability ${model.targets.capability} for technology and services`}
       </summary>
       <p className="mt-3 max-w-[68ch] text-ink-2">
         These are SOC-CMM&apos;s default targets, a common baseline for a SOC that runs consistently. Set your own where the business

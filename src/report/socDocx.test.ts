@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalogue } from "../content/catalogue";
+import { socAspectsTable, socPrioritiesTable } from "../engine/socExport";
 import { emptyAssessment } from "../format/empty";
 import { buildSocReport } from "./model";
 import { buildSocDocx, decodeLogo } from "./socDocx";
@@ -360,4 +361,29 @@ describe("executive SOC Word (.docx) report", () => {
     expect(fallbackFiles.has("word/document.xml")).toBe(true);
     expect(fallbackFiles.has("word/media/logo.png")).toBe(false);
   });
+});
+
+it("says Unknown in the Word report and the spreadsheets, never the name of level 0", () => {
+  const { questions, model } = catalogue.soc!;
+  const unknown = questions.find((q) => q.kind === "maturity")!;
+  const a = { ...emptyAssessment(), soc: { answers: Object.fromEntries(questions.map((q) => [q.id, q.id === unknown.id ? ("unknown" as const) : (3 as const)])), outOfScope: [] } };
+  const levelZero = model.scales.maturity[0].name;
+
+  const text = new TextDecoder().decode(buildSocDocx(catalogue, a));
+  expect(text).toContain("Unknown, scored 0");
+  expect(text).toContain("Find out first: this was answered Unknown.");
+  // The method section names the whole scale, and nothing else may use that name here.
+  const rated = { ...a, soc: { ...a.soc, answers: { ...a.soc.answers, [unknown.id]: 3 as const } } };
+  const mentions = (t: string) => t.split(levelZero).length;
+  expect(mentions(text)).toBe(mentions(new TextDecoder().decode(buildSocDocx(catalogue, rated))));
+  // The target's own level, not the current score's.
+  expect(text).toContain("Target 3.0 (Defined)");
+
+  const { headers, rows } = socAspectsTable(catalogue, a);
+  const at = (h: string) => rows.map((r) => r[headers.indexOf(h)]);
+  expect(at("Maturity level").filter((l) => l === "Unknown, scored 0")).toHaveLength(1);
+  expect(at("Maturity level")).not.toContain(levelZero);
+  expect(at("Status").filter((l) => l.endsWith("(includes an Unknown answer)"))).toHaveLength(1);
+  const priorities = socPrioritiesTable(catalogue, a);
+  expect(priorities.rows[0].at(-1)).toMatch(/^Find out first: this was answered Unknown\. /);
 });

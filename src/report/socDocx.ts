@@ -4,7 +4,7 @@
  * dependencies, themed with the organisation's logo, colours and protective marking.
  */
 import type { Catalogue } from "../content/schema";
-import { levelFor } from "../engine/soc";
+import { FIND_OUT_FIRST, levelFor } from "../engine/soc";
 import { displayGap, socAspectStatus } from "../engine/socExport";
 import type { Assessment } from "../format/schema";
 import { andList, socProviders, stampText } from "../format/vocab";
@@ -265,7 +265,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
             bold: true,
             size: 28,
             color: primary,
-            subtext: `Target ${fmt(soc.result.overallTarget)}${soc.result.overall !== null ? ` (${maturityName(soc.result.overall)})` : ""}`,
+            subtext: `Target ${fmt(soc.result.overallTarget)} (${maturityName(soc.result.overallTarget)})`,
           },
           {
             text: soc.overallCapability === null ? "–" : `${fmt(soc.overallCapability)} / 3`,
@@ -330,7 +330,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
   if (topPriorities.length > 0) {
     parts.push(
       bullet(
-        `${andList(topPriorities.map((p) => `${p.aspect.name} (${fmt(p.score)} vs ${fmt(p.target)})`))}.`,
+        `${andList(topPriorities.map((p) => `${p.aspect.name} (${p.rating === "unknown" ? "Unknown" : fmt(p.score)} vs ${fmt(p.target)})`))}.`,
         "Top maturity priorities: ",
       ),
     );
@@ -443,7 +443,7 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
             return [
               { text: a.name, bold: a.inScope },
               { text: !a.inScope || a.maturity === null ? "–" : `${fmt(a.maturity)} / 5` },
-              { text: !a.inScope || a.maturity === null ? "–" : maturityName(a.maturity) },
+              { text: !a.inScope || a.maturity === null ? "–" : (soc.unknownMaturity.has(a.id) ? "Unknown, scored 0" : maturityName(a.maturity)) },
               { text: !a.inScope || a.capability === null ? "–" : `${fmt(a.capability)} / 3` },
               { text: status, color: statusColor, bold: below || capBelow },
               { text: comp !== undefined ? `${Math.round(comp * 100)}%` : "–" },
@@ -467,8 +467,8 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
           ...soc.result.priorities.slice(0, DOCX_PRIORITIES_SHOWN).map((p, i): CellSpec[] => [
             { text: String(i + 1), bold: true, color: primary },
             { text: p.aspect.name, bold: true, subtext: p.domain },
-            { text: `${fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(displayGap(p.target, p.score, digits))}` },
-            { text: p.next ? `Level ${p.next.level} (${p.next.name}): ${p.next.description}` : "Advance towards target level." },
+            { text: p.rating === "unknown" ? `Unknown → ${fmt(p.target)}` : `${fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(displayGap(p.target, p.score, digits))}` },
+            { text: `${p.rating === "unknown" ? `${FIND_OUT_FIRST} ` : ""}${p.next ? `Level ${p.next.level} (${p.next.name}): ${p.next.description}` : "Advance towards target level."}` },
           ]),
         ],
         { headerFill: primary, firstRowHeader: true },
@@ -508,8 +508,8 @@ function buildDocumentXml(model: SocReportModel, hasLogo: { widthPx: number; hei
           [{ text: "Aspect & Domain" }, { text: "Capability / Target" }, { text: "Next Capability Milestone" }],
           ...soc.result.capabilityGaps.map((p): CellSpec[] => [
             { text: p.aspect.name, bold: true, subtext: p.domain },
-            { text: `${fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(displayGap(p.target, p.score, digits))}` },
-            { text: p.next ? `Level ${p.next.level} (${p.next.name}): ${p.next.description}` : "Expand operational coverage." },
+            { text: p.rating === "unknown" ? `Unknown → ${fmt(p.target)}` : `${fmt(p.score)} → ${fmt(p.target)}`, bold: true, color: "B45309", subtext: `Gap ${fmt(displayGap(p.target, p.score, digits))}` },
+            { text: `${p.rating === "unknown" ? `${FIND_OUT_FIRST} ` : ""}${p.next ? `Level ${p.next.level} (${p.next.name}): ${p.next.description}` : "Expand operational coverage."}` },
           ]),
         ],
         { headerFill: primary, firstRowHeader: true },
