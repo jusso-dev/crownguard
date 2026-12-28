@@ -218,6 +218,8 @@ pub enum Overlay {
     Help,
     ConfirmQuit,
     ConfirmDelete(usize),
+    /// The file changed since it was opened. Holds whether to quit once it's settled.
+    ConfirmReplace(bool),
 }
 
 pub struct App {
@@ -225,11 +227,15 @@ pub struct App {
     pub a: Assessment,
     pub path: PathBuf,
     pub dirty: bool,
+    /// The file as this app last read or wrote it, to notice when something else has changed it.
+    on_disk: Option<Vec<u8>>,
     pub read_only: bool,
     pub web_only: Vec<&'static str>,
     pub step: usize,
     pub status: String,
     pub quit: bool,
+    /// Where the work went, when it was saved as a copy: said again after quitting, once the screen is gone.
+    pub copied_to: Option<PathBuf>,
     pub editing: Option<Editing>,
     pub overlay: Option<Overlay>,
     /// Index of the crown jewel open in the editor form, and the selected row in it.
@@ -268,11 +274,13 @@ impl App {
             a,
             path,
             dirty: false,
+            on_disk: opened.on_disk,
             read_only: opened.read_only,
             web_only: opened.web_only,
             step: 0,
             status,
             quit: false,
+            copied_to: None,
             editing: None,
             overlay: None,
             form: None,
@@ -368,7 +376,7 @@ impl App {
             return;
         }
         if ctrl && key.code == KeyCode::Char('s') {
-            self.save();
+            self.save(false);
             return;
         }
         if ctrl && key.code == KeyCode::Char('q') {
@@ -399,11 +407,25 @@ impl App {
         match (overlay, key.code) {
             (Overlay::ConfirmQuit, KeyCode::Char('s')) => {
                 self.overlay = None;
-                if self.save() {
-                    self.quit = true;
-                }
+                self.save(true);
             }
             (Overlay::ConfirmQuit, KeyCode::Char('d')) => self.quit = true,
+            (Overlay::ConfirmReplace(quit), KeyCode::Char('r')) => {
+                self.overlay = None;
+                self.write(quit);
+            }
+            (Overlay::ConfirmReplace(quit), KeyCode::Char('c')) => {
+                self.overlay = None;
+                match assessment::save_copy(&self.a, &self.path) {
+                    Ok((copy, bytes)) => {
+                        self.path = copy.clone();
+                        self.saved(bytes, quit);
+                        self.status = format!("Saved a copy as {}. You're now working in the copy.", copy.display());
+                        self.copied_to = Some(copy);
+                    }
+                    Err(e) => self.status = format!("Not saved: {e:#}"),
+                }
+            }
             (Overlay::ConfirmDelete(i), KeyCode::Char('y')) => {
                 self.overlay = None;
                 if i < self.a.jewels.len() {
@@ -431,23 +453,33 @@ impl App {
         }
     }
 
-    /// Returns whether the file was written.
-    fn save(&mut self) -> bool {
+    /// Saves, unless something else has changed the file, which is for the user to settle first.
+    fn save(&mut self, quit: bool) {
         if self.read_only {
             self.status = "Read-only: this file is from a newer crownguard, so saving is off.".into();
-            return false;
+            return;
         }
+        match assessment::on_disk(&self.path) {
+            // A file that has gone holds nothing to lose.
+            Ok(now) if now.is_some() && now != self.on_disk => self.overlay = Some(Overlay::ConfirmReplace(quit)),
+            Ok(_) => self.write(quit),
+            Err(e) => self.status = format!("Not saved: {e:#}"),
+        }
+    }
+
+    /// Writes over the file. Quits only if that worked.
+    fn write(&mut self, quit: bool) {
         match assessment::save(&self.a, &self.path) {
-            Ok(()) => {
-                self.dirty = false;
-                self.status = format!("Saved {}.", self.path.display());
-                true
-            }
-            Err(e) => {
-                self.status = format!("Not saved: {e:#}");
-                false
-            }
+            Ok(bytes) => self.saved(bytes, quit),
+            Err(e) => self.status = format!("Not saved: {e:#}"),
         }
+    }
+
+    fn saved(&mut self, bytes: Vec<u8>, quit: bool) {
+        self.on_disk = Some(bytes);
+        self.dirty = false;
+        self.quit = quit;
+        self.status = format!("Saved {}.", self.path.display());
     }
 
     fn changed(&mut self) {
@@ -906,7 +938,8 @@ fn cycle_required(options: &[&str], current: &str, forward: bool) -> String {
     options[next].to_string()
 }
 
-pub fn run(mut terminal: DefaultTerminal, mut app: App) -> Result<()> {
+/// Runs until the user quits. Returns where their work went, if they saved it as a copy.
+pub fn run(mut terminal: DefaultTerminal, mut app: App) -> Result<Option<PathBuf>> {
     ratatui::crossterm::execute!(std::io::stdout(), ratatui::crossterm::event::EnableBracketedPaste)?;
     let result = (|| -> Result<()> {
         while !app.quit {
@@ -920,7 +953,7 @@ pub fn run(mut terminal: DefaultTerminal, mut app: App) -> Result<()> {
         Ok(())
     })();
     let _ = ratatui::crossterm::execute!(std::io::stdout(), ratatui::crossterm::event::DisableBracketedPaste);
-    result
+    result.map(|()| app.copied_to)
 }
 
 #[cfg(test)]
@@ -1079,5 +1112,73 @@ mod tests {
         assert!(!app.a.jewels[0].asset_type.is_empty());
         press(&mut app, KeyCode::Right);
         assert_eq!(app.a.jewels[0].platform, "microsoft");
+    }
+
+    #[test]
+    fn saving_asks_before_replacing_a_file_something_else_changed() {
+        let dir = std::env::temp_dir().join(format!("cg-tui-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("a.crownguard.json");
+        let name = |p: &std::path::Path| assessment::load(p).unwrap().0.org.name;
+        let ctrl_s = |app: &mut App| app.on_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        let from_elsewhere = |n: &str| {
+            let mut a = Assessment::empty();
+            a.org.name = n.into();
+            assessment::save(&a, &path).unwrap();
+        };
+        from_elsewhere("First");
+        let (a, opened) = assessment::load(&path).unwrap();
+        let mut app = App::new(Catalogue::embedded().unwrap(), a, path.clone(), opened, true);
+
+        // Nothing else touched it: saves twice in a row without asking.
+        app.a.org.name = "Mine".into();
+        ctrl_s(&mut app);
+        app.a.org.name = "Mine again".into();
+        ctrl_s(&mut app);
+        assert_eq!((app.overlay, name(&path).as_str()), (None, "Mine again"));
+
+        // Changed elsewhere: asks, and Esc leaves the file alone and the work unsaved.
+        from_elsewhere("Theirs");
+        app.changed();
+        ctrl_s(&mut app);
+        assert_eq!(app.overlay, Some(Overlay::ConfirmReplace(false)));
+        press(&mut app, KeyCode::Esc);
+        assert_eq!((name(&path).as_str(), app.dirty), ("Theirs", true));
+
+        // A copy keeps both, and later saves go to the copy.
+        ctrl_s(&mut app);
+        press(&mut app, KeyCode::Char('c'));
+        let copy = dir.join("a-copy.crownguard.json");
+        assert_eq!((name(&path).as_str(), name(&copy).as_str()), ("Theirs", "Mine again"));
+        assert_eq!((&app.path, app.dirty, app.quit), (&copy, false, false));
+
+        // Quitting asks too, and quits only once the file is written.
+        let (a, opened) = assessment::load(&path).unwrap();
+        let mut app = App::new(Catalogue::embedded().unwrap(), a, path.clone(), opened, true);
+        app.a.org.name = "Mine at last".into();
+        app.changed();
+        from_elsewhere("Theirs again");
+        press(&mut app, KeyCode::Char('q'));
+        press(&mut app, KeyCode::Char('s'));
+        assert_eq!((app.overlay, app.quit), (Some(Overlay::ConfirmReplace(true)), false));
+        press(&mut app, KeyCode::Char('r'));
+        assert_eq!((name(&path).as_str(), app.quit), ("Mine at last", true));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_new_assessment_asks_before_replacing_a_file_that_appeared_meanwhile() {
+        let path = std::env::temp_dir().join(format!("cg-tui-{}.json", uuid::Uuid::new_v4()));
+        let mut app = App::new(
+            Catalogue::embedded().unwrap(),
+            Assessment::empty(),
+            path.clone(),
+            Opened::default(),
+            false,
+        );
+        assessment::save(&Assessment::empty(), &path).unwrap();
+        app.on_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert_eq!(app.overlay, Some(Overlay::ConfirmReplace(false)));
+        std::fs::remove_file(path).unwrap();
     }
 }

@@ -162,6 +162,31 @@ it("writeTextAtomically enforces exclusive creation and preserves existing conte
   expect(fs.readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
 });
 
+it.skipIf(process.platform === "win32")("replacing a file keeps its links and never lets another group in", () => {
+  const path = file("v1");
+  const link = `${path}.link`;
+  fs.symlinkSync(path, link);
+  writeTextAtomically(link, "v2", true);
+  expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+  expect(fs.readFileSync(path, "utf8")).toBe("v2");
+
+  // Another group this user belongs to, when there is one, so the group really has to be carried over.
+  const other = process.getgroups!().find((g) => g !== fs.statSync(path).gid);
+  if (other === undefined) return;
+  fs.chownSync(path, process.getuid!(), other);
+  fs.chmodSync(path, 0o640);
+  writeTextAtomically(path, "v3", true);
+  expect([fs.statSync(path).gid, fs.statSync(path).mode & 0o777]).toEqual([other, 0o640]);
+
+  // When the group can't be carried over, its access goes rather than passing to a different group.
+  vi.spyOn(fs, "chownSync").mockImplementation(() => {
+    throw Object.assign(new Error("not permitted"), { code: "EPERM" });
+  });
+  writeTextAtomically(path, "v4", true);
+  expect(fs.statSync(path).mode & 0o777).toBe(0o600);
+  expect(fs.readFileSync(path, "utf8")).toBe("v4");
+});
+
 it("readAssessmentFile enforces the byte limit, counts BOM bytes, rejects non-regular files and checks decoded UTF-8", () => {
   const saved = importLimits.maxAssessmentBytes;
   Object.assign(importLimits, { maxAssessmentBytes: 8 });

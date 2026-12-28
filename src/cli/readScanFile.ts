@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, closeSync, constants, fstatSync, openSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, closeSync, constants, fstatSync, openSync, readSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync, type Stats } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { assertAssessmentBytes, assertAssessmentText, assertImportBytes, importLimits, stripBom } from "../imports/limits";
 import { assertXlsxBytes, XLSX_LIMITS } from "../lib/xlsxRead";
@@ -80,6 +80,20 @@ export function readXlsxFile(path: string): Uint8Array {
   }
 }
 
+/** Give the replacement the same access as the file it replaces. */
+function keepAccess(tmp: string, old: Stats) {
+  let mode = old.mode & 0o777;
+  // Group access is for the old file's group. If this user can't pass the file to it, nobody else's group gets in.
+  if (statSync(tmp).gid !== old.gid) {
+    try {
+      chownSync(tmp, statSync(tmp).uid, old.gid);
+    } catch {
+      mode &= ~0o070;
+    }
+  }
+  if (mode !== 0o600) chmodSync(tmp, mode);
+}
+
 /**
  * Write UTF-8 text or binary bytes safely. When `allowOverwrite` is false, creates exclusively (`wx`) with
  * restrictive permissions (`0600`) so an existing file is never clobbered. When `allowOverwrite` is true, writes to a
@@ -108,23 +122,23 @@ export function writeFileAtomically(target: string, content: string | Uint8Array
     }
     return;
   }
-  let existingMode: number | undefined;
+  let existing: Stats | undefined;
+  // Through a link, replace the file it points to and leave the link.
+  let real = target;
   try {
-    const existing = statSync(target);
+    existing = statSync(target);
     if (existing.isDirectory()) {
       throw Object.assign(new Error(`${target} is a directory`), { code: "EISDIR" });
     }
-    existingMode = existing.mode & 0o777;
+    real = realpathSync(target);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
   }
-  const tmp = join(dirname(target), `.${basename(target)}.${process.pid}.${randomUUID()}.tmp`);
+  const tmp = join(dirname(real), `.${basename(real)}.${process.pid}.${randomUUID()}.tmp`);
   try {
     writeFileSync(tmp, content, { flag: "wx", mode: 0o600 });
-    if (process.platform !== "win32" && existingMode !== undefined && existingMode !== 0o600) {
-      chmodSync(tmp, existingMode);
-    }
-    renameSync(tmp, target);
+    if (process.platform !== "win32" && existing) keepAccess(tmp, existing);
+    renameSync(tmp, real);
   } catch (e) {
     try {
       unlinkSync(tmp);

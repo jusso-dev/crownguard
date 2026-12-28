@@ -84,6 +84,11 @@ describe("what the commands say", () => {
     await cg("new", "--org", "Riverbend Health", "--platforms", "aws", "--out", path);
     expect((await cg("score", path, "--format", "text")).stdout).toContain("Risks: no crown jewels are recorded, so none are scored.");
 
+    // Crown jewels that are recorded, but on a platform that has since been deselected, aren't called missing.
+    const elsewhere = join(root, "elsewhere.crownguard.json");
+    writeFileSync(elsewhere, JSON.stringify({ ...(JSON.parse(text) as object), platforms: ["aws"] }));
+    expect((await cg("score", elsewhere, "--format", "text")).stdout).toContain("Risks: none of the crown jewels is on a platform selected");
+
     const r = await cg("import", path, join(FIXTURES, "prowler-aws.csv"));
     const result = JSON.parse(r.stdout) as { applied: number; mapped: number; needReview: string[]; unmappedFailing: string[] };
     expect(result.needReview).toHaveLength(result.mapped - result.applied);
