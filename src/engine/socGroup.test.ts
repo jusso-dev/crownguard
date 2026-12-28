@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadCatalogueFromDisk } from "../content/disk";
 import type { SocRating } from "../format/vocab";
 import { socMaturity } from "./soc";
-import { socGroup, type SocGroupEntry } from "./socGroup";
+import { isBelow, socGroup, type SocGroupEntry } from "./socGroup";
 
 const { model, questions } = loadCatalogueFromDisk().catalogue.soc!;
 
@@ -113,6 +113,39 @@ describe("combining SOC assessments", () => {
     expect(all).toMatch(/Branch has \d+ questions of \d+ with no rating\. Each scores 0/);
     expect(all).toContain("There's no assessment date for Branch.");
     expect(socGroup(model, [entry("A", 3, { fromWorkbook: true }), entry("B", 3, { fromWorkbook: true })], "teams").cautions).toEqual([]);
+  });
+
+  it("never ranks a self-rating against a workbook score, or draws a trend through both", () => {
+    const own = (label: string, r: SocRating, date?: string) => entry(label, r, { date });
+    const wb = (label: string, r: SocRating, date?: string) => entry(label, r, { date, fromWorkbook: true });
+    const pair = socGroup(model, [own("Sydney", 4), wb("Perth", 2)], "teams");
+    expect(pair.findings[0]).toBe("Overall maturity, out of 5: Perth 2.0 from a SOC-CMM workbook, and Sydney 4.0 from crownguard self-ratings. The two kinds of score can't be ranked against each other.");
+    expect(pair.findings.join(" ")).not.toMatch(/ranges from|differ most|highest/);
+    expect(pair.domains.every((d) => d.spread === null)).toBe(true);
+    // Two of a kind can still be compared with each other.
+    const three = socGroup(model, [own("Sydney", 4), wb("Perth", 2), own("Retail", 3)], "teams");
+    expect(three.findings[1]).toBe("Among the self-ratings: overall maturity ranges from 3.0 (Retail, Defined) to 4.0 (Sydney, Quantitatively managed), out of 5.");
+
+    const switched = socGroup(model, [own("Then", 4, "2025-01-01"), wb("Now", 2, "2026-01-01")], "time");
+    expect(switched.findings[0]).toMatch(/^These assessments were scored in different ways, so this report can't say whether maturity rose or fell\./);
+    expect(switched.changes).toBeUndefined();
+    expect(switched.domains.every((d) => d.change === null)).toBe(true);
+    const later = socGroup(model, [own("Self", 5, "2024-01-01"), wb("First", 2, "2025-01-01"), wb("Second", 3, "2026-01-01")], "time");
+    expect(later.findings[0]).toContain("rose from 2.0 on 1 January 2025 to 3.0 on 1 January 2026");
+    expect(later.findings).toContain("Self was scored a different way, so it's shown here but not part of the trend.");
+  });
+
+  it("decides what crossed a target by the scores as printed", () => {
+    const [then, now] = [entry("Then", 3, { date: "2025-01-01" }), entry("Now", 3)];
+    then.result.domains[0].aspects[0].maturity = 2.999;
+    expect(socGroup(model, [then, now], "time", 2).changes).toEqual({ closed: [], opened: [], fell: [] });
+    expect([isBelow(2.999, 3, 2), isBelow(2.99, 3, 2), isBelow(2.96, 3, 1)]).toEqual([false, true, false]);
+  });
+
+  it("warns when only the capability targets differ", () => {
+    const [a, b] = [entry("A", 3, { fromWorkbook: true }), entry("B", 3, { fromWorkbook: true })];
+    b.result.domains.find((d) => d.target.capability !== undefined)!.target.capability = 1;
+    expect(socGroup(model, [a, b], "teams").cautions).toEqual([expect.stringContaining("Their targets differ")]);
   });
 
   it("says a workbook's blank scores are left out, not scored 0", () => {

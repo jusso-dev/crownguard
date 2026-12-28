@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { catalogue } from "../content/catalogue";
 import { socGroupLimits, toSocGroupFile, type SocGroupView } from "../format/socGroup";
+import { isBelow } from "../engine/socGroup";
 import { platform } from "../platform";
 import { andList } from "../format/vocab";
 import { buildSocGroupReport, profileOf } from "../report/socGroupReport";
@@ -12,7 +13,8 @@ import { socGroupUnsaved, toInput, useSocGroup, type SocGroupDraft } from "./soc
 import { Button, Card, Field, inputClass, radioKeys, radioTab } from "./ui";
 import { HERE } from "./where";
 
-type Locked = Extract<SocSource, { kind: "locked" }>;
+/** A protected file waiting for its passphrase. Two can share a name, so each has its own id. */
+type Locked = Extract<SocSource, { kind: "locked" }> & { id: string };
 type Output = "pdf" | "docx" | "set";
 
 const views: { id: SocGroupView; name: string; hint: string }[] = [
@@ -22,7 +24,7 @@ const views: { id: SocGroupView; name: string; hint: string }[] = [
 
 /** Put two or more SOC-CMM assessments into one executive report. */
 export default function SocGroup({ onBack }: { onBack: () => void }) {
-  const { draft, set, add, open, clear, markSaved } = useSocGroup();
+  const { draft, set, add, open, clear, markSaved, problem, setProblem } = useSocGroup();
   const heading = useRef<HTMLHeadingElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const logoInput = useRef<HTMLInputElement>(null);
@@ -50,27 +52,27 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
   useEffect(() => heading.current?.focus(), []);
 
   /** Put what was read into the set. */
-  async function take(source: Exclude<SocSource, Locked>) {
+  async function take(source: Exclude<SocSource, { kind: "locked" }>) {
     const { draft: now } = useSocGroup.getState();
     if (source.kind === "set") {
       if (now.entries.length > 0 && !(await confirmAction("Open this saved report set? It replaces the assessments and text on this screen."))) return;
       open(source.input);
       return;
     }
-    if (now.entries.length >= socGroupLimits.entries) throw new Error(`a report can hold up to ${socGroupLimits.entries} assessments`);
-    if (now.entries.some((e) => JSON.stringify(e.soc) === JSON.stringify(source.entry.soc))) throw new Error("these results are already in the report");
-    add(source.entry, source.from);
+    const problem = add(source.entry, source.from);
+    if (problem) throw new Error(problem);
   }
 
   async function onFiles(files: File[]) {
     setReading(true);
     setDone(undefined);
+    setProblem(undefined);
     const failed: string[] = [];
     const toCheck: string[] = [];
     for (const file of files) {
       try {
         const source = await readSocSource(file);
-        if (source.kind === "locked") setLocked((l) => [...l, source]);
+        if (source.kind === "locked") setLocked((l) => [...l, { ...source, id: crypto.randomUUID() }]);
         else {
           await take(source);
           if (source.kind === "entry" && source.warning) toCheck.push(source.warning);
@@ -102,7 +104,7 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
         result = await platform.saveAs(fileNames.socGroup(data.org, "docx", now), new Blob([buildSocGroupDocx(catalogue, data, now)], { type }), type);
       }
       if (result === "cancelled" || result === "failed") return;
-      if (kind === "set") markSaved();
+      if (kind === "set") markSaved(data);
       setDone(`${{ pdf: "PDF report", docx: "Word report", set: "Report set" }[kind]} ${result === "saved" ? "saved" : "downloaded. Check your downloads folder"}.`);
     } catch (e) {
       console.error(e);
@@ -153,8 +155,9 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
             on with a report set you saved earlier, add that file.
           </p>
         )}
-        {problems.length > 0 && (
+        {(problem || problems.length > 0) && (
           <div role="alert" className="mt-3 space-y-1 text-sm text-danger">
+            {problem && <p>{problem}</p>}
             {problems.map((p) => (
               <p key={p}>{p}</p>
             ))}
@@ -169,13 +172,13 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
         )}
         {locked.length > 0 && (
           <Unlock
-            key={locked[0].name}
+            key={locked[0].id}
             file={locked[0]}
             onRead={async (source) => {
               if (source.kind !== "locked") await take(source);
-              setLocked((l) => l.slice(1));
+              setLocked((l) => l.filter((f) => f.id !== locked[0].id));
             }}
-            onSkip={() => setLocked((l) => l.slice(1))}
+            onSkip={() => setLocked((l) => l.filter((f) => f.id !== locked[0].id))}
           />
         )}
         <ol className="mt-4 space-y-4">
@@ -292,7 +295,7 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
                         <td className="font-medium text-ink">{g.maturity}</td>
                         {report.group.domains.map((d) => {
                           const { maturity, target } = d.scores[i];
-                          const below = maturity !== null && target !== null && maturity < target;
+                          const below = maturity !== null && target !== null && isBelow(maturity, target, report.digits);
                           return (
                             <td key={d.id} className={below ? "text-warn" : "text-ink"}>
                               {maturity === null ? "–" : maturity.toFixed(report.digits)}
@@ -343,7 +346,8 @@ export default function SocGroup({ onBack }: { onBack: () => void }) {
               </Button>
             </div>
             <p className="mt-3 text-xs leading-relaxed text-muted">
-              This screen isn&apos;t saved automatically. Save this set to keep your labels, context and scores in one file, and add it here next time to update the report.
+              This screen isn&apos;t saved automatically. Save this set to keep your labels, context and scores in one file, and add it here next time to update the report. The set isn&apos;t encrypted, even if a file it came from is, so
+              anyone who has it can read the scores and notes in it.
             </p>
             {done && <p role="status" className="mt-3 text-sm text-ok">{done}</p>}
             {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
@@ -449,12 +453,11 @@ function Unlock({ file, onRead, onSkip }: { file: Locked; onRead: (source: SocSo
         <Button type="submit" loading={busy} disabled={!passphrase}>
           Unlock and add
         </Button>
-        <Button type="button" variant="ghost" onClick={onSkip}>
+        <Button type="button" variant="ghost" disabled={busy} onClick={onSkip}>
           Skip this file
         </Button>
       </div>
       {problem && <p id={`${id}-problem`} role="alert" className="text-sm text-danger">{problem}</p>}
-      <p className="text-xs text-muted">A saved report set isn&apos;t encrypted, so its scores can be read by anyone who has that file.</p>
     </form>
   );
 }

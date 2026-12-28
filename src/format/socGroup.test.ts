@@ -26,6 +26,7 @@ describe("a saved SOC report set", () => {
     const raw = JSON.parse(toSocGroupFile(set)) as Record<string, unknown>;
     expect(() => parseSocGroupFile({ ...raw, crownguardSocReport: 2 })).toThrow("newer version");
     expect(() => parseSocGroupFile({ ...raw, view: "sideways" })).toThrow(/damaged or incomplete \(view/);
+    expect(() => parseSocGroupFile({ ...raw, entries: [{ ...set.entries[0], date: "2026-02-30" }] })).toThrow(/not a real date/);
     expect(() => parseSocGroupFile({ ...raw, entries: Array(socGroupLimits.entries + 1).fill(set.entries[0]) })).toThrow(/damaged or incomplete/);
   });
 });

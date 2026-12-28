@@ -1,4 +1,5 @@
 import { Link, Text, View } from "@react-pdf/renderer";
+import { isBelow } from "../../engine/socGroup";
 import { Bullets, Section } from "../layout";
 import { caution, Meter, muted, SourceList, StatTiles, Table, useTheme } from "../primitives";
 import { aboutGroup, changeLists, groupLead, otherSharedGaps, SCALES_NOTE, SHARED_GAPS_SHOWN, sharedGapScores, sharedGapsText, type SocGroupReportModel } from "../socGroupReport";
@@ -74,7 +75,7 @@ export function SocGroupDomains({ report: r }: { report: SocGroupReportModel }) 
               if (row.index < 0) return <Text style={{ fontWeight: 600 }}>{last[i] === null ? "–" : `${view === "time" && last[i] > 0 ? "+" : ""}${say(last[i])}`}</Text>;
               const { maturity, target } = d.scores[row.index];
               if (maturity === null) return <Text style={{ color: muted }}>Not assessed</Text>;
-              const below = target !== null && maturity < target;
+              const below = target !== null && isBelow(maturity, target, r.digits);
               return (
                 <View style={{ paddingRight: 8 }}>
                   <Text style={{ fontWeight: below ? 700 : 400, color: below ? caution : undefined, marginBottom: 2 }}>
@@ -127,7 +128,6 @@ export function SocGroupPartSection({ report: r, index }: { report: SocGroupRepo
   const { s } = useTheme();
   const part = r.parts[index];
   const g = r.glance[index];
-  const { result } = part.soc;
   return (
     <Section id={`group-${index}`} title={part.label} lead={part.subtitle}>
       {part.context !== "" && (
@@ -141,7 +141,7 @@ export function SocGroupPartSection({ report: r, index }: { report: SocGroupRepo
           ["Overall maturity", g.maturity, `of 5. ${g.level}, target ${g.target}`],
           ["Capability", part.capability, part.capabilityHint],
           ["Domains at target", g.onTarget, "for maturity"],
-          ["Rated", `${Math.round(result.confidence * result.total)} of ${result.total}`, "questions or scores in scope"],
+          ["Rated", part.rated, "questions or scores in scope"],
         ]}
       />
       <Table

@@ -88,7 +88,9 @@ test("files that can't be used are named, and a protected one asks for its passp
   await page.goto("./#/soc-report");
   const plain = JSON.parse(await readFile("e2e/fixtures/schema5.crownguard.json", "utf8"));
   const locked = await encrypt(JSON.stringify(plain), "correct horse");
-  await addFiles(page, [json("no-soc.crownguard.json", { ...plain, soc: undefined }), json("notes.json", "not json"), json("locked.crownguard.json", locked)]);
+  // Two teams can send files with the same name.
+  const second = await encrypt(JSON.stringify({ ...plain, org: { ...plain.org, name: "Second Team" } }), "battery staple");
+  await addFiles(page, [json("no-soc.crownguard.json", { ...plain, soc: undefined }), json("notes.json", "not json"), json("locked.crownguard.json", locked), json("locked.crownguard.json", second)]);
   await expect(page.getByRole("alert")).toContainText("Couldn't add no-soc.crownguard.json: it has no SOC maturity answers.");
   await expect(page.getByRole("alert")).toContainText("Couldn't add notes.json: it isn't a crownguard assessment or a SOC-CMM workbook.");
 
@@ -100,10 +102,16 @@ test("files that can't be used are named, and a protected one asks for its passp
   await page.getByRole("button", { name: "Unlock and add" }).click();
   await expect(page.getByRole("heading", { name: "Assessments (1)" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Download PDF" })).toBeDisabled();
+  await expect(page.getByText("The set isn't encrypted, even if a file it came from is")).toBeVisible();
+  await expect(field).toHaveValue("");
+  await field.fill("battery staple");
+  await page.getByRole("button", { name: "Unlock and add" }).click();
+  await expect(page.getByRole("heading", { name: "Assessments (2)" })).toBeVisible();
+  await expect(field).toHaveCount(0);
 
   // The same results again would count one SOC twice.
   await addFiles(page, [json("again.crownguard.json", plain)]);
-  await expect(page.getByRole("alert")).toContainText("Couldn't add again.crownguard.json: these results are already in the report.");
+  await expect(page.getByRole("alert")).toContainText("Couldn't add again.crownguard.json: it's already in the report.");
 });
 
 test("the Report step starts a combined report with the open assessment, and Back returns to it", async ({ page }) => {

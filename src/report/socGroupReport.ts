@@ -1,6 +1,6 @@
 import type { Catalogue, SocModel, Source } from "../content/schema";
 import { aspectLevel, firstStep, levelName, unratedText } from "../engine/soc";
-import { socGroup, type SocGroupResult } from "../engine/socGroup";
+import { isBelow, socGroup, type SocGroupResult } from "../engine/socGroup";
 import { emptyAssessment } from "../format/empty";
 import type { SocGroupInput } from "../format/socGroup";
 import { andList, dayText, isIsoDate, socProviders } from "../format/vocab";
@@ -13,6 +13,8 @@ interface SocGroupPart {
   context: string;
   capability: string;
   capabilityHint: string;
+  /** "37 of 37": how much of what's in scope has a rating. */
+  rated: string;
   soc: SocSlice;
   /** "Scope", "Assessed by" and so on. */
   profile: [string, string][];
@@ -86,6 +88,7 @@ export function buildSocGroupReport(catalogue: Catalogue, input: SocGroupInput, 
       context: context.trim(),
       capability: say(soc.overallCapability),
       capabilityHint: `of 3${soc.overallCapabilityTarget === null ? "" : `, target ${say(soc.overallCapabilityTarget)}`}. Technology and services`,
+      rated: `${Math.round(result.confidence * result.total)} of ${result.total}`,
       soc,
       profile: profileOf(soc, includeNotes),
       domains: result.domains.map((d) => ({
@@ -95,7 +98,7 @@ export function buildSocGroupReport(catalogue: Catalogue, input: SocGroupInput, 
         target: say(d.target.maturity),
         gap: d.maturity === null ? "–" : say(Math.max(0, Number(say(d.target.maturity)) - Number(say(d.maturity)))),
         capability: d.target.capability === undefined ? "–" : d.capability === null ? "Not assessed" : `${say(d.capability)} of 3 (target ${say(d.target.capability)})`,
-        below: d.maturity !== null && d.maturity < d.target.maturity,
+        below: d.maturity !== null && isBelow(d.maturity, d.target.maturity, digits),
       })),
       priorities: result.priorities.slice(0, PRIORITIES_SHOWN).map((p) => ({
         name: p.aspect.name,
@@ -131,9 +134,15 @@ export function buildSocGroupReport(catalogue: Catalogue, input: SocGroupInput, 
   };
 }
 
-/** "Sydney 2.0, Perth not answered (scored 0)": how each assessment does on a shared gap. */
-export const sharedGapScores = (r: SocGroupReportModel, gap: SocGroupResult["sharedGaps"][number]) =>
-  gap.entries.map((e) => `${r.group.entries[e.index].label} ${e.unrated ? unratedText(e.unrated) : e.score.toFixed(r.digits)}`).join("; ");
+/** Scores listed for one shared gap. A table row can't cross a page, so many long names would run off the end of it. */
+const GAP_SCORES_SHOWN = 6;
+
+/** "Sydney 2.0; Perth not answered, scored 0": how each assessment does on a shared gap, the lowest first when there are too many to list. */
+export function sharedGapScores(r: SocGroupReportModel, gap: SocGroupResult["sharedGaps"][number]): string {
+  const more = gap.entries.length - GAP_SCORES_SHOWN;
+  const shown = more > 0 ? [...gap.entries].sort((a, b) => a.score - b.score).slice(0, GAP_SCORES_SHOWN) : gap.entries;
+  return `${more > 0 ? "Lowest: " : ""}${shown.map((e) => `${r.group.entries[e.index].label} ${e.unrated ? unratedText(e.unrated) : e.score.toFixed(r.digits)}`).join("; ")}${more > 0 ? `; and ${more} more below target` : ""}`;
+}
 
 /** The heading and introduction for the gaps more than one assessment has. */
 export const sharedGapsText = ({ group }: SocGroupReportModel): [title: string, intro: string] =>

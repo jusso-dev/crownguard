@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { renderToBuffer } from "@react-pdf/renderer";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { emptyAssessment } from "../format/empty";
 import type { SocGroupInput, SocScores } from "../format/socGroup";
@@ -71,6 +71,7 @@ describe("the combined SOC report", () => {
         "Domains side by side",
         "Highest minus lowest",
         "crownguard self-rating",
+        r.parts[1].rated,
         "how well the work is defined, repeated and improved",
         `Gaps they share (${r.group.sharedGaps.length})`,
         "Rate it first: this question wasn't answered.",
@@ -89,6 +90,16 @@ describe("the combined SOC report", () => {
       expect(text).not.toContain("Gaps they share");
     }
   }, 120_000);
+
+  it("fits the most assessments with the longest names, and says how many scores it leaves out", async () => {
+    const many = input({ entries: Array.from({ length: 24 }, (_, i) => ({ label: `${String(i + 1).padStart(2, "0")} ${"Long name ".repeat(11)}`.trim(), date: "2026-11-12", context: "", soc: rated(1) })) });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const text = await pdfText(many);
+    expect(warn.mock.calls.flat().join(" ")).not.toMatch(/bigger than available page/i);
+    warn.mockRestore();
+    expect(text).toContain("; and 18 more below target");
+    for (const e of many.entries) expect(text).toContain(e.label);
+  }, 240_000);
 
   it("shows two decimals when any score came from a workbook, and that workbook's own context", () => {
     const wb = rated(2);

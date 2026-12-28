@@ -4,8 +4,8 @@ import type { Assessment } from "../format/schema";
 import { socGroupLimits, type SocGroupInput, type SocGroupItem } from "../format/socGroup";
 import { dayText } from "../format/vocab";
 
-/** An assessment in the set being put together. `id` is only for this session. */
-export type SocGroupDraft = SocGroupItem & { id: string };
+/** An assessment in the set being put together. `id` and `source`, what was first added, are only for this session. */
+export type SocGroupDraft = SocGroupItem & { id: string; source: string };
 type Draft = Omit<SocGroupInput, "entries"> & { entries: SocGroupDraft[] };
 
 interface State {
@@ -15,49 +15,60 @@ interface State {
   set: (patch: Partial<Omit<Draft, "entries">>) => void;
   /**
    * Add an assessment's SOC results. The report takes its organisation, logo and colours from the first assessment that
-   * has them. The same results are never added twice.
+   * has them. Returns why not, for the user, when it can't be added.
    */
-  add: (entry: SocGroupItem, from: Assessment) => void;
+  add: (entry: SocGroupItem, from: Assessment) => string | undefined;
+  /** Something to tell the user when they next see the set, such as why the open assessment couldn't join it. */
+  problem?: string;
+  setProblem: (problem: string | undefined) => void;
   edit: (id: string, patch: Partial<Pick<SocGroupItem, "label" | "date" | "context" | "includeNotes">>) => void;
   move: (id: string, by: -1 | 1) => void;
   remove: (id: string) => void;
   open: (input: SocGroupInput) => void;
-  markSaved: () => void;
+  /** Record what a file now holds: the set as it was written, not as it has become since. */
+  markSaved: (written: SocGroupInput) => void;
   clear: () => void;
 }
 
 const blank = (): Draft => ({ org: "", branding: emptyAssessment().branding, view: "teams", about: "", entries: [] });
-const withId = (e: SocGroupItem): SocGroupDraft => ({ ...e, id: crypto.randomUUID() });
+/** The same results for the same team on the same day. Ratings alone aren't enough: two teams can score alike. */
+const sourceOf = ({ label, date, soc }: SocGroupItem) => JSON.stringify([label, date, soc]);
+const withId = (e: SocGroupItem): SocGroupDraft => ({ ...e, id: crypto.randomUUID(), source: sourceOf(e) });
 
 /** The set without session ids, as reports and files take it. */
-export const toInput = ({ entries, ...rest }: Draft): SocGroupInput => ({ ...rest, entries: entries.map(({ id, ...e }) => (void id, e)) });
+export const toInput = ({ entries, ...rest }: Draft): SocGroupInput => ({ ...rest, entries: entries.map(({ id, source, ...e }) => (void id, void source, e)) });
 
 /** The label, with its date or a number if another assessment already has it, so two are never confused in a report. */
 function unique({ label, date }: SocGroupItem, taken: string[]): string {
   if (!taken.includes(label)) return label;
-  const base = date ? `${label}, ${dayText(date)}` : label;
-  let name = base;
-  for (let n = 2; taken.includes(name); n++) name = `${base} (${n})`;
-  return name.slice(0, socGroupLimits.label);
+  // Shorten the label, never the part that tells the two apart.
+  const ending = (suffix: string) => `${label.slice(0, socGroupLimits.label - suffix.length)}${suffix}`;
+  const day = date ? `, ${dayText(date)}` : "";
+  let name = ending(day);
+  for (let n = 2; taken.includes(name); n++) name = ending(`${day} (${n})`);
+  return name;
 }
 
 /**
  * The combined SOC report being put together. Kept in memory, so it lasts while the user moves around the app, and in
  * a file when they save it. It never touches the open assessment or this browser's storage.
  */
-export const useSocGroup = create<State>()((set) => {
+export const useSocGroup = create<State>()((set, get) => {
   const draft = (fn: (d: Draft) => Partial<Draft>) => set((s) => ({ draft: { ...s.draft, ...fn(s.draft) } }));
   const entries = (fn: (e: SocGroupDraft[]) => SocGroupDraft[]) => draft((d) => ({ entries: fn(d.entries) }));
   return {
     draft: blank(),
     set: (patch) => draft(() => patch),
-    add: (entry, { org, branding }) =>
+    setProblem: (problem) => set({ problem }),
+    add: (entry, { org, branding }) => {
+      const { entries: now } = get().draft;
+      if (now.some((e) => e.source === sourceOf(entry))) return "it's already in the report";
+      if (now.length >= socGroupLimits.entries) return `a report can hold up to ${socGroupLimits.entries} assessments`;
       draft((d) => {
-        if (d.entries.some((e) => JSON.stringify(e.soc) === JSON.stringify(entry.soc))) return {};
         const plain = emptyAssessment().branding;
         const unstyled = !d.branding.logoDataUrl && d.branding.primary === plain.primary;
         return {
-          entries: [...d.entries, withId({ ...entry, label: unique(entry, d.entries.map((e) => e.label)) })],
+          entries: [...d.entries, { ...withId(entry), label: unique(entry, d.entries.map((e) => e.label)) }],
           // A workbook names the department it covers, not the organisation this report is for.
           org: d.org || (entry.soc.workbook ? "" : org.name),
           branding: {
@@ -69,7 +80,9 @@ export const useSocGroup = create<State>()((set) => {
             preparedBy: d.branding.preparedBy || (entry.soc.workbook ? "" : branding.preparedBy),
           },
         };
-      }),
+      });
+      return undefined;
+    },
     edit: (id, patch) => entries((now) => now.map((e) => (e.id === id ? { ...e, ...patch } : e))),
     move: (id, by) =>
       entries((now) => {
@@ -85,8 +98,8 @@ export const useSocGroup = create<State>()((set) => {
       const opened = { ...input, entries: input.entries.map(withId) };
       set({ draft: opened, savedAs: JSON.stringify(toInput(opened)) });
     },
-    markSaved: () => set((s) => ({ savedAs: JSON.stringify(toInput(s.draft)) })),
-    clear: () => set({ draft: blank(), savedAs: undefined }),
+    markSaved: (written) => set({ savedAs: JSON.stringify(written) }),
+    clear: () => set({ draft: blank(), savedAs: undefined, problem: undefined }),
   };
 });
 

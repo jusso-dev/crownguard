@@ -518,7 +518,10 @@ export function ReportStep() {
               onClick={async () => {
                 const [{ socEntryOf }, { useSocGroup }] = await Promise.all([import("../socGroupFiles"), import("../socGroupStore")]);
                 const entry = socEntryOf(assessment, "This assessment");
-                if (entry) useSocGroup.getState().add(entry, assessment);
+                const { add, setProblem } = useSocGroup.getState();
+                const problem = entry ? add(entry, assessment) : "it has no SOC maturity answers";
+                // Coming back to a report this assessment is already in isn't a problem.
+                setProblem(problem && !problem.includes("already in") ? `Couldn't add this assessment: ${problem}.` : undefined);
                 requestSocGroup();
               }}
             >

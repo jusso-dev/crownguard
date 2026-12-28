@@ -25,9 +25,9 @@ interface DomainRow {
   name: string;
   /** Maturity and target for each entry, in entry order. Null where it wasn't assessed or doesn't have the domain. */
   scores: { maturity: number | null; target: number | null }[];
-  /** Highest minus lowest across the entries, or null with fewer than two scores. */
+  /** Highest minus lowest across the entries. Null with fewer than two scores, or when they were scored differently. */
   spread: number | null;
-  /** Last score minus first, or null when either end wasn't assessed. */
+  /** Last score minus first. Null when either end wasn't assessed, or they were scored differently. */
   change: number | null;
 }
 
@@ -78,6 +78,12 @@ function printing(digits: number) {
 }
 type Printing = ReturnType<typeof printing>;
 
+/** crownguard's own questions and a SOC-CMM workbook don't give comparable scores, so nothing is ranked across them. */
+const sameMethod = (entries: SocGroupEntry[]) => entries.every((e) => e.fromWorkbook === entries[0].fromWorkbook);
+
+/** Whether a score is under its target, as both print. */
+export const isBelow = (maturity: number, target: number, digits: number) => Number(maturity.toFixed(digits)) < Number(target.toFixed(digits));
+
 /** Oldest first. An entry with no date can't be placed, so reports over time are only built once every one has a date. */
 export const byDate = <T extends { date?: string }>(entries: T[]): T[] => [...entries].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
 
@@ -98,8 +104,8 @@ function domainRows(model: SocModel, entries: SocGroupEntry[], { round }: Printi
         id,
         name,
         scores,
-        spread: known.length > 1 ? round(Math.max(...known) - Math.min(...known)) : null,
-        change: entries.length > 1 && first !== null && last !== null ? round(round(last) - round(first)) : null,
+        spread: known.length > 1 && sameMethod(entries) ? round(Math.max(...known) - Math.min(...known)) : null,
+        change: entries.length > 1 && sameMethod([entries[0], entries.at(-1)!]) && first !== null && last !== null ? round(round(last) - round(first)) : null,
       },
     ];
   });
@@ -129,7 +135,7 @@ function sharedGapsOf(entries: SocGroupEntry[], view: SocGroupView): SharedGap[]
 /** Gaps closed and opened, and scores that fell, for aspects assessed both times. Leaving scope isn't closing a gap. */
 function changesOf(entries: SocGroupEntry[], { round }: Printing): GapChanges {
   const read = (e: SocGroupEntry) =>
-    new Map(e.result.domains.flatMap((d) => d.aspects.filter((a) => a.inScope && a.maturity !== null).map((a) => [`${d.id}/${a.id}`, { name: a.name, score: a.maturity!, below: a.maturity! < d.target.maturity }] as const)));
+    new Map(e.result.domains.flatMap((d) => d.aspects.filter((a) => a.inScope && a.maturity !== null).map((a) => [`${d.id}/${a.id}`, { name: a.name, score: a.maturity!, below: round(a.maturity!) < round(d.target.maturity) }] as const)));
   const [first, last] = [read(entries[0]), read(entries.at(-1)!)];
   const both = [...last].flatMap(([key, now]) => (first.has(key) ? [{ now, then: first.get(key)! }] : []));
   return {
@@ -157,7 +163,7 @@ function cautionsOf(entries: SocGroupEntry[]): string[] {
   const outOf = entries.map((e) => new Set(e.result.domains.flatMap((d) => d.aspects.filter((a) => !a.inScope).map((a) => `${d.id}/${a.id}`))));
   if (outOf.some((s) => s.size !== outOf[0].size || [...s].some((id) => !outOf[0].has(id))))
     cautions.push("They don't all cover the same aspects. An aspect left out of scope isn't counted, which can raise or lower that assessment's domain scores.");
-  if (new Set(entries.map((e) => e.result.domains.map((d) => `${d.id}:${d.target.maturity}`).join())).size > 1)
+  if (new Set(entries.map((e) => e.result.domains.map((d) => `${d.id}:${d.target.maturity}:${d.target.capability ?? ""}`).join())).size > 1)
     cautions.push("Their targets differ, so meeting target in one isn't the same achievement as in another. Compare the scores themselves.");
   for (const e of entries) {
     const { total, confidence } = e.result;
@@ -229,13 +235,37 @@ function betweenTeams(model: SocModel, scored: SocGroupEntry[], entries: SocGrou
   return findings;
 }
 
-function findingsOf(model: SocModel, view: SocGroupView, entries: SocGroupEntry[], domains: DomainRow[], shared: SharedGap[], changes: GapChanges | undefined, print: Printing): string[] {
+/** The assessments scored the same way as the latest one: the only ones a trend can be drawn through. */
+const likeTheLatest = (entries: SocGroupEntry[]) => entries.filter((e) => e.fromWorkbook === entries.at(-1)!.fromWorkbook);
+
+/** What the scores say against each other, never crossing from self-ratings to workbook scores. */
+function compared(model: SocModel, view: SocGroupView, scored: SocGroupEntry[], print: Printing): string[] {
+  const mixed = !sameMethod(scored);
+  if (view === "time") {
+    const trend = likeTheLatest(scored);
+    const skipped = scored.filter((e) => !trend.includes(e));
+    const note = `${labels(skipped)} ${skipped.length === 1 ? "was" : "were"} scored a different way, so ${skipped.length === 1 ? "it's" : "they're"} shown here but not part of the trend.`;
+    if (trend.length < 2) return ["These assessments were scored in different ways, so this report can't say whether maturity rose or fell. Each result is shown on its own."];
+    return [...overTime(trend, domainRows(model, trend, print), changesOf(trend, print), print), ...(mixed ? [note] : [])];
+  }
+  if (!mixed) return betweenTeams(model, scored, scored, domainRows(model, scored, print), print);
+  const each = (these: SocGroupEntry[]) => andList(these.map((e) => `${e.label} ${print.say(e.result.overall!)}`));
+  const groups = [scored.filter((e) => e.fromWorkbook), scored.filter((e) => !e.fromWorkbook)] as const;
+  return [
+    `Overall maturity, out of 5: ${each(groups[0])} from ${groups[0].length === 1 ? "a SOC-CMM workbook" : "SOC-CMM workbooks"}, and ${each(groups[1])} from crownguard self-ratings. The two kinds of score can't be ranked against each other.`,
+    ...groups.flatMap((these, i) =>
+      these.length < 2 ? [] : betweenTeams(model, these, these, domainRows(model, these, print), print).map((f) => `Among the ${i === 0 ? "SOC-CMM workbooks" : "self-ratings"}: ${/^(They|Overall)/.test(f) ? f[0].toLowerCase() + f.slice(1) : f}`),
+    ),
+  ];
+}
+
+function findingsOf(model: SocModel, view: SocGroupView, entries: SocGroupEntry[], domains: DomainRow[], shared: SharedGap[], print: Printing): string[] {
   const { say, round } = print;
   const scored = entries.filter((e) => e.result.overall !== null);
   const unscored = entries.filter((e) => e.result.overall === null);
   if (!scored.length) return ["None of these assessments has a maturity score yet."];
   const findings: string[] = [];
-  if (scored.length > 1) findings.push(...(changes ? overTime(scored, domains, changes, print) : betweenTeams(model, scored, entries, domains, print)));
+  if (scored.length > 1) findings.push(...compared(model, view, scored, print));
   else findings.push(`Only ${scored[0].label} has a maturity score: ${say(scored[0].result.overall!)} of 5.`);
   if (unscored.length) findings.push(`${labels(unscored)} ${unscored.length === 1 ? "has" : "have"} no maturity score, so ${unscored.length === 1 ? "it isn't" : "they aren't"} part of the comparison.`);
 
@@ -273,6 +303,7 @@ export function socGroup(model: SocModel, entries: SocGroupEntry[], view: SocGro
   const ordered = view === "time" ? byDate(entries) : entries;
   const domains = domainRows(model, ordered, print);
   const sharedGaps = sharedGapsOf(ordered, view);
-  const changes = view === "time" && ordered.length > 1 ? changesOf(ordered, print) : undefined;
-  return { view, entries: ordered, domains, sharedGaps, ...(changes ? { changes } : {}), findings: findingsOf(model, view, ordered, domains, sharedGaps, changes, print), cautions: cautionsOf(ordered) };
+  const trend = view === "time" ? likeTheLatest(ordered) : [];
+  const changes = trend.length > 1 ? changesOf(trend, print) : undefined;
+  return { view, entries: ordered, domains, sharedGaps, ...(changes ? { changes } : {}), findings: findingsOf(model, view, ordered, domains, sharedGaps, print), cautions: cautionsOf(ordered) };
 }

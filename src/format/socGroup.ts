@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ISO_DATE } from "./vocab";
+import { isIsoDate } from "./vocab";
 import { APP_VERSION, assessmentSchema, formatIssues, type Assessment } from "./schema";
 
 /** Different teams assessed around the same time, or the same SOC assessed again. */
@@ -26,7 +26,7 @@ const socGroupSchema = z.object({
     .array(
       z.object({
         label: z.string().max(L.label),
-        date: z.string().regex(ISO_DATE).optional(),
+        date: z.string().refine(isIsoDate, "not a real date").optional(),
         context: z.string().max(L.context),
         soc: assessmentSchema.shape.soc.unwrap(),
         /** Print the free-text notes from its workbook. Off unless the author has read them and said so. */

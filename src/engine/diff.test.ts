@@ -324,6 +324,16 @@ describe("planned actions in a comparison", () => {
     expect(same.plan!.open.find((a) => a.id === overdue)).not.toHaveProperty("was");
   });
 
+  it("treats a plan that was cleared as put back, not as unchanged", () => {
+    const { before, after, later } = quarter();
+    delete after.actions![later];
+    const { plan } = diffAssessments(catalogue, before, after, AT);
+    const cleared = plan!.open.find((a) => a.id === later)!;
+    expect([cleared.owner, cleared.due, cleared.overdue]).toEqual([undefined, undefined, false]);
+    expect(openPlanText(cleared)).toBe("(was with Sam | Ops, due 20 January 2027)");
+    expect(planSummary(plan!)).toContain("1 put back");
+  });
+
   it("names the controls that improved but are still open", () => {
     const { before, after, overdue } = quarter();
     before.answers[overdue] = "no";

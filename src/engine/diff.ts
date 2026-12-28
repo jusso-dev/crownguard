@@ -444,7 +444,8 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
     else {
       // The plan as it stands now. An assessment started afresh has none, so the baseline's still counts.
       const now = plannedFor(after.actions, q.id);
-      const current = now.owner || now.due ? now : earlier;
+      // Plans for other controls mean this one's was cleared, not that it was never carried over.
+      const current = now.owner || now.due || after.actions ? now : earlier;
       const was = {
         ...(earlier.owner && earlier.owner !== current.owner ? { owner: earlier.owner } : {}),
         ...(earlier.due && earlier.due !== current.due ? { due: earlier.due } : {}),

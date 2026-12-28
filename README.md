@@ -93,7 +93,7 @@ logo and colours.
   or one SOC over time, and write the context a reader needs for each. The PDF and editable Word (`.docx`) reports open
   with your introduction, the main findings and every result against its target, then show the domains side by side, the
   gaps they share, a page for each assessment, and anything that makes the scores uneven, such as different versions,
-  scopes or targets. Ratings made with crownguard's own questions are labelled and never passed off as SOC-CMM scores.
+  scopes or targets. Ratings made with crownguard's own questions are labelled and never ranked against SOC-CMM scores.
   Save the set to update the report next time.
 - **Offline baseline comparison.** On the Review step (full, SOC maturity or AI register), compare your current
   assessment against an earlier `.crownguard.json` snapshot (plain or passphrase-protected, decrypted strictly in memory

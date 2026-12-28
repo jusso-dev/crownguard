@@ -1,4 +1,5 @@
 import type { Catalogue } from "../content/schema";
+import { isBelow } from "../engine/socGroup";
 import type { SocGroupInput } from "../format/socGroup";
 import { stampText } from "../format/vocab";
 import { buildDocx, bullet, docxColours, logoDrawing, para, run, table, type CellSpec } from "./docx";
@@ -68,7 +69,7 @@ function documentBody(r: SocGroupReportModel, logo: { widthPx: number; heightPx:
           ...group.domains.map((d): CellSpec => {
             const { maturity, target } = d.scores[i];
             if (maturity === null) return { text: "Not assessed", color: "64748B" };
-            const below = target !== null && maturity < target;
+            const below = target !== null && isBelow(maturity, target, r.digits);
             return { text: say(maturity), bold: below, ...(below ? { color: BELOW } : {}), subtext: target === null ? undefined : `Target ${say(target)}` };
           }),
         ]),
@@ -113,7 +114,7 @@ function documentBody(r: SocGroupReportModel, logo: { widthPx: number; heightPx:
     const g = r.glance[i];
     parts.push(h1(`${section++}. ${p.label}`, true), para(run(p.subtitle, { color: "64748B" })));
     if (p.context) parts.push(h2("Context"), text(p.context));
-    parts.push(h2("Results"), text(`Overall maturity is ${g.maturity} of 5 (${g.level}) against an average target of ${g.target}. ${g.onTarget} domains meet their target.${p.capability === "–" ? "" : ` Technology and services capability averages ${p.capability} ${p.capabilityHint.replace(". Technology and services", ".")}`}`));
+    parts.push(h2("Results"), text(`Overall maturity is ${g.maturity} of 5 (${g.level}) against an average target of ${g.target}. ${g.onTarget} domains meet their target.${p.capability === "–" ? "" : ` Technology and services capability averages ${p.capability} ${p.capabilityHint.replace(". Technology and services", ".")}`} ${p.rated} questions or scores in scope have a rating.`));
     parts.push(
       table(
         [2138, 1200, 1900, 1100, 1000, 2300],
