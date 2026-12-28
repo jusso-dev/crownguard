@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -54,6 +54,11 @@ describe("cg soc combine", () => {
     const again = await combine(at("sydney.xlsx"), "--out", at("set.json"));
     expect([again.code, again.stderr]).toEqual([EXIT.INVALID, expect.stringContaining("already exists; pass --force")]);
     expect((await combine(at("set.json"), "--force", "--out", at("set.json"))).stderr).toContain("is a file this command reads");
+    // Nor through a link that names it as a report.
+    if (process.platform !== "win32") {
+      symlinkSync(at("set.json"), at("link.docx"));
+      expect((await combine(at("sydney.xlsx"), at("perth.xlsx"), "--out", at("link.docx"))).stderr).toContain("leads to set.json, a different kind of file");
+    }
     expect(JSON.parse(readFileSync(at("set.json"), "utf8")).about).toBe("Decide where the funding goes.");
   });
 

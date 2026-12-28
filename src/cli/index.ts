@@ -91,7 +91,8 @@ const helpFor: Record<string, string> = {
   closed gaps, regressions, Essential Eight shifts, and SOC / AI register deltas. JSON is the default.
   Pass --out to write the output to a file (needs --force to overwrite an existing file).`,
   render: `cg render <assessment> <out.pdf|out.html> [--kind full|ai-register|soc]
-  Render a PDF, or with an .html file name an accessible web page.
+  Render a PDF, or with an .html file name an accessible web page. Without --kind, a file made for SOC maturity or the
+  AI register alone renders that report, and any other file the full one.
   Branding comes from the assessment file only.`,
   "risk-register": `cg risk-register export <assessment> --format csv|xlsx --out file
   Export the crown-jewel risk register (CSV) or full risk register and roadmap workbook (XLSX).`,
@@ -525,7 +526,7 @@ async function cmdRender(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
     options: {
-      kind: { type: "string", default: "full" },
+      kind: { type: "string" },
     },
     allowPositionals: true,
   });
@@ -534,9 +535,8 @@ async function cmdRender(argv: string[]): Promise<number> {
     err("usage: cg render <assessment> <out.pdf|out.html> [--kind full|ai-register|soc]");
     return EXIT.INVALID;
   }
-  const kind = values.kind ?? "full";
-  if (kind !== "full" && kind !== "ai-register" && kind !== "soc") {
-    err(`unknown --kind '${kind}'`);
+  if (values.kind !== undefined && values.kind !== "full" && values.kind !== "ai-register" && values.kind !== "soc") {
+    err(`unknown --kind '${values.kind}'`);
     return EXIT.INVALID;
   }
   const refused = badOutput(outPath, [assessmentPath], [".pdf", ".html", ".htm"]);
@@ -549,6 +549,8 @@ async function cmdRender(argv: string[]): Promise<number> {
   const { catalogue } = catalogueOrThrow();
   const assessment = loadAssessment(assessmentPath, new Set(answerableQuestionIds(catalogue)));
   const dest = resolve(outPath);
+  // As in the app: a file made for SOC maturity or the AI register alone has nothing for the full report to say.
+  const kind = values.kind ?? assessment.mode ?? "full";
   if (kind === "ai-register" && !assessment.aiRegister?.entries.length) {
     err("assessment has no AI register entries");
     return EXIT.INVALID;
@@ -933,7 +935,7 @@ async function cmdSocCombine(argv: string[]): Promise<number> {
   const dest = values.out;
   const kind = /\.(pdf|docx|html|json)$/i.exec(dest.trim())?.[1].toLowerCase();
   if (!kind) return refuse("--out needs a name ending in .pdf, .docx, .html or .json");
-  const bad = badOutput(dest, positionals);
+  const bad = badOutput(dest, positionals, [`.${kind}`]);
   if (bad) return refuse(bad);
   const { catalogue } = catalogueOrThrow();
   if (!catalogue.soc) {

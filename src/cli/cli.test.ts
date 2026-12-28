@@ -380,6 +380,18 @@ describe("cg render", () => {
     expect(readFileSync(other, "utf8")).toContain(`<h1>AI use-case register: ${a.org.name}</h1>`);
   });
 
+  it("renders the kind of report the file was made for unless told otherwise", async () => {
+    const path = join(dir(), "a.crownguard.json");
+    const a = writeAssessment(path);
+    writeFileSync(path, toSaveFile({ ...a, mode: "soc", soc: { answers: { "SOC-BUS-001": 2 }, outOfScope: [] } }, { contentHash: "test" }));
+    const page = join(dir(), "report.html");
+    const r = await capture(["render", path, page]);
+    expect(r.code, r.stderr).toBe(EXIT.OK);
+    expect(JSON.parse(r.stdout).kind).toBe("soc");
+    expect(readFileSync(page, "utf8")).toContain(`<h1>SOC maturity assessment: ${a.org.name}</h1>`);
+    expect(JSON.parse((await capture(["render", path, page, "--kind", "full"])).stdout).kind).toBe("full");
+  });
+
   it("rejects unknown --kind", async () => {
     const path = join(dir(), "a.crownguard.json");
     writeAssessment(path);
