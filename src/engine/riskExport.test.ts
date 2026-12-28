@@ -94,10 +94,12 @@ describe("risk register export", () => {
     const a = fixtureAssessment(catalogue, ["microsoft"]);
     const id = roadmapTable(catalogue, a).rows[0][2];
     a.actions = { [id]: { owner: "Alex Chen", due: "2027-01-15" } };
-    const { headers, rows } = roadmapTable(catalogue, a);
-    const [owner, due] = [headers.indexOf("Owner"), headers.indexOf("Due date")];
-    expect(rows[0].slice(owner, due + 1)).toEqual(["Alex Chen", "2027-01-15"]);
-    expect(rows[1].slice(owner, due + 1)).toEqual(["", ""]);
+    const { headers, rows } = roadmapTable(catalogue, a, new Date(2027, 0, 15));
+    const owner = headers.indexOf("Owner");
+    expect(headers.slice(owner, owner + 3)).toEqual(["Owner", "Due date", "Overdue"]);
+    expect(rows[0].slice(owner, owner + 3)).toEqual(["Alex Chen", "2027-01-15", "No"]);
+    expect(rows[1].slice(owner, owner + 3)).toEqual(["", "", ""]);
+    expect(roadmapTable(catalogue, a, new Date(2027, 0, 16)).rows[0][owner + 2]).toBe("Yes");
     for (const r of rows) expect(r).toHaveLength(headers.length);
   });
 
@@ -107,7 +109,7 @@ describe("risk register export", () => {
 
     const plainRoadmap = roadmapTable(catalogue, base);
     const refsCol = plainRoadmap.headers.indexOf("Framework references");
-    expect(refsCol).toBe(15);
+    expect(refsCol).toBe(16);
     const plainMfa = plainRoadmap.rows.find((r) => r[2] === "MS-ID-001");
     expect(plainMfa).toBeDefined();
     expect(plainMfa![refsCol]).not.toContain("Essentials ");

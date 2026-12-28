@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { downloadReport, runJourney } from "./journey";
 
@@ -82,4 +83,21 @@ test("the standalone AI register downloads as a web page that passes the same ch
   expect(saved.suggestedFilename()).toMatch(/^riverbend-health-ai-use-case-register-\d{4}-\d{2}-\d{2}-\d{4}\.html$/);
   await saved.saveAs(file);
   await expectAccessible(context, file, /^AI use-case register: Riverbend Health$/, "Use cases");
+});
+
+test("reading an old assessment and rebranding its report doesn't change the date of its answers", async ({ page }) => {
+  await page.goto("./");
+  // Last changed at 2:20 pm on 5 November 2026 in Sydney.
+  await page.getByTestId("import-input").setInputFiles("e2e/fixtures/schema5.crownguard.json");
+  await expect(page.getByText(/^Opened Schema Five Co/)).toBeVisible();
+  const steps = page.getByRole("navigation", { name: "Steps" });
+  await steps.getByRole("button", { name: /Controls/ }).click();
+  await steps.getByRole("button", { name: /Branding/ }).click();
+  await page.getByLabel("Prepared for").fill("The new board");
+  await steps.getByRole("button", { name: /Report/ }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download accessible report (web page)" }).click();
+  const report = await readFile((await (await download).path())!, "utf8");
+  expect(report).toContain("The new board");
+  expect(report).toMatch(/It reflects answers recorded as at 5 November 2026/);
 });

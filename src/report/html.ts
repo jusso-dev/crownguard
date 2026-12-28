@@ -21,7 +21,9 @@ import {
   focusText,
   idcfCellText,
   idcfText,
+  moreOverdue,
   noPassesText,
+  OVERDUE_SHOWN,
   passText,
   planSentence,
   plural,
@@ -149,6 +151,12 @@ ${
 <ol>${m.risks.slice(0, PASSES_SHOWN).map((r) => html`<li>${r.jewel.name}: ${r.band.toLowerCase()} risk, ${r.score} out of ${RISK_SCALE * RISK_SCALE}, ${r.gaps.length} ${plural(r.gaps.length, "gap")}</li>`)}</ol>
 <p>Every crown jewel is in the <a href="#risk-register">risk register</a>.</p>`
     : html`<p>${noJewels}</p>`
+}
+${
+  focus.overdue.length > 0 &&
+  html`<h3>Overdue actions (${focus.overdue.length})</h3>
+<ol>${focus.overdue.slice(0, OVERDUE_SHOWN).map((r) => html`<li><strong>${firstSentence(r.question.remediation)}</strong> ${r.question.id}.${planSentence(r)}</li>`)}</ol>
+${moreOverdue(focus.overdue.length) && html`<p>${moreOverdue(focus.overdue.length)}</p>`}`
 }
 ${
   focus.quickWins.length > 0 &&

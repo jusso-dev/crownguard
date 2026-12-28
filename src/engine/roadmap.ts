@@ -39,6 +39,10 @@ export function phaseDue(phase: Phase, asAt: Date): string {
 /** Whether a due date has passed. An action due today isn't overdue until tomorrow, where the user is. */
 export const isOverdue = (due: string | undefined, asAt: Date): boolean => due !== undefined && due < localDay(asAt);
 
+/** Open actions past their due date, longest overdue first. */
+export const overdueActions = (roadmap: RoadmapItem[], asAt: Date): RoadmapItem[] =>
+  roadmap.filter((i) => isOverdue(i.due, asAt)).sort((a, b) => a.due!.localeCompare(b.due!) || a.question.id.localeCompare(b.question.id));
+
 /** "Owner: Alex Chen · due 15 January 2027 (overdue)", "Due 15 January 2027", or an empty string when nothing is recorded. */
 export function planText({ owner, due }: { owner?: string; due?: string }, overdue: Date | boolean): string {
   if (!due) return owner ? `Owner: ${owner}` : "";

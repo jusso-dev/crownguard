@@ -19,7 +19,7 @@ import {
   riskScore,
 } from "./risk";
 import { licenceNeed, licenceNeedText } from "./licence";
-import { buildRoadmap } from "./roadmap";
+import { buildRoadmap, isOverdue } from "./roadmap";
 import type { Assessment } from "../format/schema";
 import { andList, answerText, classifications, dsls, exposures, regulations, stampText } from "../format/vocab";
 
@@ -99,7 +99,7 @@ export function riskRegisterTable(catalogue: Catalogue, assessment: Assessment):
 }
 
 /** Prioritised 30/60/90-day remediation roadmap rows for every open control gap. */
-export function roadmapTable(catalogue: Catalogue, assessment: Assessment): ExportTable {
+export function roadmapTable(catalogue: Catalogue, assessment: Assessment, asAt = new Date()): ExportTable {
   const questions = activeQuestions(catalogue, assessment);
   const answers = effectiveAnswers(assessment);
   const bundles = assessment.platforms.map((p) => catalogue.platforms.get(p)).filter((x) => !!x);
@@ -134,6 +134,7 @@ export function roadmapTable(catalogue: Catalogue, assessment: Assessment): Expo
     "Effort",
     "Owner",
     "Due date",
+    "Overdue",
     "Answer",
     "Control question",
     "Recommendation",
@@ -165,6 +166,7 @@ export function roadmapTable(catalogue: Catalogue, assessment: Assessment): Expo
       q.effort,
       item.owner ?? "",
       item.due ?? "",
+      isOverdue(item.due, asAt) ? "Yes" : item.due ? "No" : "",
       answerText(item.answer),
       q.question,
       q.remediation,

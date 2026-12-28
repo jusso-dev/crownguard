@@ -8,7 +8,7 @@ export { riskRegisterCsv };
 /** Build a multi-sheet .xlsx workbook containing the risk register, 30/60/90-day roadmap, scoring summary and (when justified N/A controls exist) a "Not applicable" sheet. */
 export function buildRiskRegisterXlsx(catalogue: Catalogue, assessment: Assessment, asAt = new Date()): Uint8Array<ArrayBuffer> {
   const register = riskRegisterTable(catalogue, assessment);
-  const roadmap = roadmapTable(catalogue, assessment);
+  const roadmap = roadmapTable(catalogue, assessment, asAt);
   const na = notApplicableTable(catalogue, assessment);
   const summary = riskSummaryRows(catalogue, assessment, asAt);
 

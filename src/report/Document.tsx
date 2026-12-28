@@ -12,7 +12,7 @@ import { AiRegisterSection } from "./sections/AiRegister";
 import { EssentialsSection } from "./sections/Essentials";
 import { IdcfSection } from "./sections/Idcf";
 import { SocSection } from "./sections/Soc";
-import { aboutRegister, aiSummaryText, checkExamples, checkSetting, evidenceHeader, answerAgainstScan, focusText, noPassesText, passText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
+import { aboutRegister, aiSummaryText, checkExamples, checkSetting, evidenceHeader, answerAgainstScan, focusText, moreOverdue, noPassesText, OVERDUE_SHOWN, passText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
 import { exceedsLength, firstSentence, truncateText } from "./text";
 
 /**
@@ -223,6 +223,22 @@ function ExecutiveSummary({ model }: { model: ReportModel }) {
           )}
         </View>
       </View>
+
+      {focus.overdue.length > 0 && (
+        <>
+          <Text style={{ ...s.h3, color: caution, marginTop: 14 }} minPresenceAhead={60}>Overdue actions ({focus.overdue.length})</Text>
+          {focus.overdue.slice(0, OVERDUE_SHOWN).map((r, i) => (
+            <View key={r.question.id} wrap={false} style={{ flexDirection: "row", gap: 6, marginBottom: 4 }}>
+              <Text style={{ width: 12, fontWeight: 700, color: caution }}>{i + 1}.</Text>
+              <Text style={{ flex: 1 }}>
+                <Text style={{ fontWeight: 600 }}>{firstSentence(r.question.remediation)}</Text>
+                <Text style={{ color: muted }}> {r.question.id}.{planSentence(r)}</Text>
+              </Text>
+            </View>
+          ))}
+          {moreOverdue(focus.overdue.length) && <Text style={s.small}>{moreOverdue(focus.overdue.length)}</Text>}
+        </>
+      )}
 
       {focus.quickWins.length > 0 && (
         <>
