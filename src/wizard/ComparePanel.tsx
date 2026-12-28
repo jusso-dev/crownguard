@@ -1,9 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { allQuestionIds, catalogue, ensurePlatforms } from "../content/catalogue";
-import { closedAsNa, diffAssessments, formatDiffMarkdown, formatDiffText, planSummary, type AssessmentDiff } from "../engine/diff";
+import { closedAsNa, diffAssessments, formatDiffMarkdown, formatDiffText, openPlanText, planSummary, type AssessmentDiff, type ControlDiff } from "../engine/diff";
 import { pct, pctChange } from "../engine/percent";
 import { riskScore } from "../engine/risk";
-import { planText } from "../engine/roadmap";
 import { decryptJson, isEncryptedEnvelope, type EncryptedEnvelope } from "../format/crypto";
 import { parseAssessment } from "../format/parse";
 import type { Assessment } from "../format/schema";
@@ -12,6 +11,7 @@ import { assertAssessmentBytes, stripBom } from "../imports/limits";
 import { platform } from "../platform";
 import { fileNames } from "./files";
 import { modeOf } from "./flow";
+import { useStore } from "./store";
 import { BandBadge, Button, Card, inputClass } from "./ui";
 
 const signedNum = (n: number, decimals = 0) => (n > 0 ? `+${n.toFixed(decimals)}` : n.toFixed(decimals));
@@ -36,7 +36,8 @@ export default function ComparePanel({
   const generation = useRef(0);
   useEffect(() => () => { generation.current++; }, []);
 
-  const [baseline, setBaseline] = useState<{ fileName: string; assessment: Assessment }>();
+  const baseline = useStore((s) => s.comparedWith);
+  const setBaseline = useStore((s) => s.setComparedWith);
   const [pendingEncrypted, setPendingEncrypted] = useState<{ fileName: string; envelope: EncryptedEnvelope }>();
   const [passphrase, setPassphrase] = useState("");
   const [unlocking, setUnlocking] = useState(false);
@@ -447,27 +448,17 @@ export default function ComparePanel({
                   <h3 className="font-semibold text-ink">Planned actions</h3>
                   <p className="mt-1 text-ink-2">{planSummary(diff.plan)}</p>
                   {diff.plan.open.length > 0 && (
-                    <ul className="mt-2 space-y-2 text-ink">
-                      {diff.plan.open.slice(0, 8).map((a) => (
+                    <LongList items={diff.plan.open} shown={8} className="mt-2 space-y-2 text-ink">
+                      {(a) => (
                         <li key={a.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                           <span className="font-mono text-[0.6875rem] text-muted">{a.id}</span>
                           <span>{a.question}</span>
-                          <span className={`font-medium ${a.overdue ? "text-danger" : "text-ink-2"}`}>{planText(a, a.overdue)}</span>
-                          {onJumpToControl && a.platform && (
-                            <button
-                              type="button"
-                              aria-label={`Edit in Controls: ${a.id}`}
-                              className="font-medium text-accent underline decoration-accent/30 underline-offset-2"
-                              onClick={() => onJumpToControl(a.platform, a.domain, a.id)}
-                            >
-                              Edit in Controls
-                            </button>
-                          )}
+                          <span className={`font-medium ${a.overdue ? "text-danger" : "text-ink-2"}`}>{openPlanText(a)}</span>
+                          {onJumpToControl && a.platform && <JumpButton id={a.id} onClick={() => onJumpToControl(a.platform, a.domain, a.id)} />}
                         </li>
-                      ))}
-                    </ul>
+                      )}
+                    </LongList>
                   )}
-                  {diff.plan.open.length > 8 && <p className="mt-2 text-muted">+ {diff.plan.open.length - 8} more in the downloaded Markdown summary.</p>}
                 </div>
               )}
 
@@ -485,41 +476,23 @@ export default function ComparePanel({
               )}
 
               {diff.controls.regressed.length > 0 && (
-                <div className="rounded-[var(--radius-control)] border border-danger/25 bg-danger-soft p-3.5 text-xs">
+                <div className="rounded-[var(--radius-control)] border border-danger/25 bg-danger-soft p-3.5 text-xs" data-testid="compare-regressed">
                   <h3 className="font-semibold text-danger">Regressed controls ({diff.controls.regressed.length})</h3>
-                  <ul className="mt-2 space-y-2 text-ink">
-                    {diff.controls.regressed.slice(0, 8).map((c) => (
-                      <li key={c.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <span className="font-mono text-[0.6875rem] text-muted">{c.id}</span>
-                        <span>
-                          {c.question} <span className="text-muted">({answerText(c.before)} → {answerText(c.after)})</span>
-                        </span>
-                        {onJumpToControl && c.platform && (
-                          <button
-                            type="button"
-                            className="font-medium text-accent underline decoration-accent/30 underline-offset-2"
-                            onClick={() => onJumpToControl(c.platform, c.domain, c.id)}
-                          >
-                            Edit in Controls
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                  <ControlChanges items={diff.controls.regressed} onJumpToControl={onJumpToControl} />
                 </div>
+              )}
+
+              {diff.controls.improved.length > 0 && (
+                <details className="rounded-[var(--radius-control)] border border-rule bg-paper px-3.5 py-2.5 text-xs" data-testid="compare-improved">
+                  <summary className="cursor-pointer font-medium text-ok">Improved, still open ({diff.controls.improved.length})</summary>
+                  <ControlChanges items={diff.controls.improved} onJumpToControl={onJumpToControl} />
+                </details>
               )}
 
               {diff.controls.closed.length > 0 && (
                 <details className="rounded-[var(--radius-control)] border border-rule bg-paper px-3.5 py-2.5 text-xs">
                   <summary className="cursor-pointer font-medium text-ok">Closed gaps ({diff.controls.closed.length})</summary>
-                  <ul className="mt-2 space-y-1.5 text-ink-2">
-                    {diff.controls.closed.slice(0, 12).map((c) => (
-                      <li key={c.id}>
-                        <span className="mr-2 font-mono text-[0.6875rem] text-muted">{c.id}</span>
-                        {c.question} <span className="text-muted">({answerText(c.before)} → {answerText(c.after)})</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <ControlChanges items={diff.controls.closed} />
                 </details>
               )}
             </>
@@ -527,6 +500,45 @@ export default function ComparePanel({
         </div>
       )}
     </div>
+  );
+}
+
+/** A list that shows its first few items and says how many it's holding back. */
+function LongList<T>({ items, shown, className, children }: { items: T[]; shown: number; className: string; children: (item: T) => ReactNode }) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      <ul className={className}>{(all ? items : items.slice(0, shown)).map(children)}</ul>
+      {items.length > shown && (
+        <button type="button" className="mt-2 font-medium text-accent underline decoration-accent/30 underline-offset-2" onClick={() => setAll(!all)}>
+          {all ? `Show the first ${shown}` : `Show all ${items.length}`}
+        </button>
+      )}
+    </>
+  );
+}
+
+function JumpButton({ id, onClick }: { id: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={`Edit in Controls: ${id}`} className="font-medium text-accent underline decoration-accent/30 underline-offset-2" onClick={onClick}>
+      Edit in Controls
+    </button>
+  );
+}
+
+function ControlChanges({ items, onJumpToControl }: { items: ControlDiff[]; onJumpToControl?: (platform: string, domain: string, questionId: string) => void }) {
+  return (
+    <LongList items={items} shown={8} className="mt-2 space-y-2 text-ink">
+      {(c) => (
+        <li key={c.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="font-mono text-[0.6875rem] text-muted">{c.id}</span>
+          <span>
+            {c.question} <span className="text-muted">({answerText(c.before)} → {answerText(c.after)})</span>
+          </span>
+          {onJumpToControl && c.platform && <JumpButton id={c.id} onClick={() => onJumpToControl(c.platform, c.domain, c.id)} />}
+        </li>
+      )}
+    </LongList>
   );
 }
 

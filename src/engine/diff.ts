@@ -95,6 +95,8 @@ export interface OpenPlannedAction {
   owner?: string;
   due?: string;
   overdue: boolean;
+  /** Whichever of the baseline's owner and due date have changed since, as they were then. */
+  was?: { owner?: string; due?: string };
 }
 
 /** What became of the open controls that had an owner or a due date in the baseline. */
@@ -443,6 +445,10 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
       // The plan as it stands now. An assessment started afresh has none, so the baseline's still counts.
       const now = plannedFor(after.actions, q.id);
       const current = now.owner || now.due ? now : earlier;
+      const was = {
+        ...(earlier.owner && earlier.owner !== current.owner ? { owner: earlier.owner } : {}),
+        ...(earlier.due && earlier.due !== current.due ? { due: earlier.due } : {}),
+      };
       plan!.open.push({
         id: q.id,
         platform: platformOf(q) ?? "",
@@ -451,6 +457,7 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
         question: q.question,
         ...current,
         overdue: isOverdue(current.due, asAt),
+        ...(Object.keys(was).length ? { was } : {}),
       });
     }
   }
@@ -488,13 +495,27 @@ export function diffAssessments(catalogue: Catalogue, before: Assessment, after:
 
 const signedNum = (n: number, decimals = 0) => (n > 0 ? `+${n.toFixed(decimals)}` : n.toFixed(decimals));
 
-/** "Of 5 actions planned in the earlier assessment, 2 are closed, 2 are still open (1 overdue) and 1 is no longer in scope." */
+/** Put back: due later than the baseline said, or with no due date any more. */
+const putBack = (a: OpenPlannedAction) => a.was?.due !== undefined && (a.due === undefined || a.due > a.was.due);
+
+/** "was due 20 December 2026", "was with Priya Nair, due 20 December 2026", or an empty string when nothing changed. */
+export function wasText({ was }: OpenPlannedAction): string {
+  if (!was) return "";
+  return `was ${[was.owner && `with ${was.owner}`, was.due && `due ${dayText(was.due)}`].filter(Boolean).join(", ")}`;
+}
+
+/** An open action's plan now, and what it was: "Owner: Sam Lee · due 28 February 2027 (was due 20 December 2026)". */
+export const openPlanText = (a: OpenPlannedAction) => [planText(a, a.overdue), wasText(a) && `(${wasText(a)})`].filter(Boolean).join(" ");
+
+/** "Of 5 actions planned in the earlier assessment, 2 are closed, 2 are still open (1 overdue, 1 put back) and 1 is no longer in scope." */
 export function planSummary(plan: PlanDiff): string {
   const are = (n: number) => `${n} ${n === 1 ? "is" : "are"}`;
   const overdue = plan.open.filter((a) => a.overdue).length;
+  const later = plan.open.filter(putBack).length;
+  const notes = [overdue && `${overdue} overdue`, later && `${later} put back`].filter(Boolean);
   const parts = [
     `${are(plan.closed.length)} closed`,
-    `${are(plan.open.length)} still open${overdue ? ` (${overdue} overdue)` : ""}`,
+    `${are(plan.open.length)} still open${notes.length ? ` (${notes.join(", ")})` : ""}`,
     ...(plan.outOfScope.length ? [`${are(plan.outOfScope.length)} no longer in scope`] : []),
   ];
   return `Of ${plan.planned} action${plan.planned === 1 ? "" : "s"} planned in the earlier assessment, ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}.`;
@@ -568,7 +589,7 @@ export function formatDiffText(diff: AssessmentDiff): string {
 
   if (diff.plan) {
     lines.push(`  ${planSummary(diff.plan)}`);
-    for (const a of diff.plan.open.slice(0, 10)) lines.push(`    ${a.id} (${a.severity}): ${planText(a, a.overdue)} (${a.question})`);
+    for (const a of diff.plan.open.slice(0, 10)) lines.push(`    ${a.id} (${a.severity}): ${openPlanText(a)} (${a.question})`);
     if (diff.plan.open.length > 10) lines.push(`    ... and ${diff.plan.open.length - 10} more`);
   }
 
@@ -576,6 +597,12 @@ export function formatDiffText(diff: AssessmentDiff): string {
     lines.push("  Closed gaps:");
     for (const c of diff.controls.closed.slice(0, 10)) lines.push(`    ${c.id} (${c.severity}): ${answerText(c.before)} -> ${answerText(c.after)} (${c.question})`);
     if (diff.controls.closed.length > 10) lines.push(`    ... and ${diff.controls.closed.length - 10} more`);
+  }
+
+  if (diff.controls.improved.length) {
+    lines.push("  Improved, still open:");
+    for (const c of diff.controls.improved.slice(0, 10)) lines.push(`    ${c.id} (${c.severity}): ${answerText(c.before)} -> ${answerText(c.after)} (${c.question})`);
+    if (diff.controls.improved.length > 10) lines.push(`    ... and ${diff.controls.improved.length - 10} more`);
   }
 
   if (diff.controls.regressed.length) {
@@ -689,8 +716,9 @@ export function formatDiffMarkdown(diff: AssessmentDiff): string {
       lines.push("| Still open | Owner | Due |");
       lines.push("| --- | --- | --- |");
       for (const a of diff.plan.open) {
-        const due = a.due ? `${dayText(a.due)}${a.overdue ? " (overdue)" : ""}` : "Not set";
-        lines.push(`| \`${a.id}\` ${mdCell(a.question)} | ${a.owner ? mdCell(a.owner) : "Not set"} | ${due} |`);
+        const due = `${a.due ? `${dayText(a.due)}${a.overdue ? " (overdue)" : ""}` : "Not set"}${a.was?.due ? `, was ${dayText(a.was.due)}` : ""}`;
+        const owner = `${a.owner ? mdCell(a.owner) : "Not set"}${a.was?.owner ? `, was ${mdCell(a.was.owner)}` : ""}`;
+        lines.push(`| \`${a.id}\` ${mdCell(a.question)} | ${owner} | ${due} |`);
       }
     }
   }
@@ -709,6 +737,15 @@ export function formatDiffMarkdown(diff: AssessmentDiff): string {
     lines.push(`## Closed gaps (${diff.controls.closed.length})`);
     lines.push("");
     for (const c of diff.controls.closed) {
+      lines.push(`- \`${c.id}\` (${c.severity}): ${answerText(c.before)} -> ${answerText(c.after)} (${mdCell(c.question)})`);
+    }
+  }
+
+  if (diff.controls.improved.length) {
+    lines.push("");
+    lines.push(`## Improved, still open (${diff.controls.improved.length})`);
+    lines.push("");
+    for (const c of diff.controls.improved) {
       lines.push(`- \`${c.id}\` (${c.severity}): ${answerText(c.before)} -> ${answerText(c.after)} (${mdCell(c.question)})`);
     }
   }

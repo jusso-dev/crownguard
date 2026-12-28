@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadCatalogueFromDisk } from "../content/disk";
 import { emptyAssessment } from "../format/empty";
 import { exampleEntries } from "./aiExamples";
-import { diffAssessments, formatDiffMarkdown, formatDiffText, planSummary } from "./diff";
+import { diffAssessments, formatDiffMarkdown, formatDiffText, openPlanText, planSummary } from "./diff";
 import { assessmentRoadmap } from "./roadmap";
 import { fixtureAssessment } from "./fixture";
 
@@ -273,7 +273,7 @@ describe("planned actions in a comparison", () => {
       [later, "Sam | Ops", "2027-03-31", false],
       [undated, "Alex Chen", undefined, false],
     ]);
-    expect(planSummary(plan!)).toBe("Of 6 actions planned in the earlier assessment, 2 are closed, 3 are still open (1 overdue) and 1 is no longer in scope.");
+    expect(planSummary(plan!)).toBe("Of 6 actions planned in the earlier assessment, 2 are closed, 3 are still open (1 overdue, 1 put back) and 1 is no longer in scope.");
   });
 
   it("counts an N/A with no reason as still open, and falls back to the earlier plan in an assessment started afresh", () => {
@@ -303,8 +303,35 @@ describe("planned actions in a comparison", () => {
     expect(text).toMatch(new RegExp(`${overdue} \\(\\w+\\): Owner: Priya Nair · due 15 January 2027 \\(overdue\\) \\(`));
     const md = formatDiffMarkdown(diff);
     expect(md).toContain("## Planned actions");
-    expect(md).toMatch(new RegExp(`\\| \`${later}\` .* \\| Sam \\\\\\| Ops \\| 31 March 2027 \\|`));
+    expect(md).toMatch(new RegExp(`\\| \`${later}\` .* \\| Sam \\\\\\| Ops \\| 31 March 2027, was 20 January 2027 \\|`));
     expect(md).toMatch(new RegExp(`\\| \`${undated}\` .* \\| Alex Chen \\| Not set \\|`));
+  });
+
+  it("says when a due date slipped or an owner changed, and nothing when the plan is as it was", () => {
+    const { before, after, overdue, later, undated } = quarter();
+    after.actions![undated] = { owner: "Jo Park", due: "2027-02-10" };
+    after.actions![overdue] = { owner: "Jo Park" };
+    const { plan } = diffAssessments(catalogue, before, after, AT);
+    const line = (id: string) => openPlanText(plan!.open.find((a) => a.id === id)!);
+    expect(line(later)).toBe("Owner: Sam | Ops · due 31 March 2027 (was due 20 January 2027)");
+    expect(line(undated)).toBe("Owner: Jo Park · due 10 February 2027 (was with Alex Chen)");
+    expect(line(overdue)).toBe("Owner: Jo Park (was with Priya Nair, due 15 January 2027)");
+    // Losing the date altogether is putting it back too. Being given one for the first time isn't.
+    expect(planSummary(plan!)).toContain("3 are still open (2 put back)");
+    // Brought forward, or unchanged: no slip to report.
+    const same = diffAssessments(catalogue, before, { ...before, actions: { ...before.actions, [later]: { owner: "Sam | Ops", due: "2027-01-18" } } }, new Date(2027, 0, 1));
+    expect(planSummary(same.plan!)).not.toContain("put back");
+    expect(same.plan!.open.find((a) => a.id === overdue)).not.toHaveProperty("was");
+  });
+
+  it("names the controls that improved but are still open", () => {
+    const { before, after, overdue } = quarter();
+    before.answers[overdue] = "no";
+    after.answers[overdue] = "partial";
+    const diff = diffAssessments(catalogue, before, after, AT);
+    expect(diff.controls.improved.map((c) => c.id)).toEqual([overdue]);
+    expect(formatDiffText(diff)).toMatch(new RegExp(`Improved, still open:\\n    ${overdue} \\(\\w+\\): No -> Partial`));
+    expect(formatDiffMarkdown(diff)).toContain(`## Improved, still open (1)\n\n- \`${overdue}\``);
   });
 
   it("says which closed gaps were closed by marking them N/A", () => {
