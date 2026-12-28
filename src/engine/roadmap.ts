@@ -49,7 +49,15 @@ export function planText({ owner, due }: { owner?: string; due?: string }, overd
 const effortCost = { S: 1, M: 2, L: 3 } as const;
 export const effortLabels = { S: "Small", M: "Medium", L: "Large" } as const satisfies Record<Question["effort"], string>;
 
-/** `platformOf` names each question's platform, so a control only counts towards jewels on that platform. */
+const isCritical = (item: { question: Question }) => item.question.severity === "critical";
+
+/**
+ * Open gaps in the order to close them: critical ones first, then by risk removed for the effort. Without that first
+ * step a broad medium control outranks a critical one, because the reduction adds up every crown jewel it touches, while
+ * one open critical control is enough to hold a crown jewel's likelihood up (see `likelihoodRule`).
+ *
+ * `platformOf` names each question's platform, so a control only counts towards jewels on that platform.
+ */
 export function buildRoadmap(
   questions: Question[],
   jewels: CrownJewel[],
@@ -67,11 +75,11 @@ export function buildRoadmap(
       const reduction = severities[question.severity] * shortfall * impactSum;
       return { question, answer, reduction, priority: reduction / effortCost[question.effort], jewels: protects, ...plannedFor(actions, question.id) };
     })
-    .sort((a, b) => b.priority - a.priority || a.question.id.localeCompare(b.question.id));
+    .sort((a, b) => Number(isCritical(b)) - Number(isCritical(a)) || b.priority - a.priority || a.question.id.localeCompare(b.question.id));
 
   const n = items.length;
   return items.map((item, i) => {
-    const urgent = item.question.severity === "critical" && item.question.effort !== "L";
+    const urgent = isCritical(item) && item.question.effort !== "L";
     const phase = phases[i < n / 3 || urgent ? 0 : i < (2 * n) / 3 ? 1 : 2];
     return { ...item, phase };
   });
@@ -88,19 +96,25 @@ export function assessmentRoadmap(catalogue: Catalogue, assessment: Assessment):
   );
 }
 
-/** How many actions "the top of the roadmap" means on the Review step. */
-export const TOP_ACTIONS = 5;
+/** How many actions "the top of the roadmap" means on the Review step and in the executive summary. */
+const TOP_ACTIONS = 5;
+
+/**
+ * What to do first. A question nobody has answered counts as a gap in the roadmap, but the next step is to answer it, not
+ * to fix something that may already be in place.
+ */
+export const topActions = (roadmap: RoadmapItem[]) => roadmap.filter((i) => i.answer !== undefined).slice(0, TOP_ACTIONS);
 
 export type FixScopeId = "top" | "30" | "60" | "all";
 
 /**
  * The parts of the roadmap a user can project. A part holding exactly the same actions as an earlier one is left out,
- * such as "all" when only three actions are open. The actions are compared, not just how many there are: an urgent
- * critical gap from further down the list can put five actions in the first 30 days that aren't the top five.
+ * such as "all" when only three actions are open. The actions are compared, not just how many there are: with a question
+ * still to answer near the top, the first 30 days can hold five actions that aren't the top five.
  */
 export function fixScopes(roadmap: RoadmapItem[]): { id: FixScopeId; items: RoadmapItem[] }[] {
   const scopes: { id: FixScopeId; items: RoadmapItem[] }[] = [
-    { id: "top", items: roadmap.slice(0, TOP_ACTIONS) },
+    { id: "top", items: topActions(roadmap) },
     { id: "30", items: roadmap.filter((i) => i.phase === phases[0]) },
     { id: "60", items: roadmap.filter((i) => i.phase !== phases[2]) },
     { id: "all", items: roadmap },

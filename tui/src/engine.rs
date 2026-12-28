@@ -363,6 +363,7 @@ pub struct RoadmapItem<'a> {
     pub plan: Plan,
 }
 
+/// Critical gaps first, then by risk removed for the effort, as in `src/engine/roadmap.ts`.
 pub fn build_roadmap<'a>(
     questions: &[&'a Question],
     jewels: &[&'a Jewel],
@@ -394,8 +395,10 @@ pub fn build_roadmap<'a>(
         })
         .collect();
     items.sort_by(|a, b| {
-        b.priority
-            .total_cmp(&a.priority)
+        let critical = |i: &RoadmapItem| i.question.severity == Severity::Critical;
+        critical(b)
+            .cmp(&critical(a))
+            .then_with(|| b.priority.total_cmp(&a.priority))
             .then_with(|| a.question.id.cmp(&b.question.id))
     });
     let n = items.len() as f64;

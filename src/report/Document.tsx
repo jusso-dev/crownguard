@@ -471,7 +471,7 @@ function Roadmap({ model }: { model: ReportModel }) {
   const planned = model.roadmap.some((r) => r.owner || r.due);
   const asAt = model.header.generatedAt;
   return (
-    <Section id="roadmap" title="Remediation roadmap" lead="Gaps ranked by how much risk they remove, per unit of effort, across the crown jewels on each control's platform. Critical gaps that can be fixed with small or medium effort are brought into the first 30 days.">
+    <Section id="roadmap" title="Remediation roadmap" lead="Critical gaps come first. The rest are ranked by how much risk they remove, per unit of effort, across the crown jewels on each control's platform. Critical gaps that can be fixed with small or medium effort are brought into the first 30 days.">
       {byPhase.length === 0 ? (
         <Text style={s.p}>No remediation actions are open.</Text>
       ) : (

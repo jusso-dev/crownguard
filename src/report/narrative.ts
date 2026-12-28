@@ -74,7 +74,7 @@ export function focusText(model: ReportModel) {
     risks.length === 0
       ? ""
       : focus.highOrExtreme > 0
-        ? ` ${focus.highOrExtreme} ${plural(focus.highOrExtreme, "is", "are")} rated high or extreme risk${top ? `, led by “${top.jewel.name}” (${top.band.toLowerCase()}, ${riskScore(top.score)})` : ""}, and the priority actions below address them first.`
+        ? ` ${focus.highOrExtreme} ${plural(focus.highOrExtreme, "is", "are")} rated high or extreme risk${top ? `, led by “${top.jewel.name}” (${top.band.toLowerCase()}, ${riskScore(top.score)})` : ""}${focus.quickWins.length ? ". The priority actions below start with the most serious open gaps" : ""}.`
         : " None is currently rated high or extreme risk.",
     focus.unknown > 0 ? ` ${focus.unknown} control${plural(focus.unknown, " is", "s are")} still unknown and treated as gaps until confirmed.` : "",
   ].join("");

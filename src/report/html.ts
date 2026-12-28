@@ -213,7 +213,7 @@ ${details([
 
 function roadmap(m: ReportModel): Part {
   const open = phases.map((phase) => ({ phase, items: m.roadmap.filter((r) => r.phase === phase) })).filter((p) => p.items.length);
-  return html`<p>Gaps ranked by how much risk they remove, per unit of effort. Critical gaps that can be fixed with small or medium effort are brought into the first 30 days.</p>
+  return html`<p>Critical gaps come first. The rest are ranked by how much risk they remove, per unit of effort. Critical gaps that can be fixed with small or medium effort are brought into the first 30 days.</p>
 ${
   open.length
     ? open.map(

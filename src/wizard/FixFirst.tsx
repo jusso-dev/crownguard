@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { catalogue } from "../content/catalogue";
 import { questionPlatform, riskScore, type JewelRisk } from "../engine/risk";
-import { assessmentRoadmap, effortLabels, fixScopes, isOverdue, planText, projectFixes, TOP_ACTIONS, type FixScopeId, type RoadmapItem } from "../engine/roadmap";
+import { assessmentRoadmap, effortLabels, fixScopes, isOverdue, planText, projectFixes, topActions, type FixScopeId, type RoadmapItem } from "../engine/roadmap";
 import { pct } from "../engine/percent";
 import { answerText } from "../format/vocab";
 import type { Assessment } from "../format/schema";
@@ -59,7 +59,8 @@ export function FixFirstCard({
   if (projection.jewels.length === 0) return null;
 
   const platformOf = questionPlatform(catalogue, assessment.platforms);
-  const top = roadmap.slice(0, TOP_ACTIONS);
+  const top = topActions(roadmap);
+  const unanswered = roadmap.filter((i) => i.answer === undefined).length;
   const more = roadmap.length - top.length;
   const { posture, highRisks, jewels } = projection;
   const lowered = jewels.filter((j) => j.after.score < j.before.score);
@@ -70,8 +71,8 @@ export function FixFirstCard({
     <Card className="mt-4" data-testid="fix-first">
       <h2 className="text-base font-semibold">What to fix first</h2>
       <p className="mt-1 max-w-[68ch] text-xs leading-relaxed text-muted">
-        Open gaps ranked by how much risk they remove for the effort involved, in the same order as the report&apos;s
-        roadmap.{" "}
+        Critical gaps come first, then the rest by how much risk they remove for the effort involved, in the same order
+        as the report&apos;s roadmap.{" "}
         {planned > 0
           ? `${planned} of ${plural(roadmap.length, "open action")} ${planned === 1 ? "has" : "have"} an owner and a due date.`
           : "Give each action an owner and a due date below."}
@@ -83,6 +84,11 @@ export function FixFirstCard({
           </span>
         )}
       </p>
+      {unanswered > 0 && (
+        <p className="mt-2 max-w-[68ch] text-xs leading-relaxed text-muted" data-testid="fix-first-unanswered">
+          {plural(unanswered, "unanswered question")} {unanswered === 1 ? "counts as a gap, but isn't" : "count as gaps, but aren't"} listed here until you answer {unanswered === 1 ? "it" : "them"}.
+        </p>
+      )}
       {/* Safari with VoiceOver drops list semantics once markers are removed, so the role is stated. */}
       <ol role="list" className="mt-4 divide-y divide-rule text-sm">
         {top.map((item, i) => {

@@ -21,7 +21,7 @@ import {
   type JewelRisk,
   isHighRisk,
 } from "../engine/risk";
-import { buildRoadmap, phases, plannedFor, type RoadmapItem } from "../engine/roadmap";
+import { buildRoadmap, phases, plannedFor, topActions, type RoadmapItem } from "../engine/roadmap";
 import { socMaturity, type SocResult } from "../engine/soc";
 import { ISO_DATE, type SocProvider, type Answer } from "../format/vocab";
 import { idcfRows, jewelDsl, systemCell, type IdcfCell, type IdcfRow, type JewelDsl } from "../engine/idcf";
@@ -142,7 +142,7 @@ export interface ReportModel {
     highOrExtreme: number;
     /** Controls still Unknown or unanswered. */
     unknown: number;
-    /** The first few actions in the first roadmap phase. */
+    /** The first few actions in the first roadmap phase, leaving out questions not answered yet. */
     quickWins: RoadmapItem[];
   };
   /** Frameworks the in-scope questions actually map to, vendor guidance first. */
@@ -495,7 +495,7 @@ export function buildReport(catalogue: Catalogue, assessment: Assessment, genera
     focus: {
       highOrExtreme: risks.filter((r) => isHighRisk(r.band)).length,
       unknown: questions.filter((q) => (answers[q.id] ?? "unknown") === "unknown").length,
-      quickWins: roadmap.filter((r) => r.phase === phases[0]).slice(0, 5),
+      quickWins: topActions(roadmap.filter((r) => r.phase === phases[0])),
     },
     frameworksUsed,
     licenceNames: bundles.map((x) => {
