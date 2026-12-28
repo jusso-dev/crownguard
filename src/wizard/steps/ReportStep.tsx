@@ -298,6 +298,8 @@ export function ReportStep() {
             )}
             <dt className="text-muted">Logo</dt><dd>{assessment.branding.logoDataUrl ? "Added" : "None (add one on the Organisation or Branding step)"}</dd>
             <dt className="text-muted">Platforms</dt><dd>{model ? model.platformNames.join(", ") : "Loading…"}</dd>
+            <dt className="text-muted">Licence</dt>
+            <dd>{model ? model.licenceNames.map((name) => <span key={name} className="block">{name}</span>) : "…"}</dd>
             <dt className="text-muted">Crown jewels</dt><dd>{model ? model.risks.length : "…"}</dd>
             <dt className="text-muted">Questions answered</dt>
             <dd>

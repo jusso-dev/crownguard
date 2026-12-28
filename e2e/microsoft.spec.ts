@@ -26,6 +26,11 @@ test("the licence isn't assumed: questions say what a fix needs until a tier is 
   await page.getByRole("button", { name: "Save crown jewel" }).click();
   await next();
 
+  // The Report step is the last chance to notice.
+  await step(/Report/);
+  await expect(page.getByText("Microsoft 365 & Entra ID: not specified")).toBeVisible();
+  await step(/Controls/);
+
   // MFA for all users needs Entra ID P1.
   const mfa = page.locator('article[data-question="MS-ID-001"]');
   await mfa.locator("summary").last().click();

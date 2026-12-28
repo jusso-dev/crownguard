@@ -85,6 +85,7 @@ test("README screenshots", async ({ page }) => {
   // 2. Environment
   await page.getByRole("checkbox", { name: /Microsoft 365/ }).check();
   await shot(page, "02-environment");
+  await page.getByLabel("Licence tier").selectOption({ label: "Microsoft 365 Business Basic" });
   await next(page);
 
   // 3. Crown jewels: add four (two with an IDCF level), open the form on the last one for the screenshot.
