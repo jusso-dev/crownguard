@@ -7,7 +7,7 @@ import { answerText } from "../format/vocab";
 import { fixtureAssessment } from "./fixture";
 import { buildAiRegisterHtml, buildReportHtml } from "./html";
 import { buildAiRegisterReport, buildReport } from "./model";
-import { focusText, strengthsText, tocFor } from "./narrative";
+import { focusText, noPassesText, strengthsText, tocFor } from "./narrative";
 import { firstSentence } from "./text";
 
 const { catalogue } = loadCatalogueFromDisk();
@@ -100,6 +100,21 @@ describe("the accessible web page report", () => {
     const page = buildReportHtml(catalogue, everything(), at);
     expect(page).toContain(`content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"`);
     for (const loads of ["<script", "<link", "<iframe", "<object", "<embed", "<form", ' src="http', "url(", "@import"]) expect(page.toLowerCase()).not.toContain(loads);
+  });
+
+  it("points to the priority actions only when there are some, and otherwise to the questions", () => {
+    const a = fixtureAssessment(catalogue, ["aws"]);
+    const all = (answer: "no" | "na" | undefined) => ({
+      ...a,
+      answers: answer ? Object.fromEntries(Object.keys(a.answers).map((id) => [id, answer])) : {},
+      notes: Object.fromEntries(Object.keys(a.answers).map((id) => [id, "Not used here."])),
+    });
+    const text = (x: Assessment) => noPassesText(buildReport(catalogue, x, at));
+    expect(text(all("no"))).toBe("No controls are fully in place yet. Start with the priority actions below.");
+    expect(text(all(undefined))).toBe("No controls are fully in place yet. Answer the remaining control questions to see which actions come first.");
+    expect(text(all("na"))).toBe("No controls are fully in place yet.");
+    expect(buildReportHtml(catalogue, all(undefined), at)).not.toContain("priority actions below");
+    expect(buildReportHtml(catalogue, all("no"), at)).toContain("<h3>Priority actions (next 30 days)</h3>");
   });
 
   it("still reads as a report with no crown jewels or answers", () => {

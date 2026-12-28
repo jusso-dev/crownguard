@@ -175,3 +175,13 @@ export function aboutRegister({ header: h, aiRegister }: AiRegisterReportModel):
     },
   ];
 }
+
+/** In place of what's working well, when nothing is fully in place, with the next step if there is one. */
+export function noPassesText({ focus, roadmap }: ReportModel): string {
+  const next = focus.quickWins.length
+    ? " Start with the priority actions below."
+    : roadmap.some((r) => r.answer === undefined)
+      ? " Answer the remaining control questions to see which actions come first."
+      : "";
+  return `No controls are fully in place yet.${next}`;
+}
