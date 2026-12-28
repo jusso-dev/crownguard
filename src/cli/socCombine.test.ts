@@ -66,6 +66,7 @@ describe("cg soc combine", () => {
       [[at("sydney.xlsx"), at("perth.xlsx"), "--view", "sideways", "--out", at("r.pdf")], /want teams or time/],
       [[at("sydney.xlsx"), at("notes.json"), "--out", at("r.pdf")], /it isn't a saved assessment/],
       [[at("sydney.xlsx"), at("fake.xlsx"), "--out", at("r.pdf")], /cannot read .*fake\.xlsx/],
+      [[at("sydney.xlsx"), at("perth.xlsx"), "--org", "x".repeat(201), "--out", at("r.json")], /--org can be up to 200 characters/],
       [["--out", at("r.pdf")], /^usage: cg soc combine/],
     ];
     for (const [args, message] of cases) {

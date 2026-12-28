@@ -6,7 +6,7 @@ import { APP_VERSION, assessmentSchema, formatIssues, type Assessment } from "./
 export type SocGroupView = "teams" | "time";
 export type SocScores = NonNullable<Assessment["soc"]>;
 
-export const socGroupLimits = { entries: 24, label: 120, context: 4000, about: 4000 } as const;
+export const socGroupLimits = { entries: 24, org: 200, label: 120, context: 4000, about: 4000 } as const;
 const L = socGroupLimits;
 
 /** The field that marks a saved report set, so it's never mistaken for an assessment. */
@@ -18,7 +18,7 @@ const MARKER = "crownguardSocReport";
  */
 const socGroupSchema = z.object({
   [MARKER]: z.literal(1),
-  org: z.string().max(200),
+  org: z.string().max(L.org),
   branding: assessmentSchema.shape.branding,
   view: z.enum(["teams", "time"]),
   about: z.string().max(L.about),

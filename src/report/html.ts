@@ -33,13 +33,14 @@ import {
   plural,
   protects,
   scopeItems,
+  socProfileRows,
   socSummaryText,
   socTakeaways,
   sourceNotices,
   strengthsText,
   tocFor,
 } from "./narrative";
-import { aboutGroup, buildSocGroupReport, changeLists, groupLead, otherSharedGaps, profileOf, SCALES_NOTE, SHARED_GAPS_SHOWN, sharedGapScores, sharedGapsText } from "./socGroupReport";
+import { aboutGroup, buildSocGroupReport, changeLists, groupLead, otherSharedGaps, SCALES_NOTE, SHARED_GAPS_SHOWN, sharedGapScores, sharedGapsText } from "./socGroupReport";
 import { firstSentence, safeDayText, sentence } from "./text";
 
 /** Markup that is already safe. Everything else put into `html` is escaped. */
@@ -466,7 +467,7 @@ export function buildAiRegisterHtml(catalogue: Catalogue, assessment: Assessment
 export function buildSocHtml(catalogue: Catalogue, assessment: Assessment, generatedAt = new Date()): string {
   tables = 0;
   const m = buildSocReport(catalogue, assessment, generatedAt);
-  const profile = profileOf(m.soc, true);
+  const profile = socProfileRows(m.soc);
   return webPage(m.header, "SOC maturity assessment", [["Based on", m.soc.workbook ? `SOC-CMM workbook ${m.soc.workbook.fileName}` : "crownguard's own questions, aligned to SOC-CMM"]], [
     { id: "summary", title: "Executive summary", body: html`${list(socTakeaways(m.soc))}${profile.length > 0 && html`<h3>About the SOC and the assessment</h3>${details(profile)}`}` },
     { id: "soc", title: "Results", body: soc(m.soc) },

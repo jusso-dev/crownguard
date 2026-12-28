@@ -6,7 +6,7 @@ import { pct } from "../engine/percent";
 import { answerText } from "../format/vocab";
 import type { Assessment } from "../format/schema";
 import { firstSentence } from "../report/text";
-import type { PlanView } from "./PlanPanel";
+import type { PlanChoice } from "./PlanPanel";
 import { useStore } from "./store";
 import { useToday } from "./useNow";
 import { BandBadge, Card, Field, inputClass, SeverityBadge } from "./ui";
@@ -50,7 +50,7 @@ export function FixFirstCard({
 }) {
   const [scopeId, setScopeId] = useState<FixScopeId>("top");
   const [planning, setPlanning] = useState(false);
-  const [planView, setPlanView] = useState<PlanView>("all");
+  const [planChoice, setPlanChoice] = useState<PlanChoice>({ view: "all" });
   const planner = useRef<HTMLDetailsElement>(null);
   const session = useStore((s) => s.session);
   const now = useToday();
@@ -92,7 +92,7 @@ export function FixFirstCard({
           type="button"
           className="mt-1 min-h-6 text-xs font-medium text-accent underline decoration-accent/30 underline-offset-2"
           onClick={() => {
-            setPlanView("overdue");
+            setPlanChoice({ view: "overdue" });
             setPlanning(true);
             planner.current!.open = true;
             planner.current!.querySelector("summary")!.focus();
@@ -162,7 +162,7 @@ export function FixFirstCard({
         {planning && (
           <Suspense fallback={<p className="mt-3 text-xs text-muted">Loading the plan…</p>}>
             {/* Keyed so nothing held about one assessment, such as what Undo restores, reaches the next one opened. */}
-            <PlanPanel key={session} view={planView} onView={setPlanView} roadmap={roadmap} onJumpToControl={onJumpToControl} platformOf={platformOf} />
+            <PlanPanel key={session} choice={planChoice} onChoose={setPlanChoice} roadmap={roadmap} onJumpToControl={onJumpToControl} platformOf={platformOf} />
           </Suspense>
         )}
       </details>

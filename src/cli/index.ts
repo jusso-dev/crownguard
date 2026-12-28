@@ -20,14 +20,14 @@ import { emptyAssessment } from "../format/empty";
 import { detectSchemaVersion, migrate } from "../format/migrations";
 import { parseAssessment } from "../format/parse";
 import { toSaveFile } from "../format/saveFile";
-import { isSocGroupFile, parseSocGroupFile, socGroupLimits, toSocGroupFile, type SocGroupInput } from "../format/socGroup";
+import { isSocGroupFile, parseSocGroupFile, socGroupLimits, type SocGroupInput } from "../format/socGroup";
 import { andList } from "../format/vocab";
 import { assessmentSchema, formatIssues, SCHEMA_VERSION, type Assessment } from "../format/schema";
 import { applyScan } from "../imports/apply";
 import { applySocWorkbook } from "../imports/applySoc";
 import { groupApps, importedUseCase, readConsentExport } from "../imports/consent";
 import { importSocCmmWorkbook } from "../imports/socCmm";
-import { fileLabel, socEntryOf, uniqueLabel } from "../imports/socEntry";
+import { fileLabel, socEntryOf, socSetFile, uniqueLabel } from "../imports/socEntry";
 import { detectImporter, readScan, resolveImporter, toolChoices } from "../imports";
 import { scanLeftovers } from "../imports/aggregate";
 import { buildReport } from "../report/model";
@@ -929,6 +929,7 @@ async function cmdSocCombine(argv: string[]): Promise<number> {
   };
   if (!positionals.length || !values.out?.trim()) return refuse('usage: cg soc combine <file> [file...] --out report.pdf|report.docx|report.html|set.json [--view teams|time] [--org "Name"] [--force]');
   if (values.view !== undefined && values.view !== "teams" && values.view !== "time") return refuse(`unknown --view '${values.view}' (want teams or time)`);
+  if ((values.org?.trim().length ?? 0) > socGroupLimits.org) return refuse(`--org can be up to ${socGroupLimits.org} characters`);
   const dest = values.out;
   const kind = /\.(pdf|docx|html|json)$/i.exec(dest.trim())?.[1].toLowerCase();
   if (!kind) return refuse("--out needs a name ending in .pdf, .docx, .html or .json");
@@ -980,7 +981,7 @@ async function cmdSocCombine(argv: string[]): Promise<number> {
   }
   const now = new Date();
   const contents =
-    kind === "json" ? toSocGroupFile(input, now) : kind === "docx" ? buildSocGroupDocx(catalogue, input, now) : kind === "html" ? buildSocGroupHtml(catalogue, input, now) : await renderPdfToBytes(socGroupDocument(catalogue, input, now));
+    kind === "json" ? socSetFile(input, now) : kind === "docx" ? buildSocGroupDocx(catalogue, input, now) : kind === "html" ? buildSocGroupHtml(catalogue, input, now) : await renderPdfToBytes(socGroupDocument(catalogue, input, now));
   try {
     // A set can hold someone's written context, so replacing one is always deliberate. Reports can be made again.
     writeFileAtomically(dest, contents, kind !== "json" || Boolean(values.force));

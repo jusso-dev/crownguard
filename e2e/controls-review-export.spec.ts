@@ -382,18 +382,23 @@ test("the plan can show only what's overdue, or one person's actions", async ({ 
   const [late, soon, hers] = ids;
   await panel.getByLabel(`Due date for ${late}`).fill("2020-01-15");
   await panel.getByLabel(`Owner for ${late}`).fill("Sam Lee");
-  await panel.getByLabel(`Due date for ${soon}`).fill("2099-01-15");
+  await panel.getByLabel(`Due date for ${soon}`).fill("2020-02-01");
   await panel.getByLabel(`Owner for ${hers}`).fill("Priya Nair");
   await panel.locator("summary").click();
 
   // The sentence that says something is overdue leads to it.
   await page.getByRole("button", { name: "Show overdue actions" }).click();
   await expect(panel.locator("summary")).toBeFocused();
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText(late);
+  await expect(rows).toHaveCount(2);
+  await expect(panel).toContainText(late);
 
-  // Giving it a new date doesn't whisk it away mid-edit. Choosing the view again does.
+  // Giving one a new date doesn't whisk it away mid-edit. Choosing a view again does, even the same one.
   await panel.getByLabel(`Due date for ${late}`).fill("2099-02-01");
+  await expect(rows).toHaveCount(2);
+  await page.getByRole("button", { name: "Show overdue actions" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(soon);
+  await panel.getByLabel(`Due date for ${soon}`).fill("2099-01-15");
   await expect(rows).toHaveCount(1);
   const show = panel.getByLabel("Show", { exact: true });
   await show.selectOption({ label: "Priya Nair (1)" });

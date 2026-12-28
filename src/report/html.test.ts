@@ -189,6 +189,29 @@ describe("the SOC web pages", () => {
     expect(page).not.toMatch(/undefined|\[object|NaN/);
   });
 
+  it("prints everything its workbook records about the SOC and the assessment", () => {
+    const profile = {
+      assessmentDate: "2026-04-16",
+      assessors: "Alex Chen",
+      departments: "Riverbend SOC",
+      purpose: "Plan next year",
+      scope: "All sites",
+      assessmentType: "Self-assessment",
+      assessmentStyle: "Workshop",
+      businessSize: "1,000 to 5,000",
+      sector: "Health",
+      yearsOperating: "3-5",
+      socSize: "6 to 10",
+      organisationalModel: "Hybrid SOC",
+      region: "Oceania",
+      geographicOperation: "National",
+      notes: "Night shift not covered",
+    };
+    const workbook = { fileName: "riverbend.xlsx", importedAt: at.toISOString(), profile, domains: [{ id: "business", name: "Business", maturity: 3.1, targetMaturity: 3, capability: null, aspects: [] }] };
+    const page = buildSocHtml(catalogue, { ...everything(), mode: "soc", soc: { answers: {}, outOfScope: [], workbook } } as Assessment, at);
+    for (const [field, value] of Object.entries(profile)) expect(page, field).toContain(field === "assessmentDate" ? "16 April 2026" : escaped(value));
+  });
+
   it("says for several what the combined PDF says, and escapes what people typed", () => {
     const input: SocGroupInput = {
       org: "Riverbend <Health>",

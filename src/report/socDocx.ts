@@ -10,6 +10,7 @@ import type { Assessment } from "../format/schema";
 import { andList, socProviders, stampText } from "../format/vocab";
 import { buildDocx, bullet, docxColours, logoDrawing, para, run, table, type CellSpec } from "./docx";
 import { buildSocReport, type SocReportModel } from "./model";
+import { socProfileRows } from "./narrative";
 
 const DOCX_PRIORITIES_SHOWN = 12;
 
@@ -157,33 +158,19 @@ function documentBody(model: SocReportModel, hasLogo: { widthPx: number; heightP
   }
 
   // SOC & Assessment Profile (when imported from workbook)
-  if (wb?.profile) {
-    const profilePairs: [string, string | undefined][] = [
-      ["Assessment date", wb.profile.assessmentDate],
-      ["Assessors", wb.profile.assessors],
-      ["Department(s)", wb.profile.departments],
-      ["Assessment type / style", [wb.profile.assessmentType, wb.profile.assessmentStyle].filter(Boolean).join(" · ") || undefined],
-      ["Sector & org size", [wb.profile.sector, wb.profile.businessSize].filter(Boolean).join(" · ") || undefined],
-      ["SOC model & size", [wb.profile.organisationalModel, wb.profile.socSize].filter(Boolean).join(" · ") || undefined],
-      ["Years operating & region", [wb.profile.yearsOperating ? `${wb.profile.yearsOperating} yr(s)` : undefined, wb.profile.region, wb.profile.geographicOperation].filter(Boolean).join(" · ") || undefined],
-      ["Assessment objective", wb.profile.purpose],
-      ["Assessment scope", wb.profile.scope],
-      ["General comments", wb.profile.notes],
-    ];
-    const rows = profilePairs.filter(([, v]) => Boolean(v)) as [string, string][];
-    if (rows.length > 0) {
-      parts.push(para(run("Assessment & SOC Profile"), { style: "Heading2" }));
-      parts.push(
-        table(
-          [2600, 7038],
-          [
-            [{ text: "Field" }, { text: "Recorded Detail" }],
-            ...rows.map(([k, v]) => [{ text: k, bold: true }, { text: v }]),
-          ],
-          { headerFill: primary, firstRowHeader: true },
-        ),
-      );
-    }
+  const rows = socProfileRows(soc);
+  if (rows.length > 0) {
+    parts.push(para(run("Assessment & SOC Profile"), { style: "Heading2" }));
+    parts.push(
+      table(
+        [2600, 7038],
+        [
+          [{ text: "Field" }, { text: "Recorded Detail" }],
+          ...rows.map(([k, v]) => [{ text: k, bold: true }, { text: v }]),
+        ],
+        { headerFill: primary, firstRowHeader: true },
+      ),
+    );
   }
 
   // ── 2. Domain Summary ───────────────────────────────────────────────────────────────────────

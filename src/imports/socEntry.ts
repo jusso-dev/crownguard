@@ -1,9 +1,19 @@
 import type { Assessment } from "../format/schema";
-import { socGroupLimits, type SocGroupItem } from "../format/socGroup";
+import { socGroupLimits, toSocGroupFile, type SocGroupInput, type SocGroupItem } from "../format/socGroup";
 import { dayText, isIsoDate, localDay } from "../format/vocab";
+import { importLimits } from "./limits";
 
 /** A readable name from a file's: "perth-soc-2026.xlsx" gives "perth soc 2026". */
 export const fileLabel = (file: string) => file.replace(/(\.crownguard)?\.(json|xlsx)$/i, "").replace(/[-_]+/g, " ").trim();
+
+/** A report set's file, refused here if it would be too big to open again. */
+export function socSetFile(input: SocGroupInput, now = new Date()): string {
+  const text = toSocGroupFile(input, now);
+  const bytes = new TextEncoder().encode(text).byteLength;
+  const mb = (n: number) => Math.ceil(n / (1024 * 1024));
+  if (bytes > importLimits.maxAssessmentBytes) throw new Error(`the set would be ${mb(bytes)} MB, and only sets up to ${mb(importLimits.maxAssessmentBytes)} MB can be opened again. Split it into smaller sets`);
+  return text;
+}
 
 /** The SOC part of an assessment, ready to add to a combined report. Undefined when it has no SOC answers. */
 export function socEntryOf(a: Assessment, fallbackLabel: string): SocGroupItem | undefined {
