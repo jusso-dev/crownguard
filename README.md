@@ -193,7 +193,8 @@ straight to its open controls), posture by domain, indicative Essential Eight ma
 register summaries when included. **What to fix first** lists the top five actions from the report's roadmap and
 projects your posture and each crown jewel's risk if you complete them, the first 30 or 60 days, or every open action.
 Give any open control an owner and a due date on the Controls step, or open **Assign owners and due dates** to plan
-the whole roadmap in one list and fill in the missing dates for a phase at once. They appear here, in the PDF roadmap
+the whole roadmap in one list and fill in the missing dates for a phase at once. The list can show only what's overdue,
+unowned or with one person. They appear here, in the PDF roadmap
 and findings, and in the XLSX workbook, with overdue actions flagged. You can also download the due dates as an `.ics`
 file for Outlook, Google Calendar or Apple Calendar. The optional "Show ASD Essentials" picker adds indicative
 Essentials ratings for the enterprise IT or cloud chapter to the report, beside the Essential Eight. Expand **Compare

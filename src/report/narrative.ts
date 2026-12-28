@@ -108,6 +108,9 @@ export function planSentence({ owner, due }: { owner?: string; due?: string }, a
   return `${owner ? ` Owner: ${sentence(owner)}` : ""}${due ? ` Due ${dayText(due)}${asAt && isOverdue(due, asAt) ? " (overdue)" : ""}.` : ""}`;
 }
 
+/** Once someone has set dates, a phase and a date can disagree: overdue work can sit in the last phase. */
+export const DATES_OVER_PHASES = "The phases are a suggested order. Where an action has its own due date, work to that date.";
+
 /** Overdue actions named in the executive summary before the rest are left to the roadmap. */
 export const OVERDUE_SHOWN = 5;
 

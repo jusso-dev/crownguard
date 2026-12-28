@@ -138,7 +138,9 @@ describe("the accessible web page report", () => {
 
     a.actions = Object.fromEntries(gaps.slice(0, 7).map((id, i) => [id, { due: past(i + 2) }]));
     expect(summary(buildReportHtml(catalogue, a, at))).toContain("2 more actions are overdue. The remediation roadmap marks each one.");
+    expect(buildReportHtml(catalogue, a, at)).toContain("Where an action has its own due date, work to that date.");
     a.actions = {};
+    expect(buildReportHtml(catalogue, a, at)).not.toContain("work to that date");
     expect(summary(buildReportHtml(catalogue, a, at))).not.toMatch(/overdue/i);
   });
 

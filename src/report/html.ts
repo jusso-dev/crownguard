@@ -17,6 +17,7 @@ import {
   aiSummaryText,
   checkExamples,
   checkSetting,
+  DATES_OVER_PHASES,
   evidenceHeader,
   focusText,
   idcfCellText,
@@ -225,6 +226,7 @@ ${details([
 function roadmap(m: ReportModel): Part {
   const open = phases.map((phase) => ({ phase, items: m.roadmap.filter((r) => r.phase === phase) })).filter((p) => p.items.length);
   return html`<p>Critical gaps come first. The rest are ranked by how much risk they remove, per unit of effort. Critical gaps that can be fixed with small or medium effort are brought into the first 30 days.</p>
+${m.roadmap.some((r) => r.due) && html`<p>${DATES_OVER_PHASES}</p>`}
 ${
   open.length
     ? open.map(

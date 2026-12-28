@@ -375,6 +375,40 @@ async function openPlanner(page: Page) {
   return panel;
 }
 
+test("the plan can show only what's overdue, or one person's actions", async ({ page }) => {
+  const panel = await openPlanner(page);
+  const rows = panel.getByRole("listitem");
+  const ids = await panel.getByLabel(/^Owner for/).evaluateAll((els) => els.map((e) => e.getAttribute("aria-describedby")!.replace(/-action$/, "")));
+  const [late, soon, hers] = ids;
+  await panel.getByLabel(`Due date for ${late}`).fill("2020-01-15");
+  await panel.getByLabel(`Owner for ${late}`).fill("Sam Lee");
+  await panel.getByLabel(`Due date for ${soon}`).fill("2099-01-15");
+  await panel.getByLabel(`Owner for ${hers}`).fill("Priya Nair");
+  await panel.locator("summary").click();
+
+  // The sentence that says something is overdue leads to it.
+  await page.getByRole("button", { name: "Show overdue actions" }).click();
+  await expect(panel.locator("summary")).toBeFocused();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(late);
+
+  // Giving it a new date doesn't whisk it away mid-edit. Choosing the view again does.
+  await panel.getByLabel(`Due date for ${late}`).fill("2099-02-01");
+  await expect(rows).toHaveCount(1);
+  const show = panel.getByLabel("Show", { exact: true });
+  await show.selectOption({ label: "Priya Nair (1)" });
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(hers);
+  await show.selectOption("planned");
+  await expect(rows).toHaveCount(3);
+  await show.selectOption("overdue");
+  await expect(panel).toContainText("Nothing is overdue.");
+  await expect(page.getByRole("button", { name: "Show overdue actions" })).toHaveCount(0);
+
+  const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+});
+
 test("undoing filled dates keeps later changes made by hand and survives filling again", async ({ page }) => {
   const panel = await openPlanner(page);
   const phase = panel.getByRole("region").first();

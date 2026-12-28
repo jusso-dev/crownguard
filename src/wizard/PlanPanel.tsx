@@ -16,12 +16,29 @@ import { Button, inputClass, SeverityBadge } from "./ui";
 const OWNERS_LIST = "plan-owners";
 const columns = "sm:grid sm:grid-cols-[minmax(0,1fr)_12rem_10rem] sm:gap-x-4";
 
+/** Which actions to list: all of them, or the ones a returning user is looking for. */
+export type PlanView = "all" | "overdue" | "planned" | "unowned" | `owner:${string}`;
+
+const inView = (view: PlanView, i: RoadmapItem, today: Date): boolean =>
+  view === "all" ||
+  (view === "overdue"
+    ? isOverdue(i.due, today)
+    : view === "planned"
+      ? Boolean(i.owner || i.due)
+      : view === "unowned"
+        ? !i.owner
+        : i.owner === view.slice("owner:".length));
+
 /** Every answered, open action by roadmap phase, with its owner and due date side by side to fill in quickly. */
 export default function PlanPanel({
+  view,
+  onView,
   roadmap,
   platformOf,
   onJumpToControl,
 }: {
+  view: PlanView;
+  onView: (view: PlanView) => void;
   roadmap: RoadmapItem[];
   platformOf: (q: Question) => string | undefined;
   onJumpToControl: (platform: string, domain: string, questionId: string) => void;
@@ -30,7 +47,9 @@ export default function PlanPanel({
   const { actions } = assessment;
   const setAction = useStore((s) => s.setAction);
   const setActions = useStore((s) => s.setActions);
-  const [activeId, setActiveId] = useState<string>();
+  /** The row being edited, and the view it was in: choosing another view, here or on the card, lets go of it. */
+  const [active, setActive] = useState<{ id: string; view: PlanView }>();
+  const activeId = active?.view === view ? active.id : undefined;
   /** Each phase's bulk-filled dates, by question id, with what was there before, so Undo restores exactly that. */
   const [filled, setFilled] = useState<Partial<Record<Phase, Record<string, string | undefined>>>>({});
   const [status, setStatus] = useState("");
@@ -40,9 +59,14 @@ export default function PlanPanel({
 
   // Unanswered controls are left for the Controls step, unless one already has a plan: that must stay editable, as it
   // can be the overdue action the card names. The row being edited stays put even if clearing it empties its plan.
-  const listed = roadmap.filter((i) => i.answer !== undefined || i.owner || i.due || i.question.id === activeId);
-  const unanswered = roadmap.length - listed.length;
+  const plannable = roadmap.filter((i) => i.answer !== undefined || i.owner || i.due || i.question.id === activeId);
+  const unanswered = roadmap.length - plannable.length;
+  // The row being edited also stays when the change takes it out of the view, such as giving an overdue action a new date.
+  const listed = plannable.filter((i) => inView(view, i, today) || i.question.id === activeId);
+  const inThe = (v: PlanView) => plannable.filter((i) => inView(v, i, today)).length;
   const owners = usedOwners(actions, activeId);
+  // Only people with an open action, and always the one being shown, so the choice never vanishes while in use.
+  const everyOwner = [...new Set([...roadmap.flatMap((i) => (i.owner ? [i.owner] : [])), ...(view.startsWith("owner:") ? [view.slice("owner:".length)] : [])])].sort((a, b) => a.localeCompare(b));
 
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   const headingId = (phase: Phase) => `plan-phase-${phases.indexOf(phase)}`;
@@ -105,6 +129,35 @@ export default function PlanPanel({
         {unanswered > 0 && ` ${unanswered} unanswered control${unanswered === 1 ? " isn't" : "s aren't"} listed: answer ${unanswered === 1 ? "it" : "them"} first.`}
       </p>
       <p className="sr-only" role="status">{status}</p>
+      <div className="mt-3 flex max-w-sm flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <label htmlFor="plan-view" className="font-medium text-ink">
+          Show
+        </label>
+        <select
+          id="plan-view"
+          className={`${inputClass} min-w-52 flex-1`}
+          value={view}
+          onChange={(e) => {
+            setActive(undefined);
+            onView(e.target.value as PlanView);
+          }}
+        >
+          <option value="all">All actions ({plannable.length})</option>
+          <option value="overdue">Overdue ({inThe("overdue")})</option>
+          <option value="planned">With an owner or due date ({inThe("planned")})</option>
+          <option value="unowned">Without an owner ({inThe("unowned")})</option>
+          {everyOwner.length > 0 && (
+            <optgroup label="One owner's actions">
+              {everyOwner.map((o) => (
+                <option key={o} value={`owner:${o}`}>
+                  {o} ({inThe(`owner:${o}`)})
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+      </div>
+      {listed.length === 0 && <p className="mt-4 text-sm text-ink-2">{view === "overdue" ? "Nothing is overdue." : "No actions match."}</p>}
       {dated > 0 && (
         <div className="mt-3">
           <Button variant="secondary" className="text-left whitespace-normal!" onClick={() => void downloadCalendar()}>
@@ -171,7 +224,7 @@ export default function PlanPanel({
                 const plan = actions && Object.hasOwn(actions, id) ? actions[id] : undefined;
                 const overdue = isOverdue(item.due, today);
                 return (
-                  <li key={id} className={`py-3 ${columns}`} onFocus={() => setActiveId(id)}>
+                  <li key={id} className={`py-3 ${columns}`} onFocus={() => setActive({ id, view })}>
                     <div className="min-w-0">
                       <p id={`${id}-action`} className="text-sm text-ink">{firstSentence(item.question.remediation)}</p>
                       <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">

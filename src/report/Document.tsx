@@ -14,7 +14,7 @@ import { IdcfSection } from "./sections/Idcf";
 import { SocSection } from "./sections/Soc";
 import { AboutSocGroup, SocGroupDomains, SocGroupPartSection, SocGroupSummary } from "./sections/SocGroup";
 import type { SocGroupReportModel } from "./socGroupReport";
-import { aboutRegister, aiSummaryText, checkExamples, checkSetting, evidenceHeader, answerAgainstScan, focusText, moreOverdue, noPassesText, OVERDUE_SHOWN, passText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
+import { aboutRegister, aiSummaryText, checkExamples, checkSetting, DATES_OVER_PHASES, evidenceHeader, answerAgainstScan, focusText, moreOverdue, noPassesText, OVERDUE_SHOWN, passText, planSentence, plural, protects, scopeItems, socSummaryText, sourceNotices, strengthsText, tocFor } from "./narrative";
 import { exceedsLength, firstSentence, truncateText } from "./text";
 
 /**
@@ -507,6 +507,7 @@ function Roadmap({ model }: { model: ReportModel }) {
   const asAt = model.header.generatedAt;
   return (
     <Section id="roadmap" title="Remediation roadmap" lead="Critical gaps come first. The rest are ranked by how much risk they remove, per unit of effort, across the crown jewels on each control's platform. Critical gaps that can be fixed with small or medium effort are brought into the first 30 days.">
+      {model.roadmap.some((r) => r.due) && <Text style={s.p}>{DATES_OVER_PHASES}</Text>}
       {byPhase.length === 0 ? (
         <Text style={s.p}>No remediation actions are open.</Text>
       ) : (

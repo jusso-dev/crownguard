@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { catalogue } from "../content/catalogue";
 import { questionPlatform, riskScore, type JewelRisk } from "../engine/risk";
 import { assessmentRoadmap, effortLabels, fixScopes, isOverdue, planText, projectFixes, topActions, type FixScopeId, type RoadmapItem } from "../engine/roadmap";
@@ -6,6 +6,7 @@ import { pct } from "../engine/percent";
 import { answerText } from "../format/vocab";
 import type { Assessment } from "../format/schema";
 import { firstSentence } from "../report/text";
+import type { PlanView } from "./PlanPanel";
 import { useStore } from "./store";
 import { useToday } from "./useNow";
 import { BandBadge, Card, Field, inputClass, SeverityBadge } from "./ui";
@@ -14,8 +15,8 @@ const PlanPanel = lazy(() => import("./PlanPanel"));
 
 const scopeLabels: Record<FixScopeId, string> = {
   top: "The actions listed above",
-  "30": "Everything due in the first 30 days",
-  "60": "Everything due in the first 60 days",
+  "30": "The roadmap's first 30 days",
+  "60": "The roadmap's first 60 days",
   all: "Every open action",
 };
 
@@ -49,6 +50,8 @@ export function FixFirstCard({
 }) {
   const [scopeId, setScopeId] = useState<FixScopeId>("top");
   const [planning, setPlanning] = useState(false);
+  const [planView, setPlanView] = useState<PlanView>("all");
+  const planner = useRef<HTMLDetailsElement>(null);
   const session = useStore((s) => s.session);
   const now = useToday();
   const roadmap = assessmentRoadmap(catalogue, assessment);
@@ -84,6 +87,21 @@ export function FixFirstCard({
           </span>
         )}
       </p>
+      {overdue.length > 0 && (
+        <button
+          type="button"
+          className="mt-1 min-h-6 text-xs font-medium text-accent underline decoration-accent/30 underline-offset-2"
+          onClick={() => {
+            setPlanView("overdue");
+            setPlanning(true);
+            planner.current!.open = true;
+            planner.current!.querySelector("summary")!.focus();
+            planner.current!.scrollIntoView({ block: "start" });
+          }}
+        >
+          Show overdue actions
+        </button>
+      )}
       {unanswered > 0 && (
         <p className="mt-2 max-w-[68ch] text-xs leading-relaxed text-muted" data-testid="fix-first-unanswered">
           {plural(unanswered, "unanswered question")} {unanswered === 1 ? "counts as a gap, but isn't" : "count as gaps, but aren't"} listed here until you answer {unanswered === 1 ? "it" : "them"}.
@@ -133,7 +151,8 @@ export function FixFirstCard({
       )}
 
       <details
-        className="mt-3 border-t border-rule pt-2 text-sm"
+        ref={planner}
+        className="mt-3 scroll-mt-[var(--header-height)] border-t border-rule pt-2 text-sm"
         data-testid="plan-roadmap"
         onToggle={(e) => {
           if (e.currentTarget.open) setPlanning(true);
@@ -143,7 +162,7 @@ export function FixFirstCard({
         {planning && (
           <Suspense fallback={<p className="mt-3 text-xs text-muted">Loading the plan…</p>}>
             {/* Keyed so nothing held about one assessment, such as what Undo restores, reaches the next one opened. */}
-            <PlanPanel key={session} roadmap={roadmap} onJumpToControl={onJumpToControl} platformOf={platformOf} />
+            <PlanPanel key={session} view={planView} onView={setPlanView} roadmap={roadmap} onJumpToControl={onJumpToControl} platformOf={platformOf} />
           </Suspense>
         )}
       </details>
