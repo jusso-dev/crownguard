@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import type { Assessment } from "../format/schema";
+import { useStore } from "./store";
 
 const ComparePanel = lazy(() => import("./ComparePanel"));
 
@@ -14,12 +15,15 @@ export function CompareCard({
   current: Assessment;
   onJumpToControl?: (platform: string, domain: string, questionId: string) => void;
 }) {
-  const [opened, setOpened] = useState(false);
+  // Back from a control: open where the comparison was left.
+  const [opened, setOpened] = useState(() => useStore.getState().comparedWith !== undefined);
+  const [startOpen] = useState(opened);
 
   return (
     <details
       className="mt-4 rounded-[var(--radius-card)] border border-rule bg-surface px-5 py-4 text-sm"
       data-testid="compare-baseline"
+      open={startOpen || undefined}
       onToggle={(e) => {
         if (e.currentTarget.open && !opened) setOpened(true);
       }}

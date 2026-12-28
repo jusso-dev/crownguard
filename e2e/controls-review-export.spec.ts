@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { loadCatalogueFromDisk } from "../src/content/disk";
 import { encrypt } from "../src/format/crypto";
 
 const next = (page: Page) => page.getByRole("button", { name: /^Next:/ }).click();
@@ -624,8 +625,23 @@ test("Review step compares against an earlier saved baseline locally with access
   expect(summaryText).toContain("Riverbend Health comparison");
   expect(summaryText).toContain("Regressed controls:");
 
-  await results.getByRole("button", { name: "Edit in Controls" }).first().click();
+  await results.getByRole("button", { name: /^Edit in Controls/ }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "How well are they protected?" })).toBeVisible();
+
+  // Fix it, and the comparison is still there to go on with, showing the change.
+  await cards.nth(1).getByRole("radio", { name: "Partial", exact: true }).click();
+  const steps = page.getByRole("navigation", { name: "Steps" });
+  await steps.getByRole("button", { name: /Review/ }).click();
+  await expect(results).toContainText("q1-baseline.crownguard.json");
+  await expect(results.getByRole("listitem").filter({ hasText: "(Yes → Partial)" })).toBeVisible();
+
+  // It's held in memory only: neither the saved progress nor a different assessment has it.
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("comparedWith");
+  await page.reload();
+  await page.getByRole("button", { name: /Resume|Continue/ }).first().click();
+  await steps.getByRole("button", { name: /Review/ }).click();
+  await expect(page.getByTestId("compare-baseline")).toBeVisible();
+  await expect(results).toHaveCount(0);
 });
 
 test("comparing with an earlier assessment shows what became of the actions planned in it", async ({ page }) => {
@@ -650,6 +666,21 @@ test("comparing with an earlier assessment shows what became of the actions plan
   await expect(plan).toContainText("Of 2 actions planned in the earlier assessment, 1 is closed and 1 is still open (1 overdue).");
   await expect(plan.getByRole("listitem")).toHaveCount(1);
   await expect(plan.getByRole("listitem")).toContainText("Owner: Priya Nair · due 15 January 2020 (overdue)");
+
+  // A long list says so, and opens.
+  const everyId = loadCatalogueFromDisk().catalogue.platforms.get("microsoft")!.questions.map((q) => q.id);
+  await compare.getByTestId("compare-baseline-input").setInputFiles({
+    name: "all-yes.crownguard.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ ...JSON.parse(earlier.toString()), answers: Object.fromEntries(everyId.map((id) => [id, "yes"])), actions: undefined })),
+  });
+  const regressed = page.getByTestId("compare-regressed");
+  const total = Number((await regressed.getByRole("heading").textContent())!.match(/\d+/)![0]);
+  expect(total).toBeGreaterThan(8);
+  await expect(regressed.getByRole("listitem")).toHaveCount(8);
+  await regressed.getByRole("button", { name: `Show all ${total}` }).click();
+  await expect(regressed.getByRole("listitem")).toHaveCount(total);
+  await compare.getByTestId("compare-baseline-input").setInputFiles({ name: "q1.crownguard.json", mimeType: "application/json", buffer: earlier });
 
   const axe = await new AxeBuilder({ page }).withTags(axeTags).analyze();
   expect(axe.violations, axe.violations.map((v) => v.id).join(", ")).toEqual([]);

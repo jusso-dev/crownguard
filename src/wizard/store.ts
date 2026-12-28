@@ -140,6 +140,12 @@ interface State {
   reset: () => void;
   /** When this tab last had something to keep, including moves between steps. Undefined until then. Never saved. */
   keptAt?: string;
+  /**
+   * The earlier assessment this one is being compared with. In memory only, and never saved: it can be a decrypted
+   * file. It lasts while the user goes to a control and back, and goes when a different assessment is opened.
+   */
+  comparedWith?: { fileName: string; assessment: Assessment };
+  setComparedWith: (baseline: { fileName: string; assessment: Assessment } | undefined) => void;
   /** Goes up each time a different assessment replaces this one, so a screen can drop what it held about the last. */
   session: number;
 }
@@ -180,6 +186,7 @@ export const useStore = create<State>()(
         assessment: blank(),
         readOnly: false,
         session: 0,
+        setComparedWith: (comparedWith) => set({ comparedWith }),
         setReadOnly: (readOnly) => {
           setStorageReadOnly(readOnly);
           set({ readOnly });
@@ -277,13 +284,13 @@ export const useStore = create<State>()(
           const mode = modeOf(assessment);
           const progress = migrateProgress(assessment.progress ?? { step: 0 }, mode)!;
           // A file can say it was on Report with no organisation or crown jewels: open it no further than it can reach.
-          set((s) => ({ session: s.session + 1, keptAt: new Date().toISOString(), assessment: { ...assessment, progress: { ...progress, step: currentStep({ ...assessment, progress }) } } }));
+          set((s) => ({ session: s.session + 1, comparedWith: undefined, keptAt: new Date().toISOString(), assessment: { ...assessment, progress: { ...progress, step: currentStep({ ...assessment, progress }) } } }));
         },
         // A fresh assessment is the user's own, so it is never read-only, even after a newer file or newer progress.
         reset: () => {
           invalidateProtection();
           setStorageReadOnly(false);
-          set((s) => ({ session: s.session + 1, assessment: blank(), readOnly: false, keptAt: undefined }));
+          set((s) => ({ session: s.session + 1, assessment: blank(), readOnly: false, keptAt: undefined, comparedWith: undefined }));
         },
       };
     },
