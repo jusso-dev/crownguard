@@ -128,7 +128,7 @@ export function FixFirstCard({
       </ol>
       {more > 0 && (
         <p className="border-t border-rule pt-3 text-xs text-muted">
-          + {plural(more, "further action")} in the report&apos;s roadmap and the XLSX workbook.
+          {top.length > 0 ? `+ ${plural(more, "further action")}` : plural(more, "open action")} in the report&apos;s roadmap and the XLSX workbook.
         </p>
       )}
 

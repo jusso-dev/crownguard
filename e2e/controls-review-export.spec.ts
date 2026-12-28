@@ -473,8 +473,25 @@ test("What to fix first widens its projection by roadmap phase", async ({ page }
   await page.getByRole("button", { name: "Save crown jewel" }).click();
   await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
 
+  // A question nobody has answered counts as a gap, but isn't something to go and fix.
   const card = page.getByTestId("fix-first");
+  await expect(card.getByRole("listitem")).toHaveCount(0);
+  await expect(card).toContainText(/\d+ unanswered questions count as gaps, but aren't listed here until you answer them\./);
+  await expect(card).not.toContainText("further actions");
+
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Controls/ }).click();
+  const answers = page.locator("article[data-question]").getByRole("radio", { name: "No", exact: true });
+  await expect(answers.first()).toBeVisible();
+  const answered = await answers.count();
+  for (let i = 0; i < answered; i++) await answers.nth(i).click();
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Review/ }).click();
   await expect(card.getByRole("listitem")).toHaveCount(5);
+  await expect(card.getByText("(Unanswered)")).toHaveCount(0);
+  // Critical gaps lead the list, whatever else ranks highly.
+  const severities = await card.getByRole("listitem").evaluateAll((items) => items.map((li) => /critical|high|medium|low/i.exec(li.textContent!)![0].toLowerCase()));
+  const critical = severities.filter((s) => s === "critical").length;
+  expect(critical).toBeGreaterThan(0);
+  expect(severities.slice(0, critical)).toEqual(Array(critical).fill("critical"));
   await expect(card).toContainText(/\+ \d+ further actions in the report's roadmap/);
   const scope = card.getByLabel("Projected risk if you complete");
   await expect(scope.locator("option")).toHaveCount(4);
