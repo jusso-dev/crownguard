@@ -8,6 +8,11 @@
   publisher: Australian Signals Directorate
   url: https://www.cyber.gov.au/publication/essential-eight-explained
   retrieved: 2026-10-08
+- id: cisa-scuba-gemini
+  title: CISA Google Workspace Secure Configuration Baseline for Google Gemini
+  publisher: Cybersecurity and Infrastructure Security Agency
+  url: https://github.com/cisagov/ScubaGoggles/blob/v1.1.0/scubagoggles/baselines/gemini.md
+  retrieved: 2026-12-31
 - id: nist-csf-2
   title: The NIST Cybersecurity Framework (CSF) 2.0 (NIST CSWP 29)
   publisher: NIST

@@ -5,19 +5,18 @@
   severity: high
   question: Before Gemini was turned on, were overshared files found and fixed so Gemini cannot surface crown-jewel content to the wrong staff?
   why: >-
-    Gemini only shows content a user can already open, but it finds it instantly. Files shared with
-    the whole organisation or with stale groups become one prompt away from anyone.
+    Gemini can find files a user already has permission to open. Even if you turn off Gemini in
+    Drive, a user may still be able to ask Gemini in Gmail about an overshared Drive file.
   yesLooksLike: >-
-    Gemini is turned on for organisational units only after a review of files shared organisation-
-    wide or with broad groups, crown-jewel shared drives have tightly controlled membership, and the
-    review is repeated periodically.
+    Before enabling Gemini for each team, you review files shared with the whole organisation or
+    large groups and remove unnecessary access. You restrict membership of shared drives holding
+    crown jewels and repeat the review regularly.
   remediation: >-
-    Use Drive log events, the security investigation tool or Drive data protection insights to find
-    files shared with the whole organisation or large groups, tighten access on sensitive ones, then
-    turn Gemini on by organisational unit in the Admin console's generative AI settings, starting
-    with lower-risk teams.
+    Use Drive log events or the security investigation tool to find broad sharing. Fix file
+    permissions and group membership first. In the Admin console under AI and agents > Settings,
+    review Gemini app and Gemini in Workspace separately. Start with lower-risk teams.
   effort: M
-  sources: [gws-gemini-privacy-hub, gws-gemini-app-toggle, gws-investigation-tool, asd-essentials-ai]
+  sources: [gws-gemini-privacy-hub, gws-gemini-app-toggle, gws-gemini-workspace-features, gws-investigation-tool, asd-essentials-ai]
   refs:
     - { framework: nist-csf-2, ref: PR.AA-05 }
     - { framework: nist-csf-2, ref: ID.AM-07 }
@@ -96,23 +95,21 @@
   severity: medium
   question: Are the Gemini app and Gemini in Workspace turned on only for the organisational units or groups you approved?
   why: >-
-    Gemini answers from whatever its users can already open, so turning it on for everyone widens
-    who can surface what in seconds. Only users with a Gemini licence are covered by the Google
-    Workspace terms that keep their conversations out of Google's AI training, so everyone else
-    should be kept off the Gemini app.
+    A qualifying Workspace edition includes the Gemini app as a core service. Google won't use
+    that content to train generative AI models outside your domain without permission. When
+    people use the app as an additional Google service, reviewers may read their chats and
+    Google may use them to improve its products.
   yesLooksLike: >-
-    The Gemini app and the Gemini features in Gmail, Docs, Drive and Meet are on only for the
-    organisational units or groups that need them, "Allow all users to access the Gemini app,
-    regardless of licence" is unchecked, and each new team's access follows a look at what its
-    people can already reach.
+    Only approved teams can use the Gemini app and Gemini features in Workspace. App access
+    is restricted to users with a qualifying Workspace edition. You review each team's
+    existing access to files and mail before enabling Gemini.
   remediation: >-
-    In the Admin console under Generative AI, turn the Gemini app and Gemini in Workspace features
-    on per organisational unit or configuration group instead of for everyone, keep users without a
-    Gemini licence off the Gemini app, and review the list whenever a Gemini feature is added.
-    Switching Gemini on per organisational unit or group depends on your edition; where your
-    edition can't do it, assign Gemini licences deliberately to decide who gets it.
+    In the Admin console under AI and agents > Settings > Gemini app, restrict Service status
+    by organisational unit or configuration group. In User access, leave the option to allow
+    everyone regardless of licence unchecked. Separately check Gemini in Workspace > Feature
+    access where your edition supports it. Group settings override organisational unit settings.
   effort: S
-  sources: [gws-gemini-app-toggle, gws-gemini-workspace-features]
+  sources: [gws-gemini-app-toggle, gws-gemini-workspace-features, gws-gemini-privacy-hub, cisa-scuba-gemini]
   refs:
     - { framework: nist-csf-2, ref: PR.AA-05 }
     - { framework: google-security-guidance, ref: "Gemini Privacy Hub" }
@@ -127,26 +124,24 @@
   domain: gemini-ai
   appliesTo: [gw-gemini, gw-vault-retention]
   severity: medium
-  question: Is Gemini conversation history turned on and its retention set deliberately?
+  question: Is conversation history on for the Gemini app, with a retention period you chose?
   why: >-
-    Staff can paste sensitive material into Gemini without thinking. Conversation history leaves a
-    record an admin can review when something goes wrong, and a deliberate retention period keeps
-    that record long enough for an investigation or a records request. With history off, Gemini use
-    leaves almost no trace.
+    Prompts and replies can contain sensitive information you need for an investigation or a
+    records request. The Gemini app and Gemini in Workspace have separate history settings.
+    Vault can export Gemini in Workspace conversations but can't retain, hold or search them.
   yesLooksLike: >-
-    Gemini conversation history is turned on, conversation retention is set to at least 18 months
-    or whatever your record-keeping requires, users cannot switch their own history off, and Gemini
-    app conversations fall under your Vault retention rules.
+    Administrators keep Gemini app history on and users can't switch it off. Retention is at
+    least 18 months (the CISA SCuBA benchmark) or follows your records requirements. Vault
+    retention rules cover Gemini app prompts and replies.
   remediation: >-
-    In the Admin console under Generative AI > Gemini app > Gemini conversation history and
-    management, turn on Gemini conversation history and set conversation retention to at least 18
-    months or your records period, then confirm in Vault that Gemini app conversations are covered
-    by a retention rule. Conversation history and retention are Gemini app settings; keeping the
-    conversations in Vault needs the Vault feature (Business Plus and above). Vault can export Gemini
-    in Workspace conversations (in Gmail, Docs, Drive and Meet) but can't retain or hold them yet.
+    In the Admin console under AI and agents > Settings > Gemini app > Gemini conversation
+    history, enable history. Under Conversation retention, choose 3, 18 or 36 months to meet
+    your records requirements. CISA's SCuBA benchmark is at least 18 months. Check Vault rules
+    separately, even after a passing scan. Vault excludes media and Gems attached to prompts
+    and media generated in replies.
   effort: S
   licence: [vault]
-  sources: [gws-gemini-conversation-history, gws-vault-retention, gws-vault-gemini]
+  sources: [gws-gemini-app-toggle, gws-gemini-conversation-history, gws-vault-retention, gws-vault-gemini, cisa-scuba-gemini]
   refs:
     - { framework: nist-csf-2, ref: GV.OC-03 }
     - { framework: google-security-guidance, ref: "Gemini Privacy Hub" }
@@ -160,18 +155,16 @@
   severity: high
   question: Is Gemini's access to Gmail, Drive and other Google apps limited to the ones you chose?
   why: >-
-    Gemini pulls context from the connected apps to answer prompts, so every connected app widens
-    what an answer can quote. A Gemini that reads all of Gmail and Drive can summarise a mailbox or
-    a project folder for anyone who can ask it.
+    Connecting Workspace apps lets the Gemini app use mail and files the user can already
+    access. The same setting also lets users upload Drive files to Gemini or to Gem instructions.
   yesLooksLike: >-
-    Under Generative AI > Gemini app > Apps, only the Workspace apps you decided on are connected
-    to Gemini, the choice is applied per organisational unit or group where the risk differs, and
-    the list is reviewed when new Gemini features are turned on.
+    Only approved connections are available to each team. You check the scope of each group of
+    apps before enabling it and review access when Gemini features change.
   remediation: >-
-    In the Admin console under Generative AI > Gemini app, under "Apps" set "Allow access to
-    Workspace apps" and "Allow access to other Google apps" to cover only the apps you decided on,
-    apply the choice per organisational unit or group where it matters, and treat the separate
-    switch for uploading Drive files to Gemini the same way.
+    In the Admin console under AI and agents > Settings > Gemini app > Apps, review Workspace
+    apps, Classroom app and Other Google apps for each organisational unit or configuration group.
+    The Workspace apps setting covers Gmail, Drive and Calendar together and requires Gemini
+    conversation history. Check which underlying services each team can use.
   effort: S
   sources: [gws-google-apps-in-gemini, gws-gemini-privacy-hub]
   refs:
@@ -191,20 +184,19 @@
   severity: medium
   question: Are Gemini extensions, shared Gems and early or agent features restricted to what you have reviewed?
   why: >-
-    Extensions and Workspace integrations let Gemini read third-party services, shared Gems spread
-    prompts and the files attached to them across teams, early (beta) features reach users before
-    general release, and a shared conversation link can show a whole chat to whoever receives it.
+    Anyone with a public link can read the shared chat. Turning off link sharing leaves existing
+    links active until someone deletes them. Previously shared Gems can still be shared in Drive.
+    Workspace integrations can also let users act on data in third-party services.
   yesLooksLike: >-
-    Gemini Beta features (formerly Gemini Alpha) are off, sharing conversations by link is off, Gem
-    sharing is off or limited to the teams that need it, and the integrations and extensions Gemini
-    can use are only ones you have reviewed. They install from the Marketplace, so your allowlist covers them.
+    Gemini Beta features and public conversation links are off. Gem sharing is off or limited
+    to teams that need it. Only reviewed integrations and extensions are available.
   remediation: >-
-    In the Admin console under Generative AI, turn off Gemini Beta features and conversation
-    sharing by link, control Gem sharing, and allow only reviewed Workspace integrations. Keep the
-    Marketplace app allowlist in place so no new extension or agent feature can be installed
-    without review.
+    In the Admin console under AI and agents > Settings > Gemini in Workspace, turn off Gemini
+    Beta features. In Gemini app > Sharing, disable conversation sharing via link and restrict Gem sharing.
+    Remove old public links and check Drive sharing separately. Use the Marketplace allowlist
+    for Workspace integrations. Blocking an app in API controls alone won't stop its integration.
   effort: S
-  sources: [gws-gemini-gem-sharing, gws-gemini-integrations, gws-gemini-conversation-sharing, gws-gemini-alpha]
+  sources: [gws-gemini-gem-sharing, gws-gemini-integrations, gws-gemini-conversation-sharing, gws-gemini-alpha, cisa-scuba-gemini]
   refs:
     - { framework: nist-csf-2, ref: GV.SC-07 }
     - { framework: nist-csf-2, ref: PR.PS-05 }

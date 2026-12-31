@@ -221,6 +221,16 @@ can retain a recovery point for 180 days while protecting it against deletion fo
 That leaves 150 days when someone could delete it. [Soft delete](https://learn.microsoft.com/en-us/azure/backup/secure-by-default)
 provides a recovery window after deletion. A Yes requires protection until expiry.
 
+For [GO-GEM-004](screenshots/42-gemini-access.png), check the [Gemini app](https://knowledge.workspace.google.com/admin/generative-ai/gemini-app/turn-the-gemini-app-on-or-off)
+and [Gemini in Workspace](https://knowledge.workspace.google.com/admin/generative-ai/workspace-with-gemini/manage-access-to-gemini-features-in-workspace-services)
+separately under **AI and agents > Settings**. Turning off Gemini in Drive can still leave a file
+available to Gemini in Gmail if the user has permission to open it.
+
+For [GO-GEM-005](screenshots/43-gemini-history.png), the [CISA SCuBA baseline](https://github.com/cisagov/ScubaGoggles/blob/v1.1.0/scubagoggles/baselines/gemini.md)
+sets an 18-month minimum for Gemini app conversations. Google offers 3, 18 or 36 months.
+Check your records obligations and [Vault coverage](https://knowledge.workspace.google.com/vault/getting-started/supported-services-and-data-types)
+separately. A passing ScubaGoggles history check doesn't establish that Vault rules cover the prompts and replies.
+
 ```yaml
 - id: MS-ID-001             # <PLATFORM>-<DOMAIN>-<NNN>
   module: core

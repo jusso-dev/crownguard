@@ -15495,6 +15495,135 @@
       ],
       "words": 224
     },
+    "cisa-scuba-gemini": {
+      "contentHash": "410467c444235453",
+      "httpStatus": 200,
+      "passed": [],
+      "sections": [
+        {
+          "h": "(top)",
+          "hash": "ac2fef3aee6c",
+          "words": 363
+        },
+        {
+          "h": "Assumptions",
+          "hash": "9a8b72c56cfb",
+          "words": 80
+        },
+        {
+          "h": "Key Terminology",
+          "hash": "4c2825f5ce9c",
+          "words": 112
+        },
+        {
+          "h": "1. Gemini App Access",
+          "hash": "0ab1afc81f62",
+          "words": 121
+        },
+        {
+          "h": "Policies",
+          "hash": "8431279d4b13",
+          "words": 112
+        },
+        {
+          "h": "Resources",
+          "hash": "7a6efc42e4aa",
+          "words": 20
+        },
+        {
+          "h": "Prerequisites",
+          "hash": "dc937b598926",
+          "words": 1
+        },
+        {
+          "h": "Implementation",
+          "hash": "1bad49959d96",
+          "words": 33
+        },
+        {
+          "h": "2. Gemini Beta features",
+          "hash": "6835205aa91a",
+          "words": 59
+        },
+        {
+          "h": "Policies",
+          "hash": "46cf018a9571",
+          "words": 87
+        },
+        {
+          "h": "Resources",
+          "hash": "18a11d352782",
+          "words": 16
+        },
+        {
+          "h": "Prerequisites",
+          "hash": "dc937b598926",
+          "words": 1
+        },
+        {
+          "h": "Implementation",
+          "hash": "e2de3a76b9f4",
+          "words": 28
+        },
+        {
+          "h": "3. Gemini Conversation History",
+          "hash": "492257aa5a47",
+          "words": 7
+        },
+        {
+          "h": "Policies",
+          "hash": "99db5cb3f7c9",
+          "words": 151
+        },
+        {
+          "h": "Resources",
+          "hash": "35d2fb8d4378",
+          "words": 7
+        },
+        {
+          "h": "Prerequisites",
+          "hash": "dc937b598926",
+          "words": 1
+        },
+        {
+          "h": "Implementation",
+          "hash": "cfc8cdc70174",
+          "words": 68
+        },
+        {
+          "h": "4. Gemini Conversation Sharing",
+          "hash": "2637921ead4d",
+          "words": 6
+        },
+        {
+          "h": "Policies",
+          "hash": "ad775cade80e",
+          "words": 60
+        },
+        {
+          "h": "Resources",
+          "hash": "e6a366a0841e",
+          "words": 6
+        },
+        {
+          "h": "Prerequisites",
+          "hash": "dc937b598926",
+          "words": 1
+        },
+        {
+          "h": "Implementation",
+          "hash": "082f48e9ed3d",
+          "words": 28
+        }
+      ],
+      "status": "ok",
+      "terms": [
+        "enterprise plus"
+      ],
+      "title": "gemini.md",
+      "url": "https://github.com/cisagov/ScubaGoggles/blob/v1.1.0/scubagoggles/baselines/gemini.md",
+      "words": 1403
+    },
     "dta-agentic-addendum": {
       "contentHash": "a445091779499fc9",
       "httpStatus": 200,
@@ -30754,7 +30883,7 @@
       "words": 154
     },
     "gws-gemini-alpha": {
-      "contentHash": "ee99a85f3217e17c",
+      "contentHash": "75735aea63c74503",
       "httpStatus": 200,
       "passed": [],
       "sections": [
@@ -30799,6 +30928,11 @@
           "words": 97
         },
         {
+          "h": "Google Drive",
+          "hash": "a24b8f2afa7c",
+          "words": 106
+        },
+        {
           "h": "Google Forms",
           "hash": "c8190e710245",
           "words": 174
@@ -30829,6 +30963,11 @@
           "words": 125
         },
         {
+          "h": "Workspace Studio",
+          "hash": "cb29577ce1fd",
+          "words": 181
+        },
+        {
           "h": "Turn Gemini Beta features on or off",
           "hash": "879173f62d42",
           "words": 144
@@ -30845,7 +30984,7 @@
       ],
       "title": "Turn access to Google Workspace with Gemini Beta on or off",
       "url": "https://knowledge.workspace.google.com/admin/generative-ai/workspace-with-gemini/turn-access-to-google-workspace-with-gemini-beta-on-or-off",
-      "words": 1431
+      "words": 1722
     },
     "gws-gemini-app-toggle": {
       "contentHash": "e508197e2faa70fb",
