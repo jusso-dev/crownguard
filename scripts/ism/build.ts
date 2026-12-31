@@ -137,7 +137,10 @@ export function ismYaml(file: OscalCatalogFile, extract: IsmExtract, opts: { tag
     "crownguard maps its questions to ISM controls; it does not assess every ISM control, and this is not an IRAP assessment or a statement of applicability.",
     "Alignment is indicative: it shows which ISM controls a question's subject relates to, not that the organisation meets them.",
     "Each control carries the ISM's own attributes: `updated` is the month ASD last changed it, `applicability` the security classifications it applies to",
-    "(NC non-classified, OS OFFICIAL: Sensitive, P PROTECTED, S SECRET, TS TOP SECRET), and `e8` the Essential Eight maturity levels it is required at.",
+    "(NC non-classified, OS OFFICIAL: Sensitive, P PROTECTED, S SECRET, TS TOP SECRET).",
+    extract.rows.some((row) => row.e8?.length)
+      ? "Where present, `e8` lists the Essential Eight maturity levels that require the control."
+      : "This ISM release does not list Essential Eight maturity levels for individual controls.",
     "The Essential Eight Maturity Model remains the source of truth for maturity results.",
     "Control ids are the OSCAL ids in display form (ism-1504 shown as ISM-1504), titles are the statement of each control shortened to 140 characters",
     "(an ellipsis marks a cut), and group is the guideline, section and topic the control sits under.",

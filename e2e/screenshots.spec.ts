@@ -23,7 +23,7 @@ test.use({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 });
  * The report stamps itself with the generation time and the time answers last changed. Freezing the clock keeps
  * regenerating the screenshots from churning those lines on every run.
  */
-const FREEZE_AT = "2026-10-09T10:00:00.000Z";
+const FREEZE_AT = "2026-12-31T10:00:00.000Z";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript((at) => {

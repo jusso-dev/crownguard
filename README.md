@@ -25,7 +25,7 @@ logo and colours.
   collaboration and email, endpoints, cloud infrastructure and AI assistants.
 - **Vendor-grounded questions.** Each question cites the Microsoft, Google or AWS guidance it comes from and maps to
   CIS Benchmark recommendations, the ASD Essential Eight, ASD Essentials (enterprise IT and cloud), NIST CSF 2.0, the
-  Australian Government Information Security Manual (ISM, September 2026 release) and the Department of Home Affairs
+  Australian Government Information Security Manual (ISM, [December 2026 release](https://github.com/AustralianCyberSecurityCentre/ism-oscal/releases/tag/v2026.12.18)) and the Department of Home Affairs
   Industry Data Classification Framework (IDCF).
 - **Cloud posture for Azure, Google Cloud and AWS.** Optional Azure and Google Cloud modules and an AWS platform ask
   about the misconfigurations a cloud security posture management (CSPM) tool flags first: privileged access to the
@@ -456,7 +456,7 @@ bytes).
 | Roadmap | Gaps ranked by risk reduced across the crown jewels on that control's platform ÷ effort. Critical gaps with small or medium effort go into the first 30 days |
 | IDCF | Cyber part of DSL-2, 3, 4 read from indicative Essential Eight Maturity Level 1, 2, 3; physical and authorised-person parts from the questions mapped to each level. A level shows gaps when any mapped question at or below it isn't Yes or N/A with a reason |
 | ASD Essentials | Optional. Each action is rated per domain from the questions tagged with it: any No is not effective, fully effective needs every question Yes or N/A and one Yes covering the whole action, Unknown alone is not assessed. Principles take their weakest action; a domain's percentage is NE 0, PE 0.5, FE 1 over the principles assessed. Domains are ordered by ASD's priority phases, which set the order of work, not a rating. Never calculated from Essential Eight levels. Indicative, not a formal Essentials assessment; cloud chapter ids are provisional |
-| ISM | Mapping only, generated from ASD's ISM OSCAL catalog (September 2026 release). The optional "Show ISM baseline" picker annotates findings that touch the NON_CLASSIFIED, OFFICIAL: Sensitive or PROTECTED baselines and adds a count; it never changes a score |
+| ISM | Generated from ASD's December 2026 ISM OSCAL catalogue. The optional "Show ISM baseline" picker identifies findings related to the NON_CLASSIFIED, OFFICIAL: Sensitive or PROTECTED baselines. It never changes a score. The catalogue omits Essential Eight maturity levels, so those results use the question tags separately. |
 | SOC maturity | Each question rated 0–5 (capability 0–3) against its level descriptions; Unknown scores 0. An aspect's maturity is the mean of its maturity ratings and, for technology and services, its capability the mean of its capability ratings (never combined); a domain is the unweighted mean of its in-scope aspects. Default targets maturity 3, capability 2. Kept apart from the risk scores |
 | AI readiness | Scored like the controls (Yes 1, Partial 0.5, No, Unknown and unanswered 0, N/A with a reason left out, severity-weighted) over the questions that apply to each use case. Agent questions are asked unless it only gives output. Indicative, not a DTA rating, and kept apart from the risk scores |
 

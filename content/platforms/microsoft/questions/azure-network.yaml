@@ -287,8 +287,7 @@
     - { framework: nist-csf-2, ref: PR.PS-02 }
     - { framework: mcsb, ref: PV-5 }
     - { framework: mcsb, ref: PV-6 }
-    - { framework: ism, ref: ISM-1698 }
-    - { framework: ism, ref: ISM-1876 }
+    - { framework: ism, ref: ISM-2202 }
     - { framework: ism, ref: ISM-1905 }
   e8:
     - { strategy: patch-applications, level: 1 }

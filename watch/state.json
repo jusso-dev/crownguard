@@ -4877,24 +4877,14 @@
       "words": 628
     },
     "asd-ism-oscal": {
-      "contentHash": "31745677ae61d7e9",
+      "contentHash": "14c05d1b039f5967",
       "httpStatus": 200,
       "passed": [],
       "sections": [
         {
           "h": "(top)",
-          "hash": "76dc5ca4972a",
+          "hash": "accba48456a8",
           "words": 32
-        },
-        {
-          "h": "Guidelines for cyber security incidents",
-          "hash": "e3b0c44298fc",
-          "words": 0
-        },
-        {
-          "h": "Handling and containing intrusions",
-          "hash": "11a8a820459a",
-          "words": 131
         },
         {
           "h": "Guidelines for procurement and outsourcing",
@@ -4902,19 +4892,9 @@
           "words": 0
         },
         {
-          "h": "Access to systems by service providers",
-          "hash": "4810bdbf13d8",
-          "words": 122
-        },
-        {
-          "h": "Guidelines for personnel security",
-          "hash": "e3b0c44298fc",
-          "words": 0
-        },
-        {
-          "h": "Synthetic impersonation",
-          "hash": "a68c54387a72",
-          "words": 62
+          "h": "Managed services and cloud services",
+          "hash": "b29175722aad",
+          "words": 44
         },
         {
           "h": "Guidelines for system hardening",
@@ -4922,34 +4902,14 @@
           "words": 0
         },
         {
-          "h": "Hardening operating system configurations",
-          "hash": "5cf08bd5cfa9",
-          "words": 59
+          "h": "Operating system hardening",
+          "hash": "ed1308f43489",
+          "words": 82
         },
         {
-          "h": "Windows Management Instrumentation",
-          "hash": "0b991da5aa52",
-          "words": 20
-        },
-        {
-          "h": "Artificial intelligence applications",
-          "hash": "b38121979573",
-          "words": 41
-        },
-        {
-          "h": "Microsoft Active Directory Services",
-          "hash": "f59bc8214822",
-          "words": 25
-        },
-        {
-          "h": "Microsoft Active Directory Domain Services account hardening",
-          "hash": "666c9c915fb6",
-          "words": 28
-        },
-        {
-          "h": "Microsoft Active Directory Certificate Services",
-          "hash": "789cb0249428",
-          "words": 123
+          "h": "User application hardening",
+          "hash": "89b06ef41459",
+          "words": 31
         },
         {
           "h": "Guidelines for system access",
@@ -4957,54 +4917,14 @@
           "words": 0
         },
         {
-          "h": "Artificial intelligence agent identification",
-          "hash": "1ece666a2fa5",
-          "words": 32
+          "h": "Identity and access management",
+          "hash": "5530bed66e4e",
+          "words": 35
         },
         {
-          "h": "Artificial intelligence agent register",
-          "hash": "45bf7fca854c",
-          "words": 67
-        },
-        {
-          "h": "Authenticating to systems",
-          "hash": "f153b13910fa",
-          "words": 24
-        },
-        {
-          "h": "Third-party application access and device code authentication",
-          "hash": "8208eb3137ff",
-          "words": 109
-        },
-        {
-          "h": "Setting credentials for user accounts",
-          "hash": "51ab45bc642c",
-          "words": 51
-        },
-        {
-          "h": "Application and workload credentials",
-          "hash": "629482c0bab0",
-          "words": 78
-        },
-        {
-          "h": "Changing credentials",
-          "hash": "7efdf41b8e52",
-          "words": 114
-        },
-        {
-          "h": "Revoking credentials",
-          "hash": "28664d36d15c",
-          "words": 43
-        },
-        {
-          "h": "Protecting credentials",
-          "hash": "3e677ac6a4b3",
-          "words": 33
-        },
-        {
-          "h": "Protecting authentication artefacts",
-          "hash": "7c0772d2b449",
-          "words": 74
+          "h": "Credential management",
+          "hash": "72c847f49a06",
+          "words": 34
         },
         {
           "h": "Guidelines for system management",
@@ -5012,14 +4932,14 @@
           "words": 0
         },
         {
-          "h": "Administrative tools",
-          "hash": "8feacaa6aa45",
-          "words": 49
+          "h": "Automated asset identification",
+          "hash": "0524243d15c2",
+          "words": 69
         },
         {
-          "h": "Backup modification and deletion",
-          "hash": "bd993528c24d",
-          "words": 61
+          "h": "Vulnerability management",
+          "hash": "b4aa221b2bd5",
+          "words": 1107
         },
         {
           "h": "Guidelines for security assurance",
@@ -5027,14 +4947,14 @@
           "words": 0
         },
         {
-          "h": "Threat hunting",
-          "hash": "00a45debfd3e",
-          "words": 27
+          "h": "Security monitoring",
+          "hash": "620fe797cada",
+          "words": 85
         },
         {
-          "h": "Vulnerability assessments and penetration tests",
-          "hash": "489dcccd36a6",
-          "words": 28
+          "h": "Security assessments",
+          "hash": "098927901c65",
+          "words": 333
         },
         {
           "h": "Guidelines for software development",
@@ -5042,24 +4962,9 @@
           "words": 0
         },
         {
-          "h": "Secure software development",
-          "hash": "47f16d7a025e",
-          "words": 26
-        },
-        {
-          "h": "Software artefacts",
-          "hash": "ca70c5ddb105",
-          "words": 57
-        },
-        {
-          "h": "Build solution",
-          "hash": "108fae28630b",
-          "words": 29
-        },
-        {
-          "h": "Excessive agency",
-          "hash": "a9b4d8aefd61",
-          "words": 162
+          "h": "Software development fundamentals",
+          "hash": "15e29e6f1557",
+          "words": 744
         },
         {
           "h": "Guidelines for networking",
@@ -5067,54 +4972,9 @@
           "words": 0
         },
         {
-          "h": "Networked management interfaces",
-          "hash": "69ef5aa5da49",
-          "words": 32
-        },
-        {
-          "h": "Using Internet Protocol version 6",
-          "hash": "341f3c47cf68",
-          "words": 46
-        },
-        {
-          "h": "Evaluation of 802.1X implementations",
-          "hash": "2f294bfc505b",
-          "words": 24
-        },
-        {
-          "h": "Generating and issuing X.509 certificates for authentication",
-          "hash": "8e0bdbb37942",
-          "words": 50
-        },
-        {
-          "h": "Network device integrity",
-          "hash": "091b303f7c3d",
-          "words": 34
-        },
-        {
-          "h": "Network device hardening",
-          "hash": "f6fb3781daba",
-          "words": 20
-        },
-        {
-          "h": "Media Access Control Security",
-          "hash": "2619a5267295",
-          "words": 126
-        },
-        {
-          "h": "Guidelines for cryptography",
-          "hash": "e3b0c44298fc",
-          "words": 0
-        },
-        {
-          "h": "Context",
-          "hash": "b009bd62ac96",
-          "words": 9
-        },
-        {
-          "h": "Configuring Transport Layer Security",
-          "hash": "619452a25e59",
-          "words": 43
+          "h": "Network design and configuration",
+          "hash": "ee582d11257b",
+          "words": 57
         },
         {
           "h": "Miscellaneous",
@@ -5122,36 +4982,21 @@
           "words": 0
         },
         {
-          "h": "Human users",
-          "hash": "5ab04dd3283e",
-          "words": 51
-        },
-        {
-          "h": "Security controls",
-          "hash": "91fc7522704b",
-          "words": 32
-        },
-        {
-          "h": "Security control assessments",
-          "hash": "88d2e47a5d4f",
-          "words": 25
-        },
-        {
           "h": "Grammatical edits",
-          "hash": "002403a4cb61",
-          "words": 46
+          "hash": "2fd5ea0c8feb",
+          "words": 36
         },
         {
           "h": "Contact details",
-          "hash": "23627cd2241e",
+          "hash": "ea3bc8bab636",
           "words": 25
         }
       ],
       "status": "ok",
       "terms": [],
-      "title": "v2026.09.4",
-      "url": "https://github.com/AustralianCyberSecurityCentre/ism-oscal/releases/tag/v2026.09.4",
-      "words": 2452
+      "title": "v2026.12.18",
+      "url": "https://github.com/AustralianCyberSecurityCentre/ism-oscal/releases/tag/v2026.12.18",
+      "words": 2780
     },
     "asd-office-hardening": {
       "contentHash": "ecd922d7326fe869",

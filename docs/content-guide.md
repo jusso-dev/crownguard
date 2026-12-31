@@ -68,13 +68,13 @@ attribution and a note of changes. Here the titles are the statement of each con
 (an ellipsis marks a cut) and the framework's `note` carries the attribution and what changed; the full statements
 and guidance stay in the ISM itself. Question wording stays crownguard's own, and questions cite controls by id.
 
-`pnpm ism:build -- --tag v2026.09.4` reads ASD's official
+`pnpm ism:build -- --tag v2026.12.18` reads ASD's official
 [ISM OSCAL catalog](https://github.com/AustralianCyberSecurityCentre/ism-oscal) at that release tag (fetched at
 development time, never at runtime) and writes `content/frameworks/ism.yaml` and
 `scripts/ism/fixtures/ism-controls.txt`, the pinned control id list `pnpm test` checks the YAML against (the same
 pattern as the Prowler and ScubaGoggles fixture lists). Control ids are the OSCAL ids in display form (`ism-1504`
 becomes `ISM-1504`), `group` is the guideline, section and topic the control sits under, and each control keeps the
-ISM's own `updated` month, `applicability` baselines (NC, OS, P, S, TS) and `e8` Essential Eight levels. Nothing
+ISM's own `updated` month, `applicability` baselines (NC, OS, P, S, TS) and any published `e8` Essential Eight levels. Nothing
 else is copied. The optional "Show ISM baseline" picker reads `applicability`, and the E8 cross-check below reads
 `e8`, so neither needs extra files. A rerun that changes nothing is a no-op: the retrieval date in the header is
 kept until the content actually moves.
@@ -100,6 +100,22 @@ results, and the warning is a prompt to review the mapping, not a defect in the 
 `e8` levels (ASD's December 2026 release, v2026.12.18, dropped `essential-eight-applicability` and the E8 profiles from
 the catalog), there is no profile to compare against. The check then gives one warning instead of a gap for every tag,
 and the guidance update's PR body says so.
+
+**December 2026 mapping review**
+
+The [December ISM release notes](https://github.com/AustralianCyberSecurityCentre/ism-oscal/releases/tag/v2026.12.18)
+and [OSCAL catalogue](https://github.com/AustralianCyberSecurityCentre/ism-oscal/blob/v2026.12.18/ISM_catalog.json)
+explain why some questions now have fewer ISM references.
+
+- ISM-2202 covers daily vulnerability scanning of online services and internet-facing servers, among other assets.
+  MS-AZ-028, MS-END-010, GO-CLOG-007, AWS-NET-014 and AWS-NET-016 check that part of the control.
+- ISM-1807 now calls for daily asset discovery. GO-END-005 and MS-END-010 allow fortnightly discovery,
+  so they no longer cite it. Keep discovery frequency separate from vulnerability scanning frequency.
+- ASD rescinded ISM-1873. Offering customers a phishing-resistant option does not establish that their
+  MFA is phishing-resistant under ISM-1874. The questions about requiring it retain that reference.
+- Several patching and application control requirements changed. Only cite a replacement when the question
+  covers its scope and timing. The Essential Eight tags and the evidence lists in ASD's separately pinned
+  Essentials releases follow their own sources.
 
 ### ASD Essentials (generated)
 

@@ -254,7 +254,6 @@
     - { framework: nist-csf-2, ref: PR.PS-05 }
     - { framework: google-security-guidance, ref: "Blueprint: Preventative controls" }
     - { framework: ism, ref: ISM-1490 }
-    - { framework: ism, ref: ISM-1871 }
   e8:
     - { strategy: application-control, level: 2 }
   essentials:
