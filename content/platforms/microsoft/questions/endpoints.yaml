@@ -145,7 +145,6 @@
     - { framework: mcsb, ref: AM-5 }
     - { framework: ism, ref: ISM-0843 }
     - { framework: ism, ref: ISM-1657 }
-    - { framework: ism, ref: ISM-1870 }
   e8:
     - { strategy: application-control, level: 1 }
   essentials:
@@ -177,7 +176,6 @@
     - { framework: nist-csf-2, ref: ID.RA-01 }
     - { framework: nist-csf-2, ref: PR.PS-02 }
     - { framework: mcsb, ref: PV-6 }
-    - { framework: ism, ref: ISM-1695 }
   e8:
     - { strategy: patch-operating-systems, level: 1 }
   essentials:
@@ -211,7 +209,6 @@
   refs:
     - { framework: nist-csf-2, ref: PR.PS-02 }
     - { framework: mcsb, ref: PV-6 }
-    - { framework: ism, ref: ISM-1691 }
   e8:
     - { strategy: patch-applications, level: 1 }
   essentials:
@@ -345,9 +342,7 @@
     - { framework: nist-csf-2, ref: ID.RA-01 }
     - { framework: mcsb, ref: AM-1 }
     - { framework: mcsb, ref: PV-5 }
-    - { framework: ism, ref: ISM-1701 }
-    - { framework: ism, ref: ISM-1702 }
-    - { framework: ism, ref: ISM-1807 }
+    - { framework: ism, ref: ISM-2202 }
   e8:
     - { strategy: patch-applications, level: 1 }
     - { strategy: patch-operating-systems, level: 1 }
@@ -385,9 +380,6 @@
     - { framework: nist-csf-2, ref: PR.PS-02 }
     - { framework: nist-csf-2, ref: ID.RA-01 }
     - { framework: mcsb, ref: PV-6 }
-    - { framework: ism, ref: ISM-1694 }
-    - { framework: ism, ref: ISM-1695 }
-    - { framework: ism, ref: ISM-1877 }
   e8:
     - { strategy: patch-operating-systems, level: 1 }
   essentials:
@@ -426,8 +418,6 @@
     - { framework: nist-csf-2, ref: PR.PS-02 }
     - { framework: mcsb, ref: PV-5 }
     - { framework: mcsb, ref: PV-6 }
-    - { framework: ism, ref: ISM-1693 }
-    - { framework: ism, ref: ISM-1700 }
   e8:
     - { strategy: patch-applications, level: 2 }
   essentials:
@@ -471,8 +461,6 @@
     - { framework: nist-csf-2, ref: PR.PS-02 }
     - { framework: nist-csf-2, ref: ID.RA-06 }
     - { framework: mcsb, ref: PV-6 }
-    - { framework: ism, ref: ISM-1692 }
-    - { framework: ism, ref: ISM-1901 }
   e8:
     - { strategy: patch-applications, level: 3 }
   essentials:
@@ -544,8 +532,6 @@
     - { framework: nist-csf-2, ref: PR.PS-02 }
     - { framework: nist-csf-2, ref: ID.RA-06 }
     - { framework: mcsb, ref: PV-6 }
-    - { framework: ism, ref: ISM-1696 }
-    - { framework: ism, ref: ISM-1902 }
   e8:
     - { strategy: patch-operating-systems, level: 3 }
   essentials:
@@ -586,10 +572,6 @@
     - { framework: nist-csf-2, ref: PR.PS-03 }
     - { framework: mcsb, ref: PV-5 }
     - { framework: mcsb, ref: PV-6 }
-    - { framework: ism, ref: ISM-1703 }
-    - { framework: ism, ref: ISM-1879 }
-    - { framework: ism, ref: ISM-1900 }
-    - { framework: ism, ref: ISM-1903 }
   e8:
     - { strategy: patch-operating-systems, level: 3 }
   essentials:
@@ -665,7 +647,6 @@
     - { framework: nist-csf-2, ref: PR.PS-05 }
     - { framework: mcsb, ref: AM-5 }
     - { framework: ism, ref: ISM-1490 }
-    - { framework: ism, ref: ISM-1871 }
   e8:
     - { strategy: application-control, level: 2 }
   essentials:

@@ -205,10 +205,7 @@
     - { framework: cis-gcp, ref: "4.12" }
     - { framework: nist-csf-2, ref: ID.RA-01 }
     - { framework: nist-csf-2, ref: PR.PS-02 }
-    - { framework: ism, ref: ISM-1695 }
-    - { framework: ism, ref: ISM-1877 }
-    - { framework: ism, ref: ISM-1701 }
-    - { framework: ism, ref: ISM-1702 }
+    - { framework: ism, ref: ISM-2202 }
   e8:
     - { strategy: patch-operating-systems, level: 1 }
   essentials:
@@ -249,9 +246,8 @@
   refs:
     - { framework: nist-csf-2, ref: ID.RA-01 }
     - { framework: nist-csf-2, ref: PR.PS-02 }
-    - { framework: ism, ref: ISM-1876 }
+    - { framework: ism, ref: ISM-2202 }
     - { framework: ism, ref: ISM-1905 }
-    - { framework: ism, ref: ISM-1698 }
   e8:
     - { strategy: patch-applications, level: 1 }
   essentials:
@@ -291,8 +287,6 @@
   refs:
     - { framework: nist-csf-2, ref: PR.PS-02 }
     - { framework: nist-csf-2, ref: ID.RA-01 }
-    - { framework: ism, ref: ISM-1693 }
-    - { framework: ism, ref: ISM-1700 }
   e8:
     - { strategy: patch-applications, level: 2 }
   essentials:
@@ -329,7 +323,6 @@
   refs:
     - { framework: cis-gcp, ref: "4.12" }
     - { framework: nist-csf-2, ref: PR.PS-02 }
-    - { framework: ism, ref: ISM-1696 }
   e8:
     - { strategy: patch-operating-systems, level: 3 }
   essentials:
@@ -395,7 +388,6 @@
   refs:
     - { framework: nist-csf-2, ref: PR.PS-02 }
     - { framework: nist-csf-2, ref: ID.AM-08 }
-    - { framework: ism, ref: ISM-1692 }
     - { framework: ism, ref: ISM-1704 }
   e8:
     - { strategy: patch-applications, level: 3 }

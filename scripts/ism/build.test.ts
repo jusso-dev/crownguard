@@ -71,6 +71,16 @@ describe("the ISM generator", () => {
     expect(() => releaseMonth("2026.09.4")).toThrow();
   });
 
+  it("describes Essential Eight levels only when the active controls carry them", () => {
+    const catalog = sample();
+    const controls = extractControls(catalog);
+    const note = () => parse(ismYaml(catalog, controls, { tag: "v2026.09.4", retrieved: "2026-10-10" })).note;
+    expect(note()).toContain("`e8` lists the Essential Eight maturity levels");
+    for (const row of controls.rows) delete row.e8;
+    expect(note()).toContain("does not list Essential Eight maturity levels");
+    expect(note()).not.toContain("`e8`");
+  });
+
   it("writes the same text every time, differing only in the retrieval date", () => {
     const first = build(sampleText);
     expect(build(sampleText)).toEqual(first);
