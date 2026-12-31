@@ -108,7 +108,7 @@ and [OSCAL catalogue](https://github.com/AustralianCyberSecurityCentre/ism-oscal
 explain why some questions now have fewer ISM references.
 
 - ISM-2202 covers daily vulnerability scanning of online services and internet-facing servers, among other assets.
-  MS-AZ-028, MS-END-010, GO-CLOG-007, AWS-NET-014 and AWS-NET-016 check that part of the control.
+  MS-AZ-028, MS-END-010, GO-CLOG-006, GO-CLOG-007, AWS-NET-014 and AWS-NET-016 check that part of the control.
 - ISM-1807 now calls for daily asset discovery. GO-END-005 and MS-END-010 allow fortnightly discovery,
   so they no longer cite it. Keep discovery frequency separate from vulnerability scanning frequency.
 - ASD rescinded ISM-1873. Offering customers a phishing-resistant option does not establish that their

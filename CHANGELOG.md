@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Updated the [Information Security Manual to December 2026](https://github.com/AustralianCyberSecurityCentre/ism-oscal/releases/tag/v2026.12.18).
   Removed 64 references to rescinded controls across 36 questions, removed two references to the stricter
-  daily discovery requirement and linked five daily scanning checks to ISM-2202. ISM baseline counts can
+  daily discovery requirement and linked six daily scanning checks to ISM-2202. ISM baseline counts can
   change. Scores, Essential Eight maturity results and saved answers are unchanged.
 
 ### Fixed

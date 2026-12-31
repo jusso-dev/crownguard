@@ -205,6 +205,7 @@
     - { framework: cis-gcp, ref: "4.12" }
     - { framework: nist-csf-2, ref: ID.RA-01 }
     - { framework: nist-csf-2, ref: PR.PS-02 }
+    - { framework: ism, ref: ISM-2202 }
   e8:
     - { strategy: patch-operating-systems, level: 1 }
   essentials:
