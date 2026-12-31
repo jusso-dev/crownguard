@@ -145,23 +145,26 @@
   domain: identity
   appliesTo: [ms-entra-tenant, ms-exchange-mailboxes]
   severity: high
-  question: Are device code flow and authentication transfer blocked, apart from the specific shared devices that need them?
+  question: Does Conditional Access block both device code flow and authentication transfer, with only narrowly defined exceptions?
   why: >-
-    Device code phishing persuades a user to type a code into Microsoft's genuine sign-in page,
-    which hands the attacker a token that already satisfies MFA. Microsoft notes the flow is rarely
-    used legitimately but frequently used by attackers.
+    Device code phishing tricks someone into approving a sign-in on an attacker's device, even
+    when MFA is required. Authentication transfer lets someone carry a sign-in from a computer
+    to a mobile device. Blocking device code flow alone leaves that second route open.
   yesLooksLike: >-
-    A Conditional Access policy, or the Microsoft-managed "Block device code flow" policy, blocks
-    device code flow and authentication transfer for all users, with narrow exceptions such as Teams
-    Rooms resource accounts.
+    Enabled policies block both flows for all users. The Microsoft-managed "Block device code
+    flow" policy covers device code flow alone. Check that an enabled policy also blocks
+    authentication transfer. Limit account exceptions to emergency access and approved
+    shared devices that need the specific flow.
   remediation: >-
-    Review sign-in logs for the device code authentication protocol, then enable the
-    Microsoft-managed policy or create a Conditional Access policy using the Authentication flows
-    condition to block device code flow and authentication transfer. Scope any exception to named
-    shared-device accounts.
+    Review sign-in logs. In Entra ID > Conditional Access > Policies, check the scope of Device
+    code flow and Authentication transfer separately under Conditions > Authentication flows.
+    For each missing block, select the flow and choose Block access under Grant. Exclude emergency
+    access accounts to prevent lockout. If Teams devices need device code flow, exclude their
+    resource accounts and the Device Registration Service resource from that block. Keep setup
+    staff in scope. Test in report-only mode, then turn the policies on.
   effort: S
   licence: [entra-p1]
-  sources: [ms-ca-auth-flows, ms-ca-managed-policies]
+  sources: [ms-ca-auth-flows, ms-ca-managed-policies, ms-ca-teams-device-code]
   refs:
     - { framework: cis-m365, ref: "5.2.2.12" }
     - { framework: cis-m365, ref: "5.2.2.17" }

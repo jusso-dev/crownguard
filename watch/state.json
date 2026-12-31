@@ -39732,11 +39732,11 @@
       "words": 765
     },
     "ms-ca-managed-policies": {
-      "contentHash": "778c18c102c682bd",
+      "contentHash": "4f2cb7a3e4ba87a5",
       "httpStatus": 200,
       "learn": {
         "branch": "main",
-        "commit": "e87650702b3ea341d60f71589f950f9bfd7bf7d6",
+        "commit": "52e2f83b080705c1c4005af2e10c407f20fb51f0",
         "documentId": "363f6ddc-5e98-73d8-bf28-e94a1f49cd7f",
         "path": "docs/identity/conditional-access/managed-policies.md",
         "repo": "MicrosoftDocs/entra-docs"
@@ -39765,8 +39765,8 @@
         },
         {
           "h": "Policies",
-          "hash": "098517115884",
-          "words": 100
+          "hash": "c3a0c439b2e4",
+          "words": 104
         },
         {
           "h": "How to access and manage Microsoft-managed policies",
@@ -39820,8 +39820,13 @@
         },
         {
           "h": "Require remediation for high-risk users",
-          "hash": "38ea58a2c88b",
-          "words": 215
+          "hash": "d625fb812569",
+          "words": 322
+        },
+        {
+          "h": "Block high-risk service principals",
+          "hash": "7bb5298b53e7",
+          "words": 211
         },
         {
           "h": "Upgrade from security defaults",
@@ -39923,7 +39928,7 @@
       "title": "Microsoft-managed Conditional Access policies",
       "updated": "2026-08-08",
       "url": "https://learn.microsoft.com/en-us/entra/identity/conditional-access/managed-policies",
-      "words": 2883
+      "words": 3209
     },
     "ms-ca-plan": {
       "contentHash": "1739f42901bdef64",
@@ -40196,6 +40201,99 @@
       "updated": "2026-11-17",
       "url": "https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-risk-based-user",
       "words": 689
+    },
+    "ms-ca-teams-device-code": {
+      "contentHash": "f3736100b425b283",
+      "httpStatus": 200,
+      "learn": {
+        "branch": "main",
+        "commit": "0740715fcd8da35b7187da79ff6f8dd0a8bdd5d5",
+        "documentId": "44155d68-f228-b7b8-5a42-acb49c7f2ec3",
+        "path": "docs/identity/conditional-access/policy-teams-devices-device-code-flow.md",
+        "repo": "MicrosoftDocs/entra-docs"
+      },
+      "passed": [],
+      "sections": [
+        {
+          "h": "(top)",
+          "hash": "33ee58932b76",
+          "words": 134
+        },
+        {
+          "h": "Who should use this guidance",
+          "hash": "56253af5b829",
+          "words": 86
+        },
+        {
+          "h": "Before you begin",
+          "hash": "4835ef1e441d",
+          "words": 128
+        },
+        {
+          "h": "Recommended approach",
+          "hash": "77c9c67b9a32",
+          "words": 278
+        },
+        {
+          "h": "User exclusions",
+          "hash": "47b9d548495e",
+          "words": 158
+        },
+        {
+          "h": "Create the Conditional Access policy",
+          "hash": "085533358bc6",
+          "words": 229
+        },
+        {
+          "h": "Manage Teams device resource account exceptions",
+          "hash": "ac97511da660",
+          "words": 107
+        },
+        {
+          "h": "Validate before enforcement",
+          "hash": "176547e1fd21",
+          "words": 311
+        },
+        {
+          "h": "Troubleshooting",
+          "hash": "e3b0c44298fc",
+          "words": 0
+        },
+        {
+          "h": "A Teams device is unexpectedly blocked",
+          "hash": "cf27e30c450f",
+          "words": 105
+        },
+        {
+          "h": "Personal Teams devices need device code flow",
+          "hash": "47bd9d9c81b0",
+          "words": 44
+        },
+        {
+          "h": "If you use device code flow outside Teams devices",
+          "hash": "d622f6ee198b",
+          "words": 150
+        },
+        {
+          "h": "Maintain the policy after enforcement",
+          "hash": "ffeb0027e921",
+          "words": 102
+        },
+        {
+          "h": "Related content",
+          "hash": "fcfcfa70b6c1",
+          "words": 48
+        }
+      ],
+      "status": "ok",
+      "terms": [
+        "entra id p1",
+        "is retired"
+      ],
+      "title": "Restrict device code flow for Microsoft Teams devices with Conditional Access",
+      "updated": "2026-05-28",
+      "url": "https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-teams-devices-device-code-flow",
+      "words": 1936
     },
     "ms-cloud-policy": {
       "contentHash": "7a78d78ff6272248",

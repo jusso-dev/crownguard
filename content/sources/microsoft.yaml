@@ -103,7 +103,7 @@
   title: Microsoft-managed Conditional Access policies
   publisher: Microsoft
   url: https://learn.microsoft.com/en-us/entra/identity/conditional-access/managed-policies
-  retrieved: 2026-10-08
+  retrieved: 2026-12-31
 - id: ms-ca-all-users-mfa
   title: Require MFA strength for all users (Conditional Access policy template)
   publisher: Microsoft
@@ -120,10 +120,15 @@
   url: https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-block-legacy-authentication
   retrieved: 2026-10-08
 - id: ms-ca-auth-flows
-  title: Block authentication flows (device code flow and authentication transfer) with Conditional Access
+  title: Block authentication flows with Conditional Access policy
   publisher: Microsoft
   url: https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-block-authentication-flows
-  retrieved: 2026-10-08
+  retrieved: 2026-12-31
+- id: ms-ca-teams-device-code
+  title: Restrict device code flow for Microsoft Teams devices with Conditional Access
+  publisher: Microsoft
+  url: https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-teams-devices-device-code-flow
+  retrieved: 2026-12-31
 - id: ms-ca-risk-signin
   title: Require multifactor authentication for elevated sign-in risk
   publisher: Microsoft
