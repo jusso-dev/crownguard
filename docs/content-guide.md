@@ -423,6 +423,11 @@ items. Small edits don't change the baseline, so they add up until they become a
 | Recovered | A source recorded as broken, unmonitored, redirected or retired is fine again | Nothing: merging records it |
 | Baseline updates | A source, feed or Learn section started or stopped being tracked | Nothing: merging records it |
 
+When a notice lists integrations that a product no longer supports, the watch still checks the text for changes
+and deadlines. The list alone doesn't mark the page as retired. For example, the
+[Microsoft Purview overview](https://learn.microsoft.com/en-us/purview/data-security-posture-management-learn-about)
+lists partner integrations that lost support while the guidance for the product remains current.
+
 Small edits are listed under "For information" and don't open a PR on their own. Pages that couldn't be checked (bot
 protection, a one-off network error, a page served in another language) are listed too and never count as broken.
 Other failures count as broken only after two nights in a row, and never when at least 80% of a site's sources

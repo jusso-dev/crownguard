@@ -64,6 +64,24 @@ describe("extractHtml on Learn", () => {
     expect(feature.terms).toContain("will be retired");
   });
 
+  it("tracks support ending for listed integrations without retiring the whole page", () => {
+    const intro = '<div class="NOTE"><p>This guide covers the current version.</p></div>';
+    const note = '<div class="NOTE"><p>Note</p>\n<p>The following third-party data source <strong>integrations</strong> are no longer supported in the portal as of 1 July 2026: A and B.</p></div>';
+    const page = extractHtml(learnHtml(intro + note), learn);
+    expect(page.retired).toBeUndefined();
+    expect(page.text).toContain("integrations are no longer supported in the portal");
+    expect(page.terms).toContain("no longer supported");
+    expect(page.deadlines).toEqual(["2026-07-01"]);
+  });
+
+  it("still detects a separate retirement in the same notice or a later one", () => {
+    const list = "The following integrations are no longer supported in the portal: A and B.";
+    const mixed = extractHtml(learnHtml(`<div class="NOTE">${list} This article is archived.</div>`), learn);
+    expect(mixed.retired).toBe('a notice at the top says "this article is archived"');
+    const later = extractHtml(learnHtml(`<div class="NOTE">${list}</div><div class="WARNING">This product is no longer supported.</div>`), learn);
+    expect(later.retired).toBe('a notice at the top says "no longer supported"');
+  });
+
   it("only takes notices above the first section heading as page-level retirement", () => {
     const deep = extractHtml(learnHtml('<h2>Overview</h2><p>Body</p><h2>Legacy MFA</h2><div class="NOTE"><p>This feature is deprecated. Convert per-user MFA to Conditional Access.</p></div>'), learn);
     expect(deep.retired).toBeUndefined();

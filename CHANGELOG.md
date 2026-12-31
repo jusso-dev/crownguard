@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Source watch no longer marks the [Microsoft Purview overview](https://learn.microsoft.com/en-us/purview/data-security-posture-management-learn-about)
+  as retired because a notice lists integrations that lost support. It still checks the notice for changes and deadlines.
 - Source watch now ignores dates and retirement notices marked as deleted or struck out in HTML when
   checking deadlines. It still checks replacement dates and tracks the full text for page changes.
 - Clarified how to assess legacy email sign-ins and SMTP AUTH in Microsoft 365. POP, IMAP and SMTP AUTH
