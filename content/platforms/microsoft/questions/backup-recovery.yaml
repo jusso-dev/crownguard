@@ -112,20 +112,20 @@
     wipe every recovery point before launching ransomware or a wiper. Backups that can't be deleted
     until they expire survive even that.
   yesLooksLike: >-
-    Every backup you rely on for recovery can't be changed, deleted or have its retention shortened by
-    any account, including backup administrators, until it expires: Azure Backup vaults have
-    immutability enabled and locked with always-on soft delete, and third-party backups use immutable
-    storage with a retention lock. Microsoft 365 Backup can't be the only copy you rely on, because an
-    administrator can still offboard it, which deletes its backups after a 90-day grace period.
+    Nobody can change or delete a backup you rely on before it expires or shorten its retention.
+    Azure Backup vaults have locked immutability for the full retention period and soft delete
+    that can't be disabled. Third-party backups use immutable storage with a retention
+    lock. Keep an independent immutable copy of Microsoft 365 data because an administrator can
+    offboard OneDrive, SharePoint and Exchange Online backups for deletion after a grace period.
   remediation: >-
-    Enable and lock immutability on Recovery Services and Backup vaults and set soft delete to
-    always-on, turn on immutable storage in third-party backup products, and keep an immutable copy
-    wherever a product still lets an administrator delete backups. For Microsoft 365 Backup, set up
-    multi-admin email notifications and a critical action approval roster of independent approvers, so
-    offboarding is noticed and the grace period can't be shortened by one person.
+    Before locking an Azure vault, match immutability to the backup policy or check that a fixed
+    duration covers the longest retention period. Locking is irreversible. Verify soft delete is
+    enforced and keep a separate immutable copy for any operational backups outside the vault.
+    Lock retention on third-party backups. For Microsoft 365 Backup, set up multi-admin email
+    notifications and independent approvers for requests to shorten the 90-day grace period.
   effort: M
   licence: []
-  sources: [ms-azure-backup-immutable, ms-m365-backup, ms-m365-backup-offboarding, ms-e8-backups]
+  sources: [ms-azure-backup-immutable, ms-azure-backup-soft-delete, ms-m365-backup, ms-m365-backup-offboarding, ms-e8-backups]
   refs:
     - { framework: nist-csf-2, ref: PR.DS-11 }
     - { framework: mcsb, ref: BR-2 }

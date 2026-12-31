@@ -215,6 +215,12 @@ For example, [Exchange Online supports OAuth and Basic authentication for SMTP A
 MS-ID-002 asks whether legacy sign-ins are blocked. MS-EXO-002 asks which mailboxes can use SMTP AUTH,
 including those that use OAuth. A mailbox can use OAuth and still need a documented exception.
 
+For [MS-AZ-005](screenshots/41-azure-backup.png) and MS-BCK-004, compare the immutability period with the retention period.
+A [locked Azure Backup vault](https://learn.microsoft.com/en-us/azure/backup/backup-azure-immutable-vault-concept)
+can retain a recovery point for 180 days while protecting it against deletion for only 30 days.
+That leaves 150 days when someone could delete it. [Soft delete](https://learn.microsoft.com/en-us/azure/backup/secure-by-default)
+provides a recovery window after deletion. A Yes requires protection until expiry.
+
 ```yaml
 - id: MS-ID-001             # <PLATFORM>-<DOMAIN>-<NNN>
   module: core

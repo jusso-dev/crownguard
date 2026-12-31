@@ -129,6 +129,14 @@ describe("M365-Secure import", () => {
     expect(r.suggestions[0].evidence.checks[0].id).toBe("LEG-1");
   });
 
+  it("leaves full retention protection for the assessor to verify after a vault check passes", () => {
+    const scan = read(file([{ check_id: "AZ-BACKUP-001", status: "pass" }]), catalogue.imports.get("m365-secure")!);
+    expect(Object.fromEntries(scan.suggestions.map((s) => [s.question, s.evidence.suggested]))).toMatchObject({
+      "MS-AZ-005": "partial",
+      "MS-BCK-004": "partial",
+    });
+  });
+
   it("applies the shipped mapping's safeguards to the consent and impersonation checks", () => {
     const r = read(
       file([
