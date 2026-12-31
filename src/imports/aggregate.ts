@@ -159,7 +159,10 @@ export function buildScanResult(mapping: ImportMapping, rows: CheckRow[], facts:
     })
     .filter((s): s is Suggestion => s !== null);
 
-  const warnings = [...versionWarnings(mapping, groups, toolVersion, key), ...(facts.warnings ?? [])].map(redactEmails);
+  const reminders = mapping.mappings
+    .filter((m) => m.showRationaleOnImport && m.checks.some((id) => groups.has(key(id))))
+    .map((m) => `${m.question} — ${m.rationale.trim()}`);
+  const warnings = [...versionWarnings(mapping, groups, toolVersion, key), ...(facts.warnings ?? []), ...reminders].map(redactEmails);
   if (shortened.size) {
     const n = shortened.size;
     const named = [...shortened].slice(0, 3).map((id) => clip(id, 60));

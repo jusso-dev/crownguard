@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- ScubaGoggles imports now remind assessors to check [Google Vault retention](https://knowledge.workspace.google.com/vault/getting-started/supported-services-and-data-types)
+  separately when a scan includes [Gemini app history checks](https://github.com/cisagov/ScubaGoggles/blob/v1.1.0/scubagoggles/baselines/gemini.md).
+  The reminder also appears in the evidence and reports. Suggested answers and scores are unchanged.
 - Updated the [Information Security Manual to December 2026](https://github.com/AustralianCyberSecurityCentre/ism-oscal/releases/tag/v2026.12.18).
   Removed 64 references to rescinded controls across 36 questions, removed two references to the stricter
   daily discovery requirement and linked six daily scanning checks to ISM-2202. ISM baseline counts can

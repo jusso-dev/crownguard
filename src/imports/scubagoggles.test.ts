@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { catalogue } from "../content/catalogue";
+import { scanReason } from "../engine/scanReason";
 import { scubagogglesImporter } from "./scubagoggles";
 
 const fixture = (name: string) => readFileSync(new URL(`../../e2e/fixtures/${name}`, import.meta.url), "utf8");
@@ -86,11 +87,35 @@ describe("ScubaGoggles JSON", () => {
     expect(result.warnings?.join(" ")).toContain(`checked against ${mapping.checkedAgainst}`);
     expect(result.warnings?.join(" ")).toContain("GWS.GMAIL.4.2v0.1 here against GWS.GMAIL.4.2v1");
     expect(result.suggestions.find((s) => s.question === "GO-GML-001")?.evidence.checks[0].id).toBe("GWS.GMAIL.4.2v0.1");
-    expect(read(example).warnings).toBeUndefined();
+    expect(read(example).warnings).toEqual([expect.stringMatching(/^GO-GEM-005 /)]);
   });
 });
 
 describe("turning ScubaGoggles results into answers", () => {
+  it.each([
+    { history: "Pass", retention: "Pass", expected: "yes" },
+    { history: "Pass", retention: "Fail", expected: "partial" },
+    { history: "Omitted", retention: "Incorrect Result", expected: undefined },
+    { history: "Pass", retention: undefined, expected: "yes" },
+    { history: undefined, retention: "Fail", expected: "no" },
+  ])("explains Vault coverage for Gemini history $history and retention $retention", ({ history, retention, expected }) => {
+    const Controls = [history, retention].flatMap((Result, i) => Result ? [{ "Control ID": `GWS.GEMINI.3.${i + 1}v1`, Result }] : []);
+    const scan = read(JSON.stringify({ MetaData: { Tool: "ScubaGoggles" }, Results: { gemini: [{ Controls }] } }));
+    const { question, evidence } = scan.suggestions[0];
+    expect(question).toBe("GO-GEM-005");
+    expect(evidence.suggested).toBe(expected);
+    const rationale = mapping.mappings.find((m) => m.question === question)!.rationale;
+    expect(rationale).toMatch(/Gemini app history.*18 months.*Google Vault separately/);
+    expect(scan.warnings).toEqual([`${question} — ${rationale}`]);
+    expect(scanReason([mapping], question, evidence).lines.join(" ")).toContain(rationale);
+  });
+
+  it("omits the Vault reminder when neither history check ran", () => {
+    const doc = JSON.parse(example);
+    delete doc.Results.gemini;
+    expect(read(JSON.stringify(doc)).warnings).toBeUndefined();
+  });
+
   it("passes, fails, caps a failed SHOULD at Partial and leaves the rest for the assessor", () => {
     const a = answers(example);
     // Pass: the mapped policy is the whole question.
