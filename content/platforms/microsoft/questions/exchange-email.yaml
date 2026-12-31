@@ -35,10 +35,10 @@
   severity: high
   question: Is SMTP AUTH client submission turned off for the organisation and enabled only on named mailboxes that still need it?
   why: >-
-    SMTP AUTH accepts a username and password and cannot do MFA, so attackers use it to validate stolen
-    passwords and to send convincing phishing from real mailboxes. Microsoft plans to turn Basic
-    authentication for SMTP AUTH off by default at the end of December 2026, though admins can turn it
-    back on.
+    SMTP AUTH supports OAuth and Basic authentication. With Basic authentication, an attacker
+    can use a stolen password to send mail without an MFA challenge. Microsoft plans to turn off
+    Basic authentication for SMTP AUTH by default for existing tenants at the end of January 2027.
+    Administrators will still be able to turn it back on, so check your tenant settings.
   yesLooksLike: >-
     SMTP AUTH is disabled at organisation level, remaining printers and applications use OAuth,
     Microsoft Graph or a connector-based relay, and any per-mailbox exceptions are documented and

@@ -41,18 +41,18 @@
   domain: identity
   appliesTo: [ms-entra-tenant, ms-exchange-mailboxes]
   severity: critical
-  question: Is legacy authentication (POP, IMAP, SMTP AUTH, Exchange ActiveSync basic and older Office clients) blocked for all users?
+  question: Is legacy authentication, including Basic authentication for email, blocked for all users?
   why: >-
-    Legacy protocols cannot perform MFA, so attackers use them to test sprayed or stolen passwords and
-    to send mail as the user. Exchange Online has already switched off Basic authentication for POP,
-    IMAP, ActiveSync and Outlook, but SMTP AUTH can still accept a password until it is blocked.
-    Microsoft reports that more than 99 percent of password spray attacks use legacy authentication.
+    Attackers can use legacy sign-ins to try stolen passwords without an MFA challenge. Microsoft
+    reports that more than 99 per cent of password spray attacks use legacy authentication.
+    Exchange Online supports OAuth for POP, IMAP and SMTP AUTH. Check how the client signs in
+    before counting a connection as legacy authentication.
   yesLooksLike: >-
     A Conditional Access policy (or the Microsoft-managed or Baseline security mode policy) blocks
     Exchange ActiveSync clients and other clients for all users, and the sign-in logs show no
     successful legacy authentication.
   remediation: >-
-    Filter the Entra sign-in logs by client app to find remaining legacy protocol use, move those
+    Filter the Entra sign-in logs by client app to find remaining legacy sign-ins, move those
     devices and apps to modern authentication, then enable the "Block legacy authentication"
     Conditional Access policy for all users. Security Defaults also blocks legacy authentication.
   effort: S
