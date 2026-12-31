@@ -194,6 +194,11 @@ Allowed values: `external-sharing`, `guest-access`, `internet-facing`, `standing
 
 ## Questions
 
+When a protocol supports more than one sign-in method, name the method the question tests.
+For example, [Exchange Online supports OAuth and Basic authentication for SMTP AUTH](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/authenticated-client-smtp-submission).
+MS-ID-002 asks whether legacy sign-ins are blocked. MS-EXO-002 asks which mailboxes can use SMTP AUTH,
+including those that use OAuth. A mailbox can use OAuth and still need a documented exception.
+
 ```yaml
 - id: MS-ID-001             # <PLATFORM>-<DOMAIN>-<NNN>
   module: core

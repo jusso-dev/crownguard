@@ -44829,24 +44829,24 @@
       "words": 919
     },
     "ms-exo-smtp-basic-timeline": {
-      "contentHash": "ad27eca63cb9578a",
+      "contentHash": "e3e7188c8927ad4d",
       "httpStatus": 200,
       "passed": [],
       "sections": [
         {
           "h": "(top)",
-          "hash": "ad27eca63cb9",
-          "words": 223
+          "hash": "e3e7188c8927",
+          "words": 265
         }
       ],
       "status": "ok",
       "terms": [
         "deprecation"
       ],
-      "title": "Updated Exchange Online SMTP AUTH Basic Authentication Deprecation Timeline",
-      "updated": "2026-01-29",
-      "url": "https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835",
-      "words": 223
+      "title": "Exchange Online SMTP AUTH Basic Authentication Deprecation Timeline",
+      "updated": "2026-12-24",
+      "url": "https://techcommunity.microsoft.com/blog/exchange/exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835",
+      "words": 265
     },
     "ms-external-collab": {
       "contentHash": "af012720c0d8a18a",

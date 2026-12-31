@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Clarified how to assess legacy email sign-ins and SMTP AUTH in Microsoft 365. POP, IMAP and SMTP AUTH
+  [support OAuth](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/deprecation-of-basic-authentication-exchange-online).
+  Microsoft now [plans to disable Basic authentication for SMTP AUTH by default](https://techcommunity.microsoft.com/blog/exchange/exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835)
+  for existing tenants at the end of January 2027. Scores and saved answers are unchanged.
+
 ## [1.0.0] - 2026-11-21
 
 ### Added
