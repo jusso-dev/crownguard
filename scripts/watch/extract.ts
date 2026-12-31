@@ -272,6 +272,8 @@ function datesOnLine(line: string): string[] {
 }
 
 const RETIRED_TITLE = /\((retired|deprecated|classic|archived)\)/i;
+// Support ending for a list of integrations in a product says nothing about support for the product itself.
+const INTEGRATION_LIST = /the following (?:[\w-]+ ){0,8}integrations are no longer supported in\b/gi;
 const RETIRED_NOTICE = /this (?:article|page|content|feature) (?:is|has been) (?:retired|deprecated|archived)|replaced (?:with|by) a new version|classic version of|no longer (?:supported|maintained|updated)/i;
 
 /** Learn alert boxes and Google DevSite asides (lowercase classes). */
@@ -296,7 +298,7 @@ function retirement(title: string, learn: LearnMeta | undefined, roots: El[], he
   alerts.splice(2);
   for (const alert of alerts) {
     // Only the matched stock phrase is kept: notice prose isn't always openly licensed, and this ends up in state.json.
-    const hit = collapse(alert.textContent ?? "").match(RETIRED_NOTICE);
+    const hit = collapse(alert.textContent ?? "").replace(INTEGRATION_LIST, " ").match(RETIRED_NOTICE);
     if (hit) return `a notice at the top says "${hit[0].toLowerCase()}"`;
   }
   return undefined;
