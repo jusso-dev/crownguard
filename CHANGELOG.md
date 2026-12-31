@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Updated five Google Workspace questions to distinguish [Gemini app access and history](https://knowledge.workspace.google.com/admin/generative-ai/gemini-app/turn-the-gemini-app-on-or-off)
+  from [Gemini in Workspace features](https://knowledge.workspace.google.com/admin/generative-ai/workspace-with-gemini/manage-access-to-gemini-features-in-workspace-services).
+  Clarified which privacy terms apply, how to check [connected apps](https://knowledge.workspace.google.com/admin/generative-ai/gemini-app/turn-google-apps-in-gemini-on-or-off)
+  and why [existing public links](https://knowledge.workspace.google.com/admin/generative-ai/gemini-app/turn-conversation-sharing-on-or-off)
+  still need attention after sharing is disabled. Scores and saved answers are unchanged.
 - Clarified how to check [Azure Backup immutability](https://learn.microsoft.com/en-us/azure/backup/backup-azure-immutable-vault-concept)
   for the full retention period in MS-AZ-005 and MS-BCK-004. Both questions now explain what to verify
   before locking a vault and cite Microsoft's [soft delete guidance](https://learn.microsoft.com/en-us/azure/backup/secure-by-default).

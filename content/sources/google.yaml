@@ -219,12 +219,12 @@
   title: "Generative AI in Google Workspace Privacy Hub"
   publisher: Google
   url: https://knowledge.workspace.google.com/admin/generative-ai/generative-ai-in-google-workspace-privacy-hub
-  retrieved: 2026-10-08
+  retrieved: 2026-12-31
 - id: gws-gemini-app-toggle
   title: "Turn the Gemini App on or off"
   publisher: Google
   url: https://knowledge.workspace.google.com/admin/generative-ai/gemini-app/turn-the-gemini-app-on-or-off
-  retrieved: 2026-10-08
+  retrieved: 2026-12-31
 - id: gws-alert-center
   title: "About the alert center"
   publisher: Google
@@ -274,7 +274,7 @@
   title: "Vault: supported services and data types (Gemini app and Gemini in Workspace)"
   publisher: Google
   url: https://knowledge.workspace.google.com/vault/getting-started/supported-services-and-data-types
-  retrieved: 2026-11-04
+  retrieved: 2026-12-31
 - id: gws-vault-faq
   title: "Google Vault FAQ"
   publisher: Google
@@ -724,37 +724,37 @@
   title: "Manage Gemini in Workspace conversation history settings"
   publisher: Google
   url: https://knowledge.workspace.google.com/admin/generative-ai/workspace-with-gemini/manage-gemini-in-workspace-conversation-history-settings
-  retrieved: 2026-10-10
+  retrieved: 2026-12-31
 - id: gws-gemini-conversation-sharing
-  title: "Turn conversation sharing on or off"
+  title: "Turn Gemini App conversation sharing on or off"
   publisher: Google
   url: https://knowledge.workspace.google.com/admin/generative-ai/gemini-app/turn-conversation-sharing-on-or-off
-  retrieved: 2026-10-10
+  retrieved: 2026-12-31
 - id: gws-gemini-gem-sharing
   title: "Turn Gem sharing on or off"
   publisher: Google
   url: https://knowledge.workspace.google.com/admin/generative-ai/gemini-app/turn-gem-sharing-on-or-off
-  retrieved: 2026-10-10
+  retrieved: 2026-12-31
 - id: gws-gemini-workspace-features
   title: "Manage access to Gemini features in Workspace services"
   publisher: Google
   url: https://knowledge.workspace.google.com/admin/generative-ai/workspace-with-gemini/manage-access-to-gemini-features-in-workspace-services
-  retrieved: 2026-10-10
+  retrieved: 2026-12-31
 - id: gws-google-apps-in-gemini
-  title: "Turn Google apps in Gemini on or off"
+  title: "Control Gemini App access to Workspace services"
   publisher: Google
   url: https://knowledge.workspace.google.com/admin/generative-ai/gemini-app/turn-google-apps-in-gemini-on-or-off
-  retrieved: 2026-10-10
+  retrieved: 2026-12-31
 - id: gws-gemini-integrations
   title: "Support access to Workspace Integrations"
   publisher: Google
   url: https://knowledge.workspace.google.com/admin/generative-ai/support-access-to-workspace-integrations
-  retrieved: 2026-10-10
+  retrieved: 2026-12-31
 - id: gws-gemini-alpha
   title: "Turn access to Google Workspace with Gemini Beta on or off"
   publisher: Google
   url: https://knowledge.workspace.google.com/admin/generative-ai/workspace-with-gemini/turn-access-to-google-workspace-with-gemini-beta-on-or-off
-  retrieved: 2026-11-22
+  retrieved: 2026-12-31
 - id: gws-meet-settings
   title: "Manage Meet settings"
   publisher: Google
