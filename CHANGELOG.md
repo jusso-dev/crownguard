@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- MS-ID-005 now explains how to check [both authentication flows](https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-block-authentication-flows).
+  The [Microsoft-managed device code policy](https://learn.microsoft.com/en-us/entra/identity/conditional-access/managed-policies)
+  alone does not establish that authentication transfer is blocked. The guidance also covers
+  [Teams device exceptions](https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-teams-devices-device-code-flow).
 - Updated five Google Workspace questions to distinguish [Gemini app access and history](https://knowledge.workspace.google.com/admin/generative-ai/gemini-app/turn-the-gemini-app-on-or-off)
   from [Gemini in Workspace features](https://knowledge.workspace.google.com/admin/generative-ai/workspace-with-gemini/manage-access-to-gemini-features-in-workspace-services).
   Clarified which privacy terms apply, how to check [connected apps](https://knowledge.workspace.google.com/admin/generative-ai/gemini-app/turn-google-apps-in-gemini-on-or-off)

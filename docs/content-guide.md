@@ -215,6 +215,13 @@ For example, [Exchange Online supports OAuth and Basic authentication for SMTP A
 MS-ID-002 asks whether legacy sign-ins are blocked. MS-EXO-002 asks which mailboxes can use SMTP AUTH,
 including those that use OAuth. A mailbox can use OAuth and still need a documented exception.
 
+For [MS-ID-005](screenshots/45-entra-authentication-flows.png), verify each
+[authentication flow](https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-block-authentication-flows)
+in the enabled policies. The [Microsoft-managed device code policy](https://learn.microsoft.com/en-us/entra/identity/conditional-access/managed-policies)
+alone cannot establish a Yes. Microsoft lets organisations decide where to restrict authentication transfer.
+This question asks whether both flows are blocked. A [Teams device exception](https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-teams-devices-device-code-flow)
+for device code flow does not justify an exception for authentication transfer.
+
 For [MS-AZ-005](screenshots/41-azure-backup.png) and MS-BCK-004, compare the immutability period with the retention period.
 A [locked Azure Backup vault](https://learn.microsoft.com/en-us/azure/backup/backup-azure-immutable-vault-concept)
 can retain a recovery point for 180 days while protecting it against deletion for only 30 days.
