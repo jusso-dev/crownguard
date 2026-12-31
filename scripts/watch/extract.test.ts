@@ -94,6 +94,22 @@ describe("extractHtml on Learn", () => {
 });
 
 describe("lifecycle dates", () => {
+  it("keeps the page fingerprint but reports only the replacement deadline", () => {
+    const body = "<p>End of <del><strong>December 2026</strong></del> <ins>January 2027</ins>: the service will be disabled by default.</p>";
+    const page = extractHtml(learnHtml(body), learn);
+    const plain = extractHtml(learnHtml(body.replace(/<\/?del>/g, "")), learn);
+    expect(page.contentHash).toBe(plain.contentHash);
+    expect(page.text).toContain("December 2026");
+    expect(page.deadlines).toEqual(["2027-01-31"]);
+    expect(lifecycleLine(page.blocks, "2026-12-31")).toBeUndefined();
+    expect(lifecycleLine(page.blocks, "2027-01-31")).toBe("End of January 2027: the service will be disabled by default.");
+  });
+
+  it("ignores struck-out lifecycle wording and keeps active dates in adjacent blocks", () => {
+    const body = "<p><s>End of support</s> Updated 1 March 2027.</p><p>Retirement on <strike>2 March 2027</strike>3 March 2027.</p>";
+    expect(extractHtml(learnHtml(body), learn).deadlines).toEqual(["2027-03-03"]);
+  });
+
   it("reads dates from lines about retirement or switching things off", () => {
     const lines = [
       "The legacy risk policies configured in ID Protection will be retired on October 1, 2026.",

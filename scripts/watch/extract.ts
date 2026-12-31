@@ -107,7 +107,13 @@ function blockLines(root: El, headingSelector: string): { lines: string[]; block
       return marked && text ? `${HEADING}${text}` : text;
     })
     .filter(Boolean);
-  const blocks = raw
+  // Keep superseded text in the fingerprint above. Only active wording belongs in deadline alerts and excerpts.
+  const superseded = "del, s, strike";
+  if (root.closest(superseded)) return { lines, blocks: [] };
+  const removed = root.querySelectorAll(superseded);
+  for (const el of removed) el.replaceWith(" ");
+  const active = removed.length ? (root.textContent ?? "") : raw;
+  const blocks = active
     .split(BLOCK)
     .map((b) => collapse(b.replaceAll(HEADING, "").replace(/\s+/g, " ")))
     .filter(Boolean);
