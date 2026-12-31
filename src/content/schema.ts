@@ -198,6 +198,8 @@ export const importMappingSchema = z.strictObject({
         question: z.string(),
         checks: z.array(z.string().min(1)).min(1),
         rationale: z.string().min(5),
+        /** Show the rationale when a matching check is imported, even if the scan suggests Yes. */
+        showRationaleOnImport: z.boolean().optional(),
         /** "partial": the checks cover only part of the question, so a pass gives Partial, not Yes. */
         cap: z.literal("partial").optional(),
         /** The checks have known false fails, so a fail sends the question to review instead of No. */

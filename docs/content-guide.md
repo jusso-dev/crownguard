@@ -406,6 +406,13 @@ accounts, organisational unit names and audit log events, and none of it is read
 `Incorrect Result`, `Error` and `No events found` are left for the assessor. The HTML ScubaGoggles writes into `Details`
 is stripped before the text becomes evidence. A ScubaGear (Microsoft 365) report is refused with a message saying so.
 
+Set `showRationaleOnImport: true` on a mapping when assessors need a reminder before they apply the scan.
+The preview and CLI warnings show the rationale once if any mapped check is present. This leaves the suggested
+answer unchanged. For example, the [Gemini history checks](https://github.com/cisagov/ScubaGoggles/blob/v1.1.0/scubagoggles/baselines/gemini.md)
+can both pass while [Vault retention](https://knowledge.workspace.google.com/vault/getting-started/supported-services-and-data-types)
+still needs a separate review. The [scan evidence for GO-GEM-005](screenshots/44-gemini-scan-evidence.png)
+shows the same reminder after import.
+
 Policy ids carry a version suffix, so the importer matches on the id without it and flags a report whose suffix differs
 from the one crownguard checked against. `checkedAgainst` records the ScubaGoggles release the ids came from, and
 `e2e/fixtures/scubagoggles-controls.txt` pins the policy ids of that release, so a mapping that drifts away from the

@@ -166,7 +166,8 @@ mappings:
     cap: partial
   - question: GO-GEM-005
     checks: [GWS.GEMINI.3.1v1, GWS.GEMINI.3.2v1]
-    rationale: Conversation history enabled and conversation retention set to at least 18 months is what Yes means here; whether Vault then retains them is GO-BAK-004's business.
+    rationale: The checks cover Gemini app history and whether retention is at least 18 months. Check Google Vault separately to confirm its retention rules cover Gemini app prompts and replies.
+    showRationaleOnImport: true
   - question: GO-GEM-007
     checks: [GWS.GEMINI.2.1v1, GWS.GEMINI.4.1v1]
     rationale: Gemini Beta features disabled and conversation sharing by link off; the extension, integration and Gems sharing settings the question names aren't checked.
