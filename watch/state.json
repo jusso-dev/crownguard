@@ -37205,11 +37205,11 @@
       "words": 2850
     },
     "ms-azure-backup-immutable": {
-      "contentHash": "d041eb1f44bd39a3",
+      "contentHash": "f51dcf9b265522da",
       "httpStatus": 200,
       "learn": {
         "branch": "main",
-        "commit": "04ea8e16e8a0db9fb57541561f0833e171d22f99",
+        "commit": "19810c1657268946c37b58d0a56a95cde990c8df",
         "documentId": "f7d10b45-b698-80f3-f141-33ec35592980",
         "path": "articles/backup/backup-azure-immutable-vault-concept.md",
         "repo": "MicrosoftDocs/azure-docs"
@@ -37223,8 +37223,8 @@
         },
         {
           "h": "Support matrix",
-          "hash": "971f560c0a2c",
-          "words": 43
+          "hash": "8c197529dee4",
+          "words": 51
         },
         {
           "h": "WORM storage support",
@@ -37248,13 +37248,13 @@
         },
         {
           "h": "Immutability enablement options",
-          "hash": "e32c5a410443",
-          "words": 289
+          "hash": "6a65e5b42dc0",
+          "words": 385
         },
         {
           "h": "Restricted operations",
-          "hash": "603b8a5e28e7",
-          "words": 274
+          "hash": "7ebebf402839",
+          "words": 246
         },
         {
           "h": "Related content",
@@ -37265,9 +37265,9 @@
       "status": "ok",
       "terms": [],
       "title": "Immutable vault for Azure Backup",
-      "updated": "2026-09-10",
+      "updated": "2026-12-17",
       "url": "https://learn.microsoft.com/en-us/azure/backup/backup-azure-immutable-vault-concept",
-      "words": 1280
+      "words": 1356
     },
     "ms-azure-backup-mua": {
       "contentHash": "09ac6c7740a010fb",
@@ -37388,6 +37388,91 @@
       "updated": "2026-09-16",
       "url": "https://learn.microsoft.com/en-us/azure/backup/backup-overview",
       "words": 1397
+    },
+    "ms-azure-backup-soft-delete": {
+      "contentHash": "9fe28b29d777d479",
+      "httpStatus": 200,
+      "learn": {
+        "branch": "main",
+        "commit": "fddaa596800802c516748f8be47ac0e265e2e0e6",
+        "documentId": "aeb3be9e-77f2-5fa0-efb1-40607116d097",
+        "path": "articles/backup/secure-by-default.md",
+        "repo": "MicrosoftDocs/azure-docs"
+      },
+      "passed": [],
+      "sections": [
+        {
+          "h": "(top)",
+          "hash": "6abd2b674440",
+          "words": 83
+        },
+        {
+          "h": "Supported scenarios",
+          "hash": "6db1b349536e",
+          "words": 57
+        },
+        {
+          "h": "Supported regions",
+          "hash": "f66ad10b23e5",
+          "words": 46
+        },
+        {
+          "h": "What's soft delete?",
+          "hash": "a37dc9b6730a",
+          "words": 590
+        },
+        {
+          "h": "Soft delete for vaults",
+          "hash": "cf01c8d4751b",
+          "words": 216
+        },
+        {
+          "h": "Soft delete of recovery points",
+          "hash": "d430db784a1f",
+          "words": 158
+        },
+        {
+          "h": "Soft-delete retention period",
+          "hash": "c5083ee6ac01",
+          "words": 147
+        },
+        {
+          "h": "Pricing",
+          "hash": "d3419be90d98",
+          "words": 181
+        },
+        {
+          "h": "API considerations for soft delete",
+          "hash": "2c2fb472b610",
+          "words": 60
+        },
+        {
+          "h": "Delete Protected Item action",
+          "hash": "7efe88b6d992",
+          "words": 183
+        },
+        {
+          "h": "Delete Vault action",
+          "hash": "9131fcb89d1d",
+          "words": 199
+        },
+        {
+          "h": "Disable Soft Delete action",
+          "hash": "d3d41ad0e549",
+          "words": 125
+        },
+        {
+          "h": "Related content",
+          "hash": "49e75e7bbb87",
+          "words": 8
+        }
+      ],
+      "status": "ok",
+      "terms": [],
+      "title": "Secure by default with soft delete for Azure Backup",
+      "updated": "2026-12-07",
+      "url": "https://learn.microsoft.com/en-us/azure/backup/secure-by-default",
+      "words": 2091
     },
     "ms-azure-bastion": {
       "contentHash": "cb258c55ed4299d1",

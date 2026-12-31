@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Clarified how to check [Azure Backup immutability](https://learn.microsoft.com/en-us/azure/backup/backup-azure-immutable-vault-concept)
+  for the full retention period in MS-AZ-005 and MS-BCK-004. Both questions now explain what to verify
+  before locking a vault and cite Microsoft's [soft delete guidance](https://learn.microsoft.com/en-us/azure/backup/secure-by-default).
+  Scores and saved answers are unchanged.
 - Source watch no longer marks the [Microsoft Purview overview](https://learn.microsoft.com/en-us/purview/data-security-posture-management-learn-about)
   as retired because a notice lists integrations that lost support. It still checks the notice for changes and deadlines.
 - Source watch now ignores dates and retirement notices marked as deleted or struck out in HTML when

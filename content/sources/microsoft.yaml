@@ -573,7 +573,12 @@
   title: Immutable vault for Azure Backup
   publisher: Microsoft
   url: https://learn.microsoft.com/en-us/azure/backup/backup-azure-immutable-vault-concept
-  retrieved: 2026-10-08
+  retrieved: 2026-12-31
+- id: ms-azure-backup-soft-delete
+  title: Secure by default with soft delete for Azure Backup
+  publisher: Microsoft
+  url: https://learn.microsoft.com/en-us/azure/backup/secure-by-default
+  retrieved: 2026-12-31
 - id: ms-azure-backup-mua
   title: Multiuser authorization using Resource Guard
   publisher: Microsoft
@@ -824,7 +829,7 @@
   title: Offboarding in Microsoft 365 Backup
   publisher: Microsoft
   url: https://learn.microsoft.com/en-us/microsoft-365/backup/backup-offboarding?view=o365-worldwide
-  retrieved: 2026-10-09
+  retrieved: 2026-12-31
 - id: ms-m365-backup-setup
   title: Set up Microsoft 365 Backup
   publisher: Microsoft

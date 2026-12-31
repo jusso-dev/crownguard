@@ -32,22 +32,24 @@
   domain: azure-data
   appliesTo: [ms-azure-data-stores, ms-azure-workloads]
   severity: high
-  question: Are Azure Backup vaults protecting crown-jewel workloads set to locked immutability with always-on soft delete, so not even backup administrators can delete recovery points early?
+  question: Do Azure Backup vaults for crown-jewel workloads have locked immutability for the full retention period and soft delete that can't be disabled?
   why: >-
-    Attackers with subscription access disable backups and delete recovery points before encrypting VMs
-    and databases. Locked immutability stops any one compromised account, even a backup administrator,
-    from destroying your recovery path.
+    An attacker with administrator access could delete backups before encrypting your systems.
+    Even in a locked vault, a recovery point kept for 180 days with 30 days of immutability
+    can be deleted after day 30. Soft delete gives you time to recover supported backups after deletion.
   yesLooksLike: >-
-    Production Recovery Services and Backup vaults have immutability enabled and locked and enhanced
-    soft delete set to always-on, so no account can delete recovery points or shorten their retention
-    before they expire.
+    Each Recovery Services vault and Backup vault has immutability enabled and locked for the
+    full life of every recovery point. Soft delete can't be disabled. If you use operational
+    backups of blobs, files or disks, check for a separate immutable copy. The vault lock
+    doesn't cover those operational backups.
   remediation: >-
-    Enable and lock vault immutability and turn on always-on soft delete. Also deploy Resource Guard in
-    a separate subscription or tenant with its own administrators, link it to vaults for multi-user
-    authorisation, and configure backup alerts.
+    Choose "Enable based on backup policy" or check that the fixed duration covers the longest
+    retention period before locking the vault. The lock is irreversible. Verify that soft delete can't
+    be disabled. Azure enforces it in all public regions. Link the vault to Resource Guard in
+    a separate subscription or tenant with independent administrators and configure backup alerts.
   effort: M
   licence: []
-  sources: [ms-azure-backup-immutable, ms-azure-backup-mua]
+  sources: [ms-azure-backup-immutable, ms-azure-backup-soft-delete, ms-azure-backup-mua]
   refs:
     - { framework: nist-csf-2, ref: PR.DS-11 }
     - { framework: mcsb, ref: BR-2 }
